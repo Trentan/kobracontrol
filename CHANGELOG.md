@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+
+## [0.16.0] - 2026-11-28
 ### Fixed
 - **A Kobra slot no longer picks a preset made for another printer.** With another printer selected in OrcaSlicer (a Snapmaker U1, say), the slot cards and the Device tab offered that printer's Spooler presets and called them "made for this printer". Presets are now judged against the connected Kobra's model: one listed for, or named after, another printer is left out, and the slot falls back to Spooler's preset for this printer or the Generic one.
 - **Slots keep their rows in a narrow window.** Under about 1000 px the ACE's four slots fell to two rows and the spool holder's three left a hole, although there was room: a stray comment had switched off the rule that sizes them.
