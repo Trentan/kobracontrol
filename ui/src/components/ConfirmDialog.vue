@@ -28,8 +28,8 @@ function confirm() { close(dialog.input ? dialog.inputValue : true); }
       </li>
     </ul>
     <template #footer>
-      <Button :label="dialog.no ?? t('common.cancel')" severity="secondary" :autofocus="!dialog.input" data-dlg="no" @click="close(dialog.cancelValue)" />
-      <Button v-if="!dialog.choices" :label="dialog.yes ?? t('common.ok')" :severity="dialog.danger ? 'danger' : undefined" data-dlg="yes"
+      <Button :label="dialog.no ?? t('common.cancel')" severity="secondary" :autofocus="!dialog.input && !!dialog.danger" data-dlg="no" @click="close(dialog.cancelValue)" />
+      <Button v-if="!dialog.choices" :label="dialog.yes ?? t('common.ok')" :severity="dialog.danger ? 'danger' : undefined" data-dlg="yes" :autofocus="!dialog.input && !dialog.danger"
               :disabled="!!dialog.input && !dialog.inputValue.trim()" @click="confirm" />
     </template>
   </Dialog>
