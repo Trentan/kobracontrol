@@ -1,12 +1,13 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import * as bridge from '../core/bridge';
 import { message } from '../core/tracker';
 import { t, onLangPref } from '../core/i18n';
 import { hello, lease, onConfig, s, tracker } from './store';
 import type { Config } from './types';
 
-// Settings form: a config message from the plugin never wipes values the user is still editing; "Saved" only
-// once the plugin answered; on an error the typed values stay.
+// Settings form, one rule: a switch saves at once, by itself; what is typed (an address, a path, a port) waits for the
+// save bar. A config message from the plugin never wipes values the user is still editing; "Saved" only once the plugin
+// answered; on an error the typed values stay and a switch goes back to what is saved.
 export const config = ref<Config | null>(null);
 const DEFAULT_NAME = 'Anycubic Kobra X';
 export const form = reactive({ host: '', name: DEFAULT_NAME, ffmpeg: '', camera: true, leveling: true, vibration: true, flow: false, timelapse: false,
@@ -32,21 +33,48 @@ const toSettings = (f: Form): Record<string, unknown> => ({
   print_dialog: f.printDialog, remember_print_options: f.rememberOptions, bridge_enabled: f.bridge, bridge_port: f.bridgePort,
   cloud_enabled: f.cloud, cloud_printer: f.cloudPrinter });
 
-/** The settings typed here and not saved yet, by their plugin names. */
-export const changed = computed(() => {
+/** The switches: form field -> plugin name. Each is saved the moment it is flipped (saveSwitches). */
+const SWITCHES: Partial<Record<keyof Form, string>> = { camera: 'camera_enabled', leveling: 'auto_leveling', vibration: 'vibration_compensation',
+  flow: 'flow_calibration', timelapse: 'timelapse', spoolmanAuto: 'spoolman_auto', usage: 'spoolman_report_usage', printDialog: 'print_dialog',
+  rememberOptions: 'remember_print_options', bridge: 'bridge_enabled', cloud: 'cloud_enabled' };
+const INSTANT = new Set(Object.values(SWITCHES));
+const differing = (): string[] => {
   const c = config.value;
   if (!c) return [];
   const saved = toSettings(fromSettings(c.settings)), now = toSettings(form);
   return Object.keys(now).filter(k => now[k] !== saved[k]);
-});
+};
+/** The settings typed here and not saved yet, by their plugin names (the save bar's; a switch is never among them). */
+export const changed = computed(() => differing().filter(k => !INSTANT.has(k)));
 export const dirty = computed(() => changed.value.length > 0);
 /** Back to the saved values (the save bar's Discard). */
 export function discard(): void {
   if (config.value && !saving.value) Object.assign(form, fromSettings(config.value.settings));
 }
 
+let flushing = false;
+/** Save the switches that differ from what is saved, alone: nothing typed and not saved yet goes with them. */
+async function saveSwitches(): Promise<void> {
+  const c = config.value;
+  if (!c || flushing || saving.value) return;
+  const now = toSettings(form), keys = differing().filter(k => INSTANT.has(k));
+  if (!keys.length) return;
+  flushing = true;
+  try {
+    await bridge.request({ type: 'save_settings', settings: Object.fromEntries(keys.map(k => [k, now[k]])) });
+    if (keys.includes('cloud_enabled')) void hello();   // the printer is reached another way now
+  } catch (e) {
+    tracker.notify('error', t('settings.notSaved', { error: message(e) }));
+    const back = fromSettings((config.value ?? c).settings);
+    Object.assign(form, Object.fromEntries((Object.keys(SWITCHES) as (keyof Form)[]).map(k => [k, back[k]])));
+  } finally {
+    flushing = false;
+  }
+  void saveSwitches();   // a switch flipped while this one was being saved
+}
+
 function fill(m: Config): void {
-  const keep = !saving.value && dirty.value;
+  const keep = flushing || (!saving.value && dirty.value);
   config.value = m;
   if (!cameraApplied) { cameraApplied = true; s.camOn = m.settings.camera_enabled === true; lease(); }
   if (!keep) Object.assign(form, fromSettings(m.settings));
@@ -65,10 +93,13 @@ export async function save(): Promise<void> {
     tracker.notify('error', t('settings.notSaved', { error: message(e) }));
   } finally {
     saving.value = false;
+    void saveSwitches();   // a switch flipped while the typed fields were being saved
   }
 }
 
 export function installSettings(): () => void {
   onLangPref(value => bridge.post({ type: 'ui_language', value }));
-  return onConfig(fill);
+  const offSwitches = watch(() => (Object.keys(SWITCHES) as (keyof Form)[]).map(k => form[k]).join(), () => void saveSwitches());
+  const offConfig = onConfig(fill);
+  return () => { offSwitches(); offConfig(); };
 }
