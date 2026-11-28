@@ -9,6 +9,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Changed
 - **Slot cards show the OrcaSlicer preset by a clean name.** "_local/spooler/3D Procer PLA Marrom terra @Anycubic Kobra X" reads "3D Procer PLA Marrom terra" (the full name is in the tooltip). The score, the reasons line and the source chip are gone; a match worth checking gets one small warning icon. **Change** and **Automatic** work as before.
 
+## [0.15.2] - 2026-11-28
+### Changed
+- Shared UI 5.13.3; the PrimeVue override in the UI package is gone.
+
 ## [0.15.1] - 2026-11-28
 ### Changed
 - Shared UI 5.13.2 with PrimeVue 5.0.6.
