@@ -95,16 +95,15 @@ if (SCN === 'files') {
     materials: [{paint_index: 0, material: 'PLA', colour: '#111111', grams: 84.1, slot: 3, slot_type: 'PLA', slot_colour: '#E5484D', check: 'ok'},
       {paint_index: 1, material: 'PETG', colour: '#2850a8', grams: 18.8, slot: 4, slot_type: 'ABS', slot_colour: '#141414', check: 'differs'}]});
 }
-if (SCN === 'assist') { const sw = document.querySelector('#assist-remain'); sw.scrollIntoView({block: 'center'}); sw.click(); await until(() => document.querySelector('.p-dialog')); }
+// assist: the Printer card's Print Assist switches, each with what it does under its name (a switch flips at once: no dialog to show).
+if (SCN === 'assist') { document.querySelector('#assist-remain').scrollIntoView({block: 'center'}); await sleep(100); }
 // toasts: what commands answered, bottom-left (an info, a success and an error that stays); needs: Settings' requirements.
 if (SCN === 'toasts') { __t.handler({type: 'notice', text: 'Kobra Control found the printer at 192.168.1.50.'}); __t.handler({type: 'reply', id: 987654, error: 'Spoolman timed out'});
   document.querySelector('[data-test="pause"]')?.click(); await sleep(50); }
 if (SCN === 'needs') { document.querySelector('.oui-settings-link[data-section="needs-h"]').click(); await sleep(200); }
-// The dashboard in edit mode: grid dots, frames and handles, the console's settings open.
-if (SCN === 'edit') { document.querySelector('[data-test="dash-edit"]').click(); await sleep(100); document.querySelector('[data-settings="console"]')?.click(); await sleep(100); }
+// The dashboard in edit mode: grid dots, frames and handles, the camera's settings open.
+if (SCN === 'edit') { document.querySelector('[data-test="dash-edit"]').click(); await sleep(100); document.querySelector('[data-settings="camera"]')?.click(); await sleep(100); }
 if (SCN === 'dialog') { document.querySelector('[data-test="stop"]').focus(); document.querySelector('[data-test="stop"]').click(); await until(() => document.querySelector('.p-dialog')); }
-// the listing pictures show a quiet page: the "printer is printing" banner is closed, as a user would close it
-if (STORE) { document.querySelector('[data-test="busy-banner"] .oui-banner-close')?.click(); await sleep(100); }
 // store-dash and store-status show the Dashboard as it comes: the default layout, two columns where the page is wide
 // enough, else one column in reading order. store-status has the camera on.
 if (STORE) { const css = document.createElement('style'); css.textContent = '::-webkit-scrollbar { display: none; }'; document.head.append(css); }

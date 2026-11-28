@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import Button from 'primevue/button';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiControlRow, OuiEmpty, OuiKeyValue, OuiPanel, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
-import { printer } from '@orca-plugins/ui-foundation/src/icons';
-import { s, run, tracker, busy, controlsOff, link, printerName, stale, loadDevice, whyId as pageWhy } from '../app/store';
-import { ask } from '../core/dialog';
+import { OuiEmpty, OuiIcon, OuiKeyValue, OuiPanel, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { edit, printer } from '@orca-plugins/ui-foundation/src/icons';
+import { s, run, tracker, busy, controlsOff, link, loadDevice, whyId as pageWhy, whyText } from '../app/store';
+import { prompt } from '../core/dialog';
 import { t, fmt } from '../core/i18n';
 import type { MessageKey } from '../core/messages';
 
-// The printer itself: firmware, network address and lifetime counters, then the Print Assist switches (its name and
-// Rename are in the page header). Every value is the printer's own report; a counter or switch the firmware does not
-// report is left out, never shown as 0 or off. Changing a switch asks first and needs an idle printer
-// (status.can.print): while it works that is said once, in the page's banner (#kc-busy). What each switch does is
-// behind the module's (i), and in the question it asks.
+// The printer itself: firmware, MAC address and lifetime counters, Rename, then the Print Assist switches. Every value is
+// the printer's own report; a counter or switch the firmware does not report is left out, never shown as 0 or off.
+// A switch flips at once (it is flipped back the same way, so it asks nothing) and needs an idle printer
+// (status.can.print); while it works each greyed switch says so in its tooltip. What each switch does is under its name.
 // The details and the switches come from messages read in Anycubic Slicer Next's Workbench; they are not yet tried
 // on a Kobra X, so a firmware that ignores them just shows less.
 const st = computed(() => s.status);
@@ -60,14 +60,28 @@ const TEXT: Record<string, [MessageKey, MessageKey]> = {
   autoFeed: ['assist.autoFeed', 'assist.autoFeed.help'], remain: ['assist.remain', 'assist.remain.help'],
   belt: ['assist.belt', 'assist.belt.help'], lostStep: ['assist.lostStep', 'assist.lostStep.help'] };
 const name = (key: string) => t(TEXT[key][0]);
+
+// Rename asks for the name first and needs an idle printer (status.can.print), like every change to the printer itself.
+// service.cmd_rename's rule: 1-32 UTF-8 bytes, no control characters, quotes, backslashes or angle brackets.
+const NAME_MAX = 32;
+const validName = (v: string) => { const n = v.trim().replace(/\s+/g, ' ');
+  return n && new TextEncoder().encode(n).length <= NAME_MAX && !/["<>\\\u0000-\u001f]/.test(n) ? n : ''; };
+const renameOff = computed(() => changeOff.value || !st.value?.printer_name);
+async function rename() {
+  const typed = await prompt({ title: t('confirm.rename.title'), text: t('confirm.rename.text', { max: NAME_MAX }),
+    input: { label: t('device.name'), value: st.value?.printer_name ?? '' }, yes: t('confirm.rename.yes'), no: t('common.cancel') });
+  if (typed == null) return;
+  const next = validName(typed);
+  if (!next) { tracker.notify('error', t('device.nameInvalid', { max: NAME_MAX })); return; }
+  if (next === st.value?.printer_name) return;
+  await run({ key: 'rename', label: t('act.rename'), cmd: 'rename', args: { name: next }, okText: t('ok.rename', { name: next }),
+    sentText: t('sent.rename'), timeoutMs: 20000 });
+}
 const help = (key: string) => t(TEXT[key][1]);
 
 async function toggle(sw: Switch, on: boolean) {
   const what = name(sw.key);
-  rev.value++;   // the switch keeps showing the printer's value while the question is open
-  if (!await ask({ title: t(on ? 'confirm.assist.onTitle' : 'confirm.assist.offTitle', { what }),
-    text: help(sw.key) + '\n' + t('confirm.assist.text', { printer: printerName.value }),
-    yes: t(on ? 'confirm.assist.on' : 'confirm.assist.off'), no: t('common.goBack') })) return;
+  rev.value++;   // the switch keeps showing the printer's value until the printer reports the new one
   await run({ key: `assist:${sw.key}`, label: t('act.assist', { what }), cmd: 'assist', args: { option: sw.key, on },
     okText: t(on ? 'ok.assistOn' : 'ok.assistOff', { what }), sentText: t('sent.assist', { what }) });
 }
@@ -75,19 +89,25 @@ async function toggle(sw: Switch, on: boolean) {
 </script>
 
 <template>
-  <OuiPanel :title="t('device.panel')" :icon="printer" :flush="!st" :hint-label="t('assist.title')" data-test="device">
-    <template v-if="stale" #meta><OuiStatus state="stale">{{ t('status.lastKnownShort') }}</OuiStatus></template>
-    <template v-if="switches.length" #hint><span class="kc-assist-help"><span v-for="sw in switches" :key="sw.key"><strong>{{ name(sw.key) }}</strong> {{ help(sw.key) }}</span></span></template>
+  <OuiPanel :title="t('device.panel')" :icon="printer" :flush="!st" data-test="device">
+    <template v-if="st" #actions>
+      <Button severity="secondary" text size="small" :label="t('device.rename')" :disabled="renameOff" :aria-describedby="whyId" :title="whyText('print')"
+              :loading="tracker.isBusy('rename')" data-focus-key="rename" data-test="rename" @click="rename">
+        <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
+    </template>
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
     <div v-else class="oui-controls kc-device">
       <OuiKeyValue v-if="facts.length" :items="facts" data-test="device-facts" />
       <div :key="rev" class="oui-controls-group" data-test="assist">
-        <p class="oui-label">{{ t('assist.title') }}
-          <OuiStatus v-if="assistNote" :state="s.device === 'asking' ? 'connecting' : 'idle'" variant="plain" class="kc-assist-note" data-test="assist-none" role="status">{{ assistNote }}</OuiStatus></p>
-        <OuiControlRow v-for="sw in switches" :key="sw.key" :label="name(sw.key)" :for="`assist-${sw.key}`">
-          <ToggleSwitch :input-id="`assist-${sw.key}`" :model-value="sw.on" :disabled="changeOff || tracker.isBusy(`assist:${sw.key}`)" :pt="{ input: { 'aria-describedby': whyId } }"
+        <p class="oui-label">{{ t('assist.title') }}</p>
+        <!-- its own line under the heading: beside it, it read as a caption of the heading -->
+        <OuiStatus v-if="assistNote" :state="s.device === 'asking' ? 'connecting' : 'idle'" variant="plain" class="kc-assist-note" data-test="assist-none" role="status">{{ assistNote }}</OuiStatus>
+        <div v-for="sw in switches" :key="sw.key" class="kc-assist-row">
+          <label :for="`assist-${sw.key}`"><span class="oui-strong">{{ name(sw.key) }}</span><span :id="`assist-${sw.key}-help`" class="oui-meta">{{ help(sw.key) }}</span></label>
+          <ToggleSwitch :input-id="`assist-${sw.key}`" :model-value="sw.on" :disabled="changeOff || tracker.isBusy(`assist:${sw.key}`)" :title="whyText('print')"
+                        :pt="{ input: { 'aria-describedby': [`assist-${sw.key}-help`, whyId].filter(Boolean).join(' ') } }"
                         :data-assist="sw.key" :data-focus-key="`assist-${sw.key}`" @update:model-value="v => toggle(sw, v)" />
-        </OuiControlRow>
+        </div>
       </div>
     </div>
   </OuiPanel>
@@ -95,6 +115,9 @@ async function toggle(sw: Switch, on: boolean) {
 
 <style>
 .kc-device { grid-template-columns: minmax(0, 1fr); }
-.kc-assist-help { display: grid; gap: var(--oui-s1); }
-.kc-assist-note { margin-inline-start: auto; font-weight: 400; letter-spacing: 0; text-transform: none; }
+/* A switch with what it does under its name: the name on the left, the switch on the right. */
+.kc-assist-row { display: flex; align-items: center; justify-content: space-between; gap: var(--oui-s3); min-height: 40px; padding-block: var(--oui-s1); }
+.kc-assist-row + .kc-assist-row { border-top: 1px solid var(--oui-border); }
+.kc-assist-row > label { display: grid; gap: 1px; min-width: 0; cursor: pointer; }
+.kc-assist-note { justify-self: start; }
 </style>

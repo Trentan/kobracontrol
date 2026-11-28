@@ -5,8 +5,9 @@ import InputText from 'primevue/inputtext';
 import { dialog, close, restoreFocus } from '../core/dialog';
 import { t } from '../core/i18n';
 
-// Every protected decision of the page: the question with both answers named. Focus starts on the way back (or in the
-// field), never on the action; a destructive action is solid red.
+// Every protected decision of the page: the question with both answers named. Only what moves or heats the printer,
+// starts a print or cannot be undone asks, so focus starts on the way back (or in the field), never on the action: a
+// held Enter must not answer it. A destructive action is solid red.
 // foundation-gap: OuiConfirm (5.0.7) has two buttons and no field or choice list, so this stays a PrimeVue Dialog with
 // the same hooks (data-dlg yes/no). The file browser's own delete question is OuiConfirm (data-dlg confirm/cancel).
 function onVisible(v: boolean) { if (!v) close(dialog.cancelValue); }
@@ -27,14 +28,15 @@ function confirm() { close(dialog.input ? dialog.inputValue : true); }
       </li>
     </ul>
     <template #footer>
-      <Button :label="dialog.no ?? t('common.goBack')" severity="secondary" :autofocus="!dialog.input" data-dlg="no" @click="close(dialog.cancelValue)" />
-      <Button v-if="!dialog.choices" :label="dialog.yes ?? t('common.ok')" :severity="dialog.danger ? 'danger' : undefined" data-dlg="yes"
+      <Button :label="dialog.no ?? t('common.cancel')" severity="secondary" :autofocus="!dialog.input && !!dialog.danger" data-dlg="no" @click="close(dialog.cancelValue)" />
+      <Button v-if="!dialog.choices" :label="dialog.yes ?? t('common.ok')" :severity="dialog.danger ? 'danger' : undefined" data-dlg="yes" :autofocus="!dialog.input && !dialog.danger"
               :disabled="!!dialog.input && !dialog.inputValue.trim()" @click="confirm" />
     </template>
   </Dialog>
 </template>
 <style>
-.dlg-text { white-space: pre-line; margin-bottom: var(--oui-s3); }
+/* A long file name wraps inside the dialog, never out of it. */
+.dlg-text { white-space: pre-line; overflow-wrap: anywhere; margin-bottom: var(--oui-s3); }
 .dlg-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oui-s2); max-height: 300px; overflow: auto; }
 .dlg-choice { width: 100%; justify-content: flex-start; }
 </style>

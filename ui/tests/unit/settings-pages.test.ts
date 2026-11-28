@@ -10,19 +10,22 @@ const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 const files = (dir: string): string[] => readdirSync(dir).flatMap(n => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : [join(dir, n)]));
 const view = readFileSync(join(SRC, 'components/SettingsView.vue'), 'utf8');
 const pages = [...view.matchAll(/\{ id: '([a-z-]+)', label: t\('([^']+)'\)/g)].map(m => ({ id: m[1], label: m[2] }));
-const sectionIds = new Set([...files(SRC).filter(f => f.endsWith('.vue')).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/<Oui(?:FormSection|Panel)[^>]*\sid="([a-z-]+)"/g)].map(m => m[1]))]);
+// A page is whatever carries its id (a section, or a block of several); a topic inside a page keeps an id of its own.
+const anchors = new Set(files(SRC).filter(f => f.endsWith('.vue')).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/\sid="([a-z-]+-h)"/g)].map(m => m[1])));
 const locales = files(SRC).filter(f => /core[\/\\](messages|locales[\/\\][a-zA-Z-]+)\.ts$/.test(f));
 
-test('each settings page is listed once and drawn by one section', () => {
-  assert.ok(pages.length >= 8, 'pages found: ' + pages.length);
-  assert.equal(new Set(pages.map(p => p.id)).size, pages.length, 'unique ids');
-  for (const p of pages) assert.ok(sectionIds.has(p.id), 'a section for ' + p.id);
+test('the five settings pages are listed once and each is drawn', () => {
+  assert.deepEqual(pages.map(p => p.id), ['conn-h', 'print-h', 'sm-s-h', 'bridge-h', 'needs-h']);
+  for (const p of pages) assert.ok(anchors.has(p.id), 'something drawn for ' + p.id);
 });
 
-test('every link into Settings opens a page that exists', () => {
+test('every link into Settings opens a page or a topic that exists', () => {
   const links = files(SRC).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/openSettings\('([a-z-]+)'\)/g)].map(m => ({ f, id: m[1] })));
   assert.ok(links.length >= 2, 'links found: ' + links.length);
-  for (const l of links) assert.ok(pages.some(p => p.id === l.id), l.f + ' opens ' + l.id + ', which is not a page');
+  for (const l of links) assert.ok(anchors.has(l.id), l.f + ' opens ' + l.id + ', which is nowhere in Settings');
+  // the ones named in a table instead of a call (Requirements: the page that fixes a failed check)
+  const table = readFileSync(join(SRC, 'components/Requirements.vue'), 'utf8').match(/const PAGE[^\n]*/)?.[0] ?? '';
+  for (const m of table.matchAll(/'([a-z-]+-h)'/g)) assert.ok(anchors.has(m[1]), 'Requirements opens ' + m[1] + ', which is nowhere in Settings');
 });
 
 test('page names, Back and the error label are translated in every language', () => {

@@ -64,8 +64,8 @@ again. The plugin saves the copy in its storage folder and uses it instead of th
 ## 4. Turn on printer agents in OrcaSlicer
 
 Open **Preferences > Developer > Experimental Features**, tick **Use printer agents instead of print hosts** and restart
-OrcaSlicer. Settings > Requirements in the Kobra Control tab shows "In use" once OrcaSlicer runs the
-kobracontrol agent (a plugin cannot read the preference itself, so before that it says "Not detected").
+OrcaSlicer. Settings > Requirements in the Kobra Control tab shows "OK" once OrcaSlicer runs the
+kobracontrol agent (a plugin cannot read the preference itself, so before that it says "Needs attention").
 
 ## 5. Set the printer preset (only for Print, Send and the Device tab)
 

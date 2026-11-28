@@ -3,13 +3,13 @@ import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import { OuiEmpty, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { home as homeIcon, move as moveIcon, power } from '@orca-plugins/ui-foundation/src/icons';
-import { s, run, tracker, busy, controlsOff, link, printerName, whyId as pageWhy } from '../app/store';
+import { s, run, tracker, busy, controlsOff, link, printerName, whyId as pageWhy, whyText } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, fmt } from '../core/i18n';
 
 // Jog pad, Z, step, homing and motors off. Moves go at once; homing and motors off ask first. The printer refuses
-// moves while printing (status.can.move): that is said once, in the page's banner (#kc-busy), and the rule itself is
-// behind the module's (i).
+// moves while printing (status.can.move): each greyed button says so in its tooltip, and the rule itself is behind the
+// module's (i).
 const STEPS = [0.1, 1, 10, 50];
 type Axis = 'x' | 'y' | 'z';
 const step = ref(10);
@@ -27,12 +27,12 @@ const HOME: Record<string, string> = { xy: 'home.xy', z: 'home.z', xyz: 'home.al
 async function home(axes: 'xy' | 'z' | 'xyz') {
   const what = t(HOME[axes] as 'home.xy');
   if (!await ask({ title: t('confirm.home.title', { what }), text: t('confirm.home.text', { what, printer: printerName.value }),
-    yes: t('confirm.home.yes', { what }), no: t('common.goBack') })) return;
+    yes: t('confirm.home.yes', { what }), no: t('common.cancel') })) return;
   await run({ key: 'home', label: t('act.home'), cmd: 'home', args: { axes }, okText: t('ok.home', { what }), sentText: t('sent.home') });
 }
 async function motorsOff() {
   if (!await ask({ title: t('confirm.motors.title'), text: t('confirm.motors.text', { printer: printerName.value }),
-    yes: t('confirm.motors.yes'), no: t('common.goBack') })) return;
+    yes: t('confirm.motors.yes'), no: t('common.cancel') })) return;
   await run({ key: 'motors', label: t('act.motors'), cmd: 'motors_off', okText: t('ok.motors') });
 }
 const label = (axis: Axis, sign: 1 | -1) => t('motion.moveLabel', { axis: axis.toUpperCase(), distance: `${sign < 0 ? '−' : '+'}${fmt.number(step.value, 1)}` });
@@ -45,15 +45,15 @@ const label = (axis: Axis, sign: 1 | -1) => t('motion.moveLabel', { axis: axis.t
       <div class="kc-jogpad">
         <div class="kc-jogxy" role="group" :aria-label="t('motion.xy')">
           <Button v-for="p in PAD" :key="p.axis + p.sign" :class="p.area" severity="secondary" size="small" :label="`${p.axis.toUpperCase()}${p.sign < 0 ? '−' : '+'}`"
-                  :aria-label="label(p.axis, p.sign)" :disabled="moveWhy || tracker.isBusy(`move:${p.axis}`)" :aria-describedby="whyId"
+                  :aria-label="label(p.axis, p.sign)" :disabled="moveWhy || tracker.isBusy(`move:${p.axis}`)" :aria-describedby="whyId" :title="whyText('move')"
                   :data-move="`${p.axis}${p.sign < 0 ? '-' : '+'}`" :data-focus-key="`move:${p.axis}${p.sign < 0 ? '-' : '+'}`" @click="move(p.axis, p.sign)" />
-          <Button class="kc-home" severity="secondary" size="small" :aria-label="t('confirm.home.yes', { what: t('home.all') })" :title="t('confirm.home.yes', { what: t('home.all') })"
+          <Button class="kc-home" severity="secondary" size="small" :aria-label="t('confirm.home.yes', { what: t('home.all') })" :title="whyText('move') ?? t('confirm.home.yes', { what: t('home.all') })"
                   :disabled="moveWhy || tracker.isBusy('home')" :aria-describedby="whyId" data-home="xyz" data-focus-key="home-xyz" @click="home('xyz')">
             <template #icon><OuiIcon :icon="homeIcon" :size="14" /></template></Button>
         </div>
         <div class="kc-z" role="group" :aria-label="t('motion.z')">
           <Button v-for="sign in [1, -1] as const" :key="sign" severity="secondary" size="small" :label="`Z${sign < 0 ? '−' : '+'}`" :aria-label="label('z', sign)"
-                  :disabled="moveWhy || tracker.isBusy('move:z')" :aria-describedby="whyId" :data-move="`z${sign < 0 ? '-' : '+'}`" :data-focus-key="`move:z${sign < 0 ? '-' : '+'}`"
+                  :disabled="moveWhy || tracker.isBusy('move:z')" :aria-describedby="whyId" :title="whyText('move')" :data-move="`z${sign < 0 ? '-' : '+'}`" :data-focus-key="`move:z${sign < 0 ? '-' : '+'}`"
                   @click="move('z', sign)" />
         </div>
       </div>
@@ -67,11 +67,11 @@ const label = (axis: Axis, sign: 1 | -1) => t('motion.moveLabel', { axis: axis.t
           <span class="oui-meta">mm</span>
         </div>
         <div class="oui-row">
-          <Button severity="secondary" size="small" :label="t('home.xyShort')" :aria-label="t('confirm.home.yes', { what: t('home.xy') })" :disabled="moveWhy || tracker.isBusy('home')" :aria-describedby="whyId"
+          <Button severity="secondary" size="small" :label="t('home.xyShort')" :aria-label="t('confirm.home.yes', { what: t('home.xy') })" :disabled="moveWhy || tracker.isBusy('home')" :aria-describedby="whyId" :title="whyText('move')"
                   data-home="xy" data-focus-key="home-xy" @click="home('xy')" />
-          <Button severity="secondary" size="small" :label="t('home.zShort')" :aria-label="t('confirm.home.yes', { what: t('home.z') })" :disabled="moveWhy || tracker.isBusy('home')" :aria-describedby="whyId"
+          <Button severity="secondary" size="small" :label="t('home.zShort')" :aria-label="t('confirm.home.yes', { what: t('home.z') })" :disabled="moveWhy || tracker.isBusy('home')" :aria-describedby="whyId" :title="whyText('move')"
                   data-home="z" data-focus-key="home-z" @click="home('z')" />
-          <Button severity="secondary" text size="small" :label="t('motion.motorsOff')" :disabled="moveWhy || tracker.isBusy('motors')" :aria-describedby="whyId"
+          <Button severity="secondary" text size="small" :label="t('motion.motorsOff')" :disabled="moveWhy || tracker.isBusy('motors')" :aria-describedby="whyId" :title="whyText('move')"
                   data-test="motors-off" data-focus-key="motors" @click="motorsOff"><template #icon><OuiIcon :icon="power" :size="14" /></template></Button>
         </div>
       </div>

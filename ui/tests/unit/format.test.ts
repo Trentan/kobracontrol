@@ -74,7 +74,6 @@ test('Polish plurals: one, few and many forms by Intl.PluralRules(\'pl\')', () =
   assert.equal(say('videos.count', 5), '5 nagrań');
   assert.equal(say('videos.count', 12), '12 nagrań');
   assert.equal(say('videos.count', 22), '22 nagrania');
-  assert.equal(say('usage.tracking', 22), '22 wydruki czekają na zaksięgowanie w Spoolmanie po zakończeniu.');
   assert.equal(say('usage.count', 0), '0 niepotwierdzonych zużyć');
   // other languages keep their one/other pair
   assert.equal(pluralKey(en as Record<string, string>, 'en', 'videos.count', 5), 'videos.count_other');

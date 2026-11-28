@@ -73,7 +73,6 @@ function choose(id: string): void {
     <OuiFormRow :label="t('cloud.enable')" for="c-cloud" :hint="t('cloud.enableHint')">
       <ToggleSwitch v-model="form.cloud" input-id="c-cloud" data-test="cloud-enable" />
     </OuiFormRow>
-    <p v-if="form.cloud && !saved" class="oui-meta kc-pad" role="status" data-test="cloud-save-first">{{ t('cloud.saveFirst') }}</p>
 
     <template v-if="on">
       <OuiFormRow v-if="!state" :label="t('cloud.account')">

@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import { OuiIcon, OuiSpark, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
 import { bed, nozzle } from '@orca-plugins/ui-foundation/src/icons';
-import { s, run, tracker, controlsOff, printerName, reported, stale } from '../app/store';
+import { s, run, tracker, printerName, reported, stale, whyText } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, fmt, locale } from '../core/i18n';
 import { acceptDot } from '../core/decimal-input';
@@ -15,7 +15,8 @@ const dot = computed(() => acceptDot(locale.value));
 
 // One heater: what it reads, what it is set to, and the field to change it. Safety rules kept here: a blank field
 // never sends 0, an out-of-range value is refused with the real limit from config (not clamped), heating always asks
-// first, Off needs no question and is never withheld, and nothing is sent while the printer doesn't allow heating (`off`).
+// first, Turn off needs no question and is there whenever the heater may be on (its target is above 0, or not known
+// yet), and nothing is sent while the printer doesn't allow heating (`off`).
 // This is the plugin's own row, drawn on OuiSetpoint's columns so it lines up with the OuiControlRow lines beside it.
 // The shared OuiSetpoint can carry these rules since foundation 5.0.6 (validate, draft, invalid, off-always). The move
 // was left out on purpose: the heater scenarios would have had to change with it, and they are the safety tests.
@@ -32,6 +33,8 @@ const asNumber = (v: unknown): number | null => (typeof v === 'number' && Number
 const parsed = computed(() => parseTarget(draft.value, max.value));
 const invalid = computed(() => parsed.value.kind === 'invalid');
 const setOff = computed(() => props.off || parsed.value.kind === 'empty' || invalid.value || tracker.isBusy(key));
+/** Turn off is offered unless the printer says the heater is already off: with nothing to turn off it read as a status. */
+const canTurnOff = computed(() => !(reported.value && target.value === 0));
 const describedBy = computed(() => (invalid.value ? 'temp-why-' + props.id : props.whyId));
 
 // Numbers are real only after the printer has reported once: blank is a dash, never 0. Last known values lose their colour.
@@ -52,7 +55,7 @@ async function setTemp() {
   if (p.kind !== 'heat') return;
   const value = p.value;
   if (!await ask({ title: t('confirm.heat.title', { heater: name.value }), text: t('confirm.heat.text', { heater: name.value, printer: printerName.value, value }),
-    yes: t('confirm.heat.yes', { value }), no: t('common.goBack') })) return;
+    yes: t('confirm.heat.yes', { value }), no: t('common.cancel') })) return;
   const r = await run({ key, label: t('act.temperature', { heater: name.value }), cmd: 'set_temp', args: { [props.id]: value },
     okText: t('ok.heat', { heater: name.value, value }) });
   if (r.ok) draft.value = null;
@@ -75,9 +78,9 @@ async function setTemp() {
                      :input-style="{ width: '72px' }" :placeholder="`0–${max}`" :aria-label="t('temps.target', { heater: name })"
                      :pt="{ pcInputText: { root: { 'aria-describedby': describedBy } } }" :invalid="invalid" :disabled="off"
                      @input="e => (draft = asNumber(e.value))" @update:model-value="v => (draft = v)" @keydown.enter="setTemp" />
-        <Button severity="secondary" size="small" :label="t('temps.set')" :aria-label="t('temps.setFor', { heater: name })" :disabled="setOff" :aria-describedby="describedBy"
+        <Button severity="secondary" size="small" :label="t('temps.set')" :aria-label="t('temps.setFor', { heater: name })" :disabled="setOff" :aria-describedby="describedBy" :title="whyText('heat')"
                 :loading="tracker.isBusy(key)" :data-focus-key="'set-' + id" :data-set="id" @click="setTemp" />
-        <Button severity="secondary" text size="small" :label="t('temps.off')" :aria-label="t('temps.offFor', { heater: name })" :aria-describedby="whyId"
+        <Button v-if="canTurnOff" severity="secondary" text size="small" :label="t('temps.off')" :aria-label="t('temps.offFor', { heater: name })" :aria-describedby="whyId" :title="whyText('heat')"
                 :disabled="off || tracker.isBusy(key)" :data-focus-key="'off-' + id" :data-off="id" @click="turnOff" />
       </span>
     </div>

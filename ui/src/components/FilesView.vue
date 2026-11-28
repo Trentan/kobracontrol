@@ -40,7 +40,7 @@ const backend: OuiFileBackend = {
     if (generation == null) throw new Error(t('files.waiting'));
     if (place.value === 'videos') {
       videos.value = ((await bridge.command('videos', {}, generation)) as VideosResult).videos ?? [];
-      return videos.value.map(v => ({ id: v.filename, name: v.filename }));
+      return videos.value.map(v => ({ id: v.filename, name: v.name || v.filename }));
     }
     local.value = ((await bridge.command('files', {}, generation)) as FilesResult).files ?? [];
     return local.value.map(f => ({ id: f.name, name: f.name }));
@@ -138,9 +138,9 @@ async function print() {
   const flow = canFlow.value && options.value.flow, timelapse = canTimelapse.value && options.value.timelapse;
   const warn = [mismatch.value ? t('files.mat.warn', { list: mismatch.value }) : '',
     info.value && !info.value.model_ok ? t('files.modelOther', { model: info.value.printer_model }) : ''].filter(Boolean).join('\n');
-  if (!await ask({ title: t('act.print'), text: t('confirm.print.text', { name, printer: printerName.value, leveling: t(options.value.leveling ? 'common.on' : 'common.off'),
-    vibration: t(options.value.vibration ? 'common.on' : 'common.off'), flow: t(flow ? 'common.on' : 'common.off'), timelapse: t(timelapse ? 'common.on' : 'common.off') })
-    + (warn ? '\n' + warn : ''), yes: t('confirm.print.yes'), no: t('common.goBack'), danger: !!warn })) return;
+  // The options are the switches right above the button: the question does not read them back, only what is wrong.
+  if (!await ask({ title: t('confirm.print.title'), text: t('confirm.print.text', { name, printer: printerName.value }) + (warn ? '\n' + warn : ''),
+    yes: t('confirm.print.yes'), no: t('common.cancel'), danger: !!warn })) return;
   const r = await run({ key: 'print', label: t('act.print'), cmd: 'file_print', args: { name, auto_leveling: options.value.leveling, vibration_compensation: options.value.vibration,
     flow_calibration: flow, timelapse },
     okText: t('ok.print'), timeoutMs: 60000 });
@@ -156,19 +156,21 @@ async function onOpen(id: string) {
 
 // ---------------------------------------------------------------- what the browser shows
 const query = ref('');
-const KIND: Record<string, string> = { gcode: 'G-code', gco: 'G-code', '3mf': '3MF' };
+// Every print file here is G-code and its name says so: only the odd one out is tagged.
+const KIND: Record<string, string> = { '3mf': '3MF' };
 const kind = (name: string) => KIND[name.slice(name.lastIndexOf('.') + 1).toLowerCase()];
 const places = computed<{ id: Place; name: string }[]>(() => [{ id: 'local', name: t('files.local') }, { id: 'videos', name: t('videos.title') }]);
 const needle = computed(() => query.value.trim().toLowerCase());
 const NEWEST = { key: 'modified', down: true } as const;   // a printer's list reads newest first: the file just sent is on top
 // The search is fuzzy (case, accents and separators do not matter; the letters in order): best match first, matches marked.
-// A time-lapse is also found by the print it recorded.
+// A time-lapse is listed by the print it recorded (its file name is the printer's own, with a timestamp in it) and is
+// found by either; an empty recording says so in place of its size.
 const found = <T,>(list: T[], nameOf: (x: T) => string) => (needle.value ? fuzzyFilter(list, query.value, nameOf) : list.map(item => ({ item, match: null })));
 const rows = computed(() => (place.value === 'videos'
-  ? found(videos.value, v => `${v.filename} ${v.name}`).map(({ item: v, match }) => ({ match: match?.hits,
-    id: v.filename, name: v.filename, size: v.size, sizeText: fmt.bytes(v.size), modified: v.created || null, modifiedText: v.created ? fmt.when(v.created, s.now / 1000) : undefined,
-    kind: v.empty ? t('videos.aborted') : clipLength(v.duration) || undefined,
-    facts: [{ label: t('videos.col.print'), value: v.name }, { label: t('videos.col.length'), value: v.empty ? t('videos.abortedHint') : clipLength(v.duration) || '—' },
+  ? found(videos.value, v => `${v.name || v.filename} ${v.filename}`).map(({ item: v, match }) => ({ match: match?.hits,
+    id: v.filename, name: v.name || v.filename, size: v.size, sizeText: v.empty ? t('videos.aborted') : fmt.bytes(v.size), modified: v.created || null, modifiedText: v.created ? fmt.when(v.created, s.now / 1000) : undefined,
+    kind: v.empty ? undefined : clipLength(v.duration) || undefined,
+    facts: [{ label: t('videos.col.length'), value: v.empty ? t('videos.abortedHint') : clipLength(v.duration) || '—' },
       ...(v.created ? [{ label: t('videos.col.recorded'), value: fmt.dateTime(v.created) }] : [])] }))
   : found(local.value, f => f.name).map(({ item: f, match }) => ({ match: match?.hits,
     id: f.name, name: f.name, size: f.size, sizeText: fmt.bytes(f.size), modified: f.timestamp ? seconds(f.timestamp) : null, modifiedText: f.timestamp ? fmt.when(seconds(f.timestamp), s.now / 1000) : undefined,
@@ -181,9 +183,9 @@ const labels = computed<OuiFileBrowserLabels>(() => {
     modified: vid ? t('videos.col.recorded') : t('files.col.modified'), selectAll: t('files.selectAll'), select: name => t('files.select', { name }),
     items: n => (needle.value ? t('files.count', { shown: n, total: total.value }) : tn(vid ? 'videos.count' : 'files.items', n)), selected: n => tn('files.selected', n),
     clear: t('common.clear'), moveTo: '', remove: t('files.delete'),
-    removeTitle: n => tn(vid ? 'videos.deleteTitle' : 'files.deleteTitle', n), removeText: t('files.deleteText'), andMore: n => t('files.andMore', { n }), cancel: t('common.goBack'),
+    removeTitle: n => tn(vid ? 'videos.deleteTitle' : 'files.deleteTitle', n), removeText: t('files.deleteText'), andMore: n => t('files.andMore', { n }), cancel: t('common.cancel'),
     empty: needle.value ? t('files.noMatch', { q: query.value.trim() }) : vid ? t('videos.empty') : t('files.empty'),
-    emptyText: needle.value ? undefined : vid ? t('videos.emptyHint') : undefined,
+    emptyText: needle.value ? undefined : vid ? t('videos.emptyHint') : t('files.emptyHint'),
     loading: vid ? t('videos.loading') : t('files.loading'), loadFailed: vid ? t('videos.loadFailed') : t('files.loadFailed'), retry: t('common.retry'),
     nothingSelected: t('files.noneSelected'), nothingSelectedText: vid ? undefined : t('files.selectHint'),
     listView: t('files.view.list'), gridView: t('files.view.grid'), refresh: t('common.refresh'),
@@ -240,7 +242,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
           <label v-if="canFlow" class="fv-opt" for="opt-flow"><span>{{ t('files.flow') }}</span><ToggleSwitch v-model="options.flow" input-id="opt-flow" data-opt="flow_calibration" /></label>
           <label v-if="canTimelapse" class="fv-opt" for="opt-tl"><span>{{ t('files.timelapse') }}</span><ToggleSwitch v-model="options.timelapse" input-id="opt-tl" data-opt="timelapse" /></label>
         </fieldset>
-        <Button :label="t('files.startPrint')" :disabled="printOff" :aria-describedby="whyId(busy.print)" :loading="tracker.isBusy('print')" data-test="print-start" data-focus-key="print-start" @click="print">
+        <Button :label="t('files.startPrint')" :disabled="printOff" :aria-describedby="whyId(busy.print)" :title="controlsOff || (busy.print ? t('reason.noPrintNow') : undefined)" :loading="tracker.isBusy('print')" data-test="print-start" data-focus-key="print-start" @click="print">
           <template #icon><OuiIcon :icon="printer" :size="14" /></template></Button>
       </div>
     </template>

@@ -12,7 +12,8 @@ import { tracker } from '../app/store';
 import { config, form } from '../app/settings';
 import { t } from '../core/i18n';
 
-// The upload bridge (src/kobracontrol/bridge.py): off by default; its key lives in the plugin, never in the form.
+// The upload bridge (src/kobracontrol/bridge.py): off by default; its key lives in the plugin, never in the form. Its
+// address, key and the OrcaSlicer steps show once it is on: off, there is nothing to copy.
 const state = computed(() => config.value?.bridge ?? null);
 const address = computed(() => `${state.value?.host || '127.0.0.1'}:${form.bridgePort}`);
 const chip = computed(() => (!state.value?.enabled ? 'off' : state.value.running ? 'on' : 'error'));
@@ -63,14 +64,15 @@ async function newKey(): Promise<void> {
       <span role="status" data-test="bridge-state">{{ !state?.enabled ? t('bridge.off') : state.running ? t('bridge.running', { address: `${state.host}:${state.port}` })
         : t('bridge.error', { error: state.error }) }}</span>
     </OuiFormRow>
-    <OuiFormRow :label="t('bridge.address')" for="c-bridge-address" stacked>
+    <template v-if="state?.enabled">
+    <OuiFormRow :label="t('bridge.address')" for="c-bridge-address">
       <div class="bs-key">
         <InputText id="c-bridge-address" ref="addressInput" :model-value="address" readonly class="oui-mono" data-test="bridge-address" />
         <Button size="small" severity="secondary" :label="t('bridge.copy')" :aria-label="`${t('bridge.copy')}: ${t('bridge.address')}`" data-test="bridge-copy-address" @click="copyAddress">
           <template #icon><OuiIcon :icon="copy" :size="14" /></template></Button>
       </div>
     </OuiFormRow>
-    <OuiFormRow :label="t('bridge.key')" for="c-bridge-key" stacked>
+    <OuiFormRow :label="t('bridge.key')" for="c-bridge-key">
       <div class="bs-key">
         <InputText id="c-bridge-key" ref="keyInput" :model-value="state?.key || ''" readonly class="oui-mono" data-test="bridge-key" />
         <Button size="small" severity="secondary" :label="t('bridge.copy')" :disabled="!state?.key" data-test="bridge-copy" @click="copyKey">
@@ -88,12 +90,13 @@ async function newKey(): Promise<void> {
         <li>{{ t('bridge.step4') }}</li>
       </ol>
     </div>
+    </template>
   </OuiFormSection>
 </template>
 
 <style>
-.bs-key { display: flex; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; }
-.bs-key .p-inputtext { flex: 1 1 16rem; min-width: 0; }
+.bs-key { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; justify-content: flex-end; }
+.bs-key .p-inputtext { flex: 1 1 10rem; min-width: 0; }
 .bs-steps { margin: var(--oui-s1) 0 0; padding-inline-start: 1.25rem; }
 .bs-steps li + li { margin-top: 2px; }
 </style>

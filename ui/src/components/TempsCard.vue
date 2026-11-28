@@ -34,7 +34,7 @@ const items = computed(() => [
 .kc-temp { display: grid; gap: var(--oui-s2); align-content: start; }
 /* Compact in a small widget: the values in one row, without targets and charts. */
 @container oui-widget (max-width: 320px) {
-  .kc-temps { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--oui-s2); }
+  .kc-temps { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--oui-s2); }
   .kc-temp .oui-readout-sub, .kc-temp-spark { display: none; }
 }
 </style>
