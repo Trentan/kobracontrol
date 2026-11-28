@@ -8,7 +8,7 @@ import { s, openSettings, lease, controlsOff, link, printerName, noFfmpeg, requi
 import { t } from '../core/i18n';
 import { Player } from '../core/player';
 
-// The picture's shape (the widget's setting): the box keeps it at any widget size, the picture is shown whole in it.
+// The picture's shape (the widget's setting): the card hugs that box at any widget width, the picture is shown whole in it.
 const props = withDefaults(defineProps<{ config?: { aspect?: string } }>(), { config: () => ({}) });
 const shape = computed(() => { const [w, h] = (props.config.aspect ?? '16/9').split('/'); return { '--oui-camera-w': w, '--oui-camera-h': h }; });
 // The stream from the plugin's Relay, played here; ffmpeg's JPEG frames (the fallback) still come as `frame`.
@@ -94,6 +94,8 @@ const alt = computed(() => t('cam.alt', { printer: printerName.value }));
 </template>
 
 <style>
+/* One column (a narrow window): the picture is not as wide as the page, or the card alone would fill the window. */
+.oui-dash-grid[data-narrow] .cam-card .oui-camera { max-width: 640px; margin-inline: auto; }
 /* The player waits behind what is shown until its frames play. Not display:none: WebKit may not decode a hidden video,
    and it must play to say it plays. */
 .cam-view > video.cam-hidden { position: absolute; inset: 0; opacity: 0; pointer-events: none; }

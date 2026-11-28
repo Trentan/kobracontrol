@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // Kobra Control — print setup: opened by the plugin after OrcaSlicer's Print (plugin.ask_print), pre-filled from that
-// dialog's choice. Top to bottom: the print task's name, the plate, one chip per filament with its slot, the printer and
-// its slots, the print options, then Cancel / Start print. The plugin checks the answer again; this page only shows the
+// dialog's choice. Top to bottom: the job's name, the plate beside its time and filament, one row per filament with the
+// slot it prints from, the printer and its slots, the print options as switches (as in Files and Settings), then
+// Cancel / Start print. The plugin checks the answer again; this page only shows the
 // choice and keeps Start print off while it can't be printed.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
+import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiAppBar, OuiBanner, OuiHint, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { ace as aceIcon, clock, play, plate as plateIcon, refresh, settings as settingsIcon, spool } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
@@ -39,7 +41,7 @@ const settingsSent = ref(false);
 
 const OPTION_LABEL: Record<string, MessageKey> = { auto_leveling: 'files.autoLeveling', vibration_compensation: 'files.vibration',
   timelapse: 'files.timelapse', flow_calibration: 'files.flow' };
-const ORDER = ['auto_leveling', 'vibration_compensation', 'timelapse', 'flow_calibration'];   // the 2 × 2 grid, row by row
+const ORDER = ['auto_leveling', 'vibration_compensation', 'timelapse', 'flow_calibration'];
 const shownOptions = computed(() => [...D.options].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key)));
 
 const byTray = (tray: number) => slots.value.find(s => s.tray === tray);
@@ -119,18 +121,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
   </OuiAppBar>
 
   <main class="oui-page pd">
-    <label class="pd-name"><span class="oui-sr">{{ t('pd.taskName') }}</span>
-      <InputText v-model="name" :aria-label="t('pd.taskName')" :placeholder="t('pd.taskName')" :disabled="sent" maxlength="120" data-test="name" fluid />
+    <label class="pd-name" for="pd-name"><span class="oui-label">{{ t('pd.taskName') }}</span>
+      <InputText id="pd-name" v-model="name" :disabled="sent" maxlength="120" data-test="name" fluid />
     </label>
 
+    <!-- The plate's picture, small, with what the print takes beside it: the options below stay above the footer. -->
     <section class="pd-plate" :aria-label="t('pd.thumb')">
-      <span class="pd-for">{{ t('pd.for', { model: D.printer.model || 'Anycubic' }) }}<template v-if="D.job.plate"> · {{ t('pd.plate', { n: D.job.plate }) }}</template></span>
       <img v-if="D.job.thumbnail" class="pd-thumb" :src="'data:image/png;base64,' + D.job.thumbnail" :alt="t('pd.thumb')" />
-      <OuiIcon v-else :icon="plateIcon" :size="72" class="pd-thumb pd-thumb-none" />
-      <dl class="pd-facts">
-        <div v-if="D.job.seconds"><dt><OuiIcon :icon="clock" :size="15" /><span class="oui-sr">{{ t('pd.time') }}</span></dt><dd class="oui-num">{{ fmt.duration(D.job.seconds) }}</dd></div>
-        <div v-if="usage"><dt><OuiIcon :icon="spool" :size="15" /><span class="oui-sr">{{ t('pd.use') }}</span></dt><dd class="oui-num">{{ usage }}</dd></div>
-      </dl>
+      <OuiIcon v-else :icon="plateIcon" :size="56" class="pd-thumb pd-thumb-none" />
+      <div class="pd-about">
+        <span class="pd-for">{{ t('pd.for', { model: D.printer.model || 'Anycubic' }) }}<template v-if="D.job.plate"> · {{ t('pd.plate', { n: D.job.plate }) }}</template></span>
+        <dl class="pd-facts">
+          <div v-if="D.job.seconds"><dt><OuiIcon :icon="clock" :size="15" /><span>{{ t('pd.time') }}</span></dt><dd class="oui-num">{{ fmt.duration(D.job.seconds) }}</dd></div>
+          <div v-if="usage"><dt><OuiIcon :icon="spool" :size="15" /><span>{{ t('pd.use') }}</span></dt><dd class="oui-num">{{ usage }}</dd></div>
+        </dl>
+      </div>
     </section>
 
     <section aria-labelledby="pd-fils" class="pd-section">
@@ -167,18 +172,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 
     <section class="pd-section" aria-labelledby="pd-o">
       <h2 id="pd-o" class="pd-h">{{ t('pd.options') }}</h2>
-      <div class="pd-grid">
-        <label v-for="o in shownOptions" :key="o.key" class="pd-box" :for="`pd-o-${o.key}`" :data-option="o.key" :data-locked="(o.lock || locked) || undefined">
-          <Checkbox v-model="options[o.key]" :input-id="`pd-o-${o.key}`" binary :disabled="!!o.lock || locked"
-                    :aria-describedby="o.lock ? `pd-o-${o.key}-why` : undefined" />
-          <span>{{ t(OPTION_LABEL[o.key]) }}</span>
+      <div class="pd-opts">
+        <div v-for="o in shownOptions" :key="o.key" class="pd-opt" :data-option="o.key" :data-locked="(o.lock || locked) || undefined">
+          <label :for="`pd-o-${o.key}`">{{ t(OPTION_LABEL[o.key]) }}</label>
           <OuiHint v-if="o.lock" :id="`pd-o-${o.key}-why`" :label="t(OPTION_LABEL[o.key])" :text="lockText(o)" />
-        </label>
-        <label v-if="autoFeed !== null" class="pd-box pd-wide" for="pd-o-feed" data-option="auto_feed" :data-locked="locked || undefined">
-          <Checkbox v-model="autoFeed" input-id="pd-o-feed" binary :disabled="locked" aria-describedby="pd-o-feed-why" />
-          <span>{{ t('assist.autoFeed') }}</span>
+          <ToggleSwitch v-model="options[o.key]" :input-id="`pd-o-${o.key}`" :disabled="!!o.lock || locked"
+                        :pt="{ input: { 'aria-describedby': o.lock ? `pd-o-${o.key}-why` : undefined } }" />
+        </div>
+        <div v-if="autoFeed !== null" class="pd-opt" data-option="auto_feed" :data-locked="locked || undefined">
+          <label for="pd-o-feed">{{ t('assist.autoFeed') }}</label>
           <OuiHint id="pd-o-feed-why" :label="t('assist.autoFeed')" :text="t('assist.autoFeed.help')" />
-        </label>
+          <ToggleSwitch v-model="autoFeed" input-id="pd-o-feed" :disabled="locked" :pt="{ input: { 'aria-describedby': 'pd-o-feed-why' } }" />
+        </div>
       </div>
       <label class="pd-check" for="pd-remember"><Checkbox v-model="remember" input-id="pd-remember" binary :disabled="sent" data-test="remember" />{{ t('pd.remember') }}</label>
     </section>
@@ -186,7 +191,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 
   <footer class="pd-bar">
     <div class="pd-bar-in">
-      <span v-if="why" id="pd-why" class="pd-note" data-tone="warn">{{ why }}</span>
+      <!-- A filament without a usable slot is said in its own words under the rows: here only for the button's description. -->
+      <span v-if="why" id="pd-why" :class="blocked ? 'oui-sr' : 'pd-note'" data-tone="warn">{{ why }}</span>
       <span v-if="settingsSent" class="pd-note" role="status">{{ t('pd.settingsSent') }}</span>
       <OuiStatus v-if="sent" state="busy" role="status">{{ t('pd.sending') }}</OuiStatus>
       <Button link size="small" class="pd-settings" :label="t('pd.settings')" data-test="settings" @click="openSettings">
@@ -202,18 +208,20 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 
 <style>
 .pd { max-width: 720px; margin: 0 auto; padding-bottom: 112px; }
+.pd-name { display: grid; gap: var(--oui-s1); }
 .pd-name .p-inputtext { font-weight: 600; }
-/* The plate's picture on a neutral well (5.0: no block is filled with the plugin's colour). */
-.pd-plate { position: relative; display: grid; place-items: center; min-height: 190px; padding: var(--oui-s6) var(--oui-s4) var(--oui-s4); border-radius: var(--oui-radius-lg); overflow: hidden;
+/* The plate's picture on a neutral well (5.0: no block is filled with the plugin's colour), 160 px at most, with the
+   printer it was sliced for, its time and its filament beside it. */
+.pd-plate { display: flex; align-items: center; gap: var(--oui-s4); padding: var(--oui-s3) var(--oui-s4); border-radius: var(--oui-radius-lg);
   background: var(--oui-inset); box-shadow: inset 0 0 0 1px var(--oui-border); }
-.pd-for { position: absolute; inset: var(--oui-s2) auto auto var(--oui-s3); font-size: var(--oui-text-sm); font-weight: 600; color: var(--oui-muted); }
-.pd-thumb { width: min(220px, 60%); aspect-ratio: 1; object-fit: contain; }
+.pd-thumb { flex: none; width: 160px; height: 160px; object-fit: contain; }
 .pd-thumb-none { opacity: .5; }
-.pd-facts { position: absolute; inset: auto auto var(--oui-s2) var(--oui-s2); display: grid; gap: 2px; margin: 0; padding: 6px 10px; border-radius: var(--oui-radius);
-  background: rgb(0 0 0 / .62); color: #fff; font-size: var(--oui-text-sm); }
-.pd-facts > div { display: flex; align-items: center; gap: 6px; }
-.pd-facts dt { display: inline-flex; }
-.pd-facts dd { margin: 0; font-weight: 600; }
+.pd-about { display: grid; gap: var(--oui-s3); min-width: 0; }
+.pd-for { font-size: var(--oui-text-sm); font-weight: 600; color: var(--oui-muted); }
+.pd-facts { display: grid; gap: var(--oui-s2); margin: 0; }
+.pd-facts > div { display: grid; gap: 1px; }
+.pd-facts dt { display: inline-flex; align-items: center; gap: 6px; font-size: var(--oui-text-sm); color: var(--oui-muted); }
+.pd-facts dd { margin: 0; font-size: var(--oui-text-lg); font-weight: 700; }
 .pd-section { display: grid; gap: var(--oui-s2); }
 .pd-chips { display: flex; flex-wrap: wrap; gap: var(--oui-s2); }
 .pd-issues { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -228,14 +236,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 .pd-ace { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--oui-muted); }
 .pd-sq { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25); }
 .pd-sq[data-empty] { background: var(--oui-raised); box-shadow: inset 0 0 0 1px var(--oui-control-border); background-image: linear-gradient(135deg, transparent 45%, var(--oui-control-border) 45% 55%, transparent 55%); }
-.pd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oui-s2); }
-.pd-box { display: flex; align-items: center; gap: var(--oui-s2); min-height: 40px; padding: var(--oui-s2) var(--oui-s3); border-radius: var(--oui-radius);
-  background: var(--oui-surface); box-shadow: inset 0 0 0 1px var(--oui-border); cursor: pointer; font-weight: 600; }
-.pd-box:has(:checked) { box-shadow: inset 0 0 0 1.5px var(--oui-primary-mark); }
-.pd-box[data-locked] { cursor: default; color: var(--oui-muted); }
-/* What an option needs explained (why it is locked, what it does) is behind its (i), at the end of its box. */
-.pd-box > .oui-hint { margin-inline-start: auto; }
-.pd-wide { grid-column: 1 / -1; }
+/* The options as switch rows, two columns while there is room: the name, its (i) when there is something to explain
+   (why it is locked, what it does), the switch at the end. */
+.pd-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--oui-s5); padding: 0 var(--oui-s3); border-radius: var(--oui-radius);
+  background: var(--oui-surface); box-shadow: inset 0 0 0 1px var(--oui-border); }
+.pd-opt { display: flex; align-items: center; gap: var(--oui-s2); min-height: 40px; font-weight: 600; }
+.pd-opt > label { flex: 1 1 auto; min-width: 0; cursor: pointer; }
+.pd-opt[data-locked] > label { cursor: default; color: var(--oui-muted); }
 .pd-check { display: inline-flex; align-items: center; gap: var(--oui-s2); font-weight: 600; justify-self: start; }
 .pd-bar { position: fixed; inset: auto 0 0 0; z-index: 5; background: var(--oui-surface); border-top: 1px solid var(--oui-border); box-shadow: 0 -6px 16px rgb(0 0 0 / .12); }
 .pd-bar-in { display: flex; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; max-width: 720px; margin: 0 auto; padding: var(--oui-s2) var(--oui-s4); }
@@ -243,8 +250,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 .pd-settings.p-button { padding-inline: 0; }
 .pd-actions { display: flex; gap: var(--oui-s2); margin-inline-start: auto; }
 @container oui-page (max-width: 460px) {
-  .pd-grid { grid-template-columns: minmax(0, 1fr); }
-  .pd-plate { min-height: 160px; }
-  .pd-thumb { width: min(160px, 55%); }
+  .pd-opts { grid-template-columns: minmax(0, 1fr); }
+  .pd-thumb { width: 96px; height: 96px; }
 }
 </style>

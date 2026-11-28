@@ -16,7 +16,10 @@ const dismiss = () => bridge.post({ type: 'save_settings', settings: { spooler_h
 
 <template>
   <KcAlert :show="show" :icon="spool" tone="info" :title="t('spooler.title')" :dismiss-key="`spooler-suggest:${sp?.url}`">
-    {{ t('spooler.suggest') }} <a :href="sp?.url">{{ sp?.url }}</a>
-    <template #actions><Button size="small" severity="secondary" text :label="t('spooler.dismiss')" @click="dismiss" /></template>
+    {{ t('spooler.suggest') }}
+    <template #actions>
+      <Button size="small" severity="secondary" text :label="t('spooler.dismiss')" @click="dismiss" />
+      <Button as="a" :href="sp?.url" size="small" severity="secondary" :label="t('spooler.get')" data-test="spooler-get" />
+    </template>
   </KcAlert>
 </template>

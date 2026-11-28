@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// One project filament's chip: its material on its own colour, and under it the slot it prints from. The chip opens a
+// One project filament's row: its material on its own colour, an arrow, and the slot it prints from by name (ACE 1 ·
+// Slot 2), with the chevron at the end. The row opens a
 // row of spools, one per printer slot, each drawn as full as the filament left on it; slots of another material family (and empty ones) can't be chosen.
 // Keyboard: the discs are one radio group (arrows move, Enter/Space choose, Escape closes and returns to the chip).
 import { computed, nextTick, ref } from 'vue';
@@ -48,10 +49,12 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div class="sp" :data-f="filament.index" :data-invalid="invalid || undefined">
-    <span class="sp-material" :style="{ background: filament.colour, color: inkOn(filament.colour) }">{{ filament.type || '?' }}</span>
-    <button ref="chip" type="button" class="sp-slot" :style="{ background: filament.colour, color: inkOn(filament.colour) }" :disabled="disabled"
+    <button ref="chip" type="button" class="sp-slot" :disabled="disabled"
             :aria-label="chipLabel" :title="chipLabel" aria-haspopup="dialog" :data-test="`slot-${filament.index}`" @click="open">
-      <OuiIcon :icon="chevronDown" :size="14" /><span class="oui-num">{{ chosen ? slotNumber(chosen, slots) : '–' }}</span>
+      <span class="sp-material" :style="{ background: filament.colour, color: inkOn(filament.colour) }">{{ filament.type || '?' }}</span>
+      <span class="sp-to" aria-hidden="true">→</span>
+      <span class="sp-where oui-truncate">{{ chosen ? slotName(chosen, slots) : t('pd.noSlot') }}</span>
+      <OuiIcon :icon="chevronDown" :size="14" class="sp-open" />
     </button>
     <Popover ref="pop" class="sp-pop" :pt="{ content: { role: 'dialog', 'aria-label': t('pd.pickTitle', { n: filament.index + 1 }) } }">
       <div ref="group" class="sp-discs" role="radiogroup" :aria-label="t('pd.pickTitle', { n: filament.index + 1 })" @keydown="onKey">
@@ -70,13 +73,17 @@ function onKey(e: KeyboardEvent) {
 </template>
 
 <style>
-.sp { display: grid; width: 116px; border-radius: var(--oui-radius); overflow: hidden; box-shadow: inset 0 0 0 1px var(--oui-border); }
+.sp { display: flex; flex: 1 1 260px; min-width: 0; border-radius: var(--oui-radius); box-shadow: inset 0 0 0 1px var(--oui-border); }
 .sp[data-invalid] { box-shadow: 0 0 0 2px var(--oui-danger); }
-.sp-material { display: block; padding: 6px 8px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-.sp-slot { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border: 0; border-top: 1px solid rgb(0 0 0 / .18);
-  font: inherit; font-weight: 700; cursor: pointer; }
-.sp-slot:disabled { cursor: default; opacity: .6; }
-.sp-slot:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: -4px; }
+.orca-ui .sp-slot { display: flex; align-items: center; gap: var(--oui-s2); width: 100%; min-width: 0; min-height: 40px; padding: 4px var(--oui-s2) 4px 4px; border: 0; border-radius: var(--oui-radius);
+  background: var(--oui-surface); color: var(--oui-text); font: inherit; font-weight: 600; text-align: start; cursor: pointer; box-shadow: inset 0 0 0 1px var(--oui-border); }
+.sp-material { flex: none; min-width: 52px; max-width: 45%; padding: 6px 10px; border-radius: var(--oui-radius-sm); font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
+.sp-to { flex: none; color: var(--oui-muted); }
+.sp-where { flex: 1 1 0; min-width: 0; }
+.sp-open { flex: none; color: var(--oui-muted); }
+.orca-ui .sp-slot:disabled { cursor: default; opacity: .6; }
+.orca-ui .sp-slot:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: -2px; }
 .sp-discs { display: flex; flex-wrap: wrap; gap: var(--oui-s2); max-width: min(92vw, 460px); }
 .sp-disc { position: relative; display: grid; justify-items: center; gap: 4px; width: 84px; padding: 6px; border-radius: var(--oui-radius); cursor: pointer; }
 .sp-disc[aria-checked="true"] { background: var(--oui-primary-soft); box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }

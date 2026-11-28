@@ -5,34 +5,36 @@ import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiSpool, OuiStatus, OuiToolbar } from '@orca-plugins/ui-foundation/src/components';
-import { boxes, chevronDown, chevronRight, link as linkIcon, refresh, settings } from '@orca-plugins/ui-foundation/src/icons';
+import { boxes, chevronDown, chevronRight, external, link as linkIcon, refresh, settings } from '@orca-plugins/ui-foundation/src/icons';
 import { levelTone, spoolFraction } from '../core/spool-level';
-import { s, openSettings, run, tracker, loadStock, loadSpools, controlsOff, targetKnown, printerName, stockVisible } from '../app/store';
+import { s, openSettings, run, tracker, loadStock, loadSpools, linkDone, controlsOff, targetKnown, stockVisible } from '../app/store';
 import { config, spoolmanSet as configured } from '../app/settings';
-import { ask } from '../core/dialog';
 import { t, tn, tMaybe, fmt } from '../core/i18n';
 import { family, groupSlots, hexOf } from '../core/logic';
 import type { Slot, Spool } from '../app/types';
 
 // The Stock tab: Spooler's stock, linked to this printer's slots. Left, where a spool can go (every slot, with what is
-// in it); right, the stock with one action per row, named with the chosen slot. A link checks the spool in Spoolman
-// first and always asks. The list shows only when Spooler says it is usable (`available`); otherwise the page says
-// why not. The per-slot pickers stay in the dashboard's slot cards.
+// in it); right, the stock with one Link per row: the bar over the list says once which slot it links to. A link
+// checks the spool in Spoolman first and is undone from its toast, so it asks nothing. The list shows only when Spooler
+// says it is usable (`available`); otherwise the page says why not and how to get there. The per-slot pickers stay in
+// the dashboard's slot cards.
 /** The Spoolman in use: what the stock banners are about (their dismissal comes back for another one). */
 const smUrl = computed(() => s.located?.spoolman_url || config.value?.settings.spoolman_url || '');
-// One visible spool source per screen: when Spooler's stock uses the same Spoolman, say so.
+// The page header's one line: how many spools, or why there are none to count.
 const source = computed(() => {
   if (!configured.value && !s.spoolsLoaded) return t('sm.notConfigured');
   if (s.spoolsRetrying) return t('sm.retrying');
   if (s.spoolsError) return t('sm.error', { error: s.spoolsError });
-  if (!s.spoolsLoaded) return t('sm.notLoaded');
-  const n = s.spools.length;
-  return s.stock?.spooler.state === 'active' && (s.stock.same_spoolman === true || s.stock.same_spoolman === 'fallback') ? t('sm.same', { n }) : t('sm.count', { n });
+  // Not read here yet, but there is a list to count (Spooler's, or the plugin's own Spoolman read).
+  if (!s.spoolsLoaded) return stockVisible.value ? t('sm.count', { n: rows.value.length }) : t('sm.notLoaded');
+  return t('sm.count', { n: s.spools.length });
 });
 
 const q = ref('');
 const mat = ref<string | null>(null);
-const fit = ref(false);
+// "Same material as the target slot": on by itself while the stock has that material (the list people want when filling
+// a PLA slot is the PLA), never an empty list by default; once the user sets it, it stays as set.
+const fitSet = ref<boolean | null>(null);
 const slotKey = ref<number | null>(null);
 const sp = computed(() => s.stock?.spooler);
 const sk = computed(() => s.stock?.stock);
@@ -45,9 +47,6 @@ const slotName = (sl: Slot) => `${groupName(sl.box_id)} · ${t('slot.name', { n:
 const chosen = computed(() => slotKey.value ?? groups.value[0]?.slots[0]?.global_index ?? null);
 const targetSlot = computed(() => slotList.value.find(sl => sl.global_index === chosen.value));
 const chosenLabel = computed(() => (targetSlot.value ? slotName(targetSlot.value) : ''));
-/** On the row's button the slot alone ("Link to Slot 2"): its feeder is marked on the left, and named in full in the
- *  button's own label and in the question it asks. */
-const chosenShort = computed(() => (targetSlot.value ? t('slot.name', { n: targetSlot.value.index + 1 }) : ''));
 // What is in each slot: the Spoolman spool linked to it, else what the printer reports.
 const inSlot = (sl: Slot) => {
   const spool = sl.spool_id != null ? s.spools.find(x => x.id === sl.spool_id) ?? rows.value.find(x => x.id === sl.spool_id) ?? null : null;
@@ -57,9 +56,11 @@ const inSlot = (sl: Slot) => {
     name: spool ? spool.name : sl.material_name || sl.type || t('slot.noType'),
     meta: spool ? [spool.material, typeof spool.remaining === 'number' ? fmt.grams(spool.remaining) : ''].filter(Boolean).join(' · ') : t('slot.notLinked') };
 };
+const targetFam = computed(() => (targetSlot.value?.status === 5 ? family(targetSlot.value.type) : ''));
+const fit = computed({ get: () => fitSet.value ?? (!!targetFam.value && rows.value.some(r => family(r.material) === targetFam.value)), set: v => { fitSet.value = v; } });
 const shown = computed(() => {
   const needle = q.value.trim().toLowerCase();
-  const fam = fit.value && targetSlot.value?.status === 5 ? family(targetSlot.value.type) : '';
+  const fam = fit.value ? targetFam.value : '';
   return rows.value.filter(r => (!mat.value || r.material === mat.value) && (!fam || family(r.material) === fam)
     && (!needle || [r.name, r.vendor, r.material, r.location, '#' + r.id].join(' ').toLowerCase().includes(needle)));
 });
@@ -96,8 +97,12 @@ function clear() { q.value = ''; mat.value = null; fit.value = false; }
 const usage = computed(() => (s.stock?.usage && s.stock.usage !== 'unknown' ? tMaybe(`stock.usage.${s.stock.usage}`, '') : ''));
 /** Spooler shares no list, so the plugin lists Kobra Control's own Spoolman read. */
 const own = computed(() => sk.value?.source === 'spoolman' && sk.value?.code === 'own');
-const age = computed(() => (own.value ? t('stock.ownMeta', { n: rows.value.length })
-  : t('stock.meta', { version: sp.value?.version, n: rows.value.length, age: fmt.ago(sk.value?.ts, s.now / 1000) })));
+const age = computed(() => (own.value ? '' : t('stock.meta', { age: fmt.ago(sk.value?.ts, s.now / 1000) })));
+// The bar over the list: which slot a row's Link fills, said once, and how many rows the filters left.
+const summary = computed(() => [chosenLabel.value ? t('stock.linkingTo', { slot: chosenLabel.value }) : '',
+  shown.value.length < rows.value.length || !chosenLabel.value ? t('stock.count', { shown: shown.value.length, n: rows.value.length }) : ''].filter(Boolean).join(' · '));
+/** No usable list because Spooler is missing or too old: the way forward is Spooler itself. */
+const spoolerUrl = computed(() => { const sp = config.value?.spooler; return sp?.url && (!sp.installed || s.stock?.reason === 'unsupported') ? sp.url : ''; });
 /** Why there is no list: the plugin's own words for Spooler's state, else that this tab needs Spooler. A Spooler that
  *  never publishes a list for Kobra Control ("unsupported") is said so, with the way out: a Spoolman address. */
 const none = computed(() => s.stockError || (s.stock?.reason === 'unsupported' ? t('stock.unsupported') : '')
@@ -113,19 +118,16 @@ function reload() {
 async function link(r: Spool) {
   const slot = chosen.value, key = sk.value?.key, name = chosenLabel.value;
   if (slot == null || !key || why.value) return;
-  const spool = `${r.vendor} ${r.name}`.trim();
-  if (!await ask({ title: t('act.stockLink'), text: t('confirm.stockLink.text', { id: r.id, name: spool, material: r.material, slot: name, printer: printerName.value }),
-    yes: t('stock.linkBtn', { slot: name }), no: t('common.goBack') })) return;
-  const res = await run({ key: `bind:${slot}`, label: t('act.stockLink'), cmd: 'stock_assign', args: { slot, spool_id: r.id, key },
-    okText: t('ok.bind', { slot: name, id: r.id }), timeoutMs: 60000 });
-  if (res.ok) void loadSpools(true);
+  const was = targetSlot.value?.spool_id ?? null;
+  const res = await run({ key: `bind:${slot}`, label: t('act.stockLink'), cmd: 'stock_assign', args: { slot, spool_id: r.id, key }, timeoutMs: 60000 });
+  if (res.ok) { linkDone(slot, name, r.id, was); void loadSpools(true); }
   void loadStock(false);
 }
 </script>
 
 <template>
   <OuiPageHeader :title="t('nav.stock')" data-test="stock-head">
-    <template #meta><span data-test="spool-source" :title="source">{{ source }}</span><template v-if="stockVisible"> ·
+    <template v-if="stockVisible || s.spoolsLoaded" #meta><span data-test="spool-source" :title="source">{{ source }}</span><template v-if="age"> ·
       <OuiStatus v-if="sk?.state === 'stale'" state="stale" id="stock-meta">{{ age }}</OuiStatus><span v-else id="stock-meta">{{ age }}</span></template></template>
     <template #actions>
       <OuiHint :label="t('nav.stock')"><span class="sc-hint"><span v-if="usage">{{ usage }}</span>
@@ -162,7 +164,7 @@ async function link(r: Spool) {
     </OuiPanel>
 
     <OuiPanel flush class="sc-list">
-      <OuiToolbar :summary="t('stock.count', { shown: shown.length, n: rows.length })" :label="t('stock.searchLabel')">
+      <OuiToolbar :summary="summary" :label="t('stock.searchLabel')" data-test="stock-bar">
         <InputText v-model="q" type="search" size="small" :placeholder="t('stock.search')" :aria-label="t('stock.searchLabel')" class="sc-q" />
         <Select v-model="mat" :options="materials" option-label="label" option-value="value" show-clear size="small" :placeholder="t('stock.allMaterials')" :aria-label="t('stock.material')" />
         <Select v-model="group" :options="groupOptions" option-label="label" option-value="value" size="small" :aria-label="t('stock.group')" data-test="stock-group" />
@@ -192,7 +194,7 @@ async function link(r: Spool) {
                 <OuiLevel :fraction="spoolFraction(r.remaining, r.initial)" :tone="levelTone(spoolFraction(r.remaining, r.initial), r.low)" /></div></td>
               <td class="sc-act oui-end">
                 <OuiStatus v-if="r.bound_slot != null && r.bound_slot === chosen" state="ok" :data-linked="r.id">{{ t('stock.linked') }}</OuiStatus>
-                <Button v-else size="small" severity="secondary" :label="t('stock.linkBtn', { slot: chosenShort })" :disabled="!!why || tracker.isBusy(`bind:${chosen}`)" :aria-describedby="whyId"
+                <Button v-else size="small" severity="secondary" :label="t('stock.col.action')" :disabled="!!why || tracker.isBusy(`bind:${chosen}`)" :aria-describedby="whyId"
                         :data-focus-key="`stock:${r.id}`" :data-stock="r.id" :aria-label="t('stock.linkLabel', { id: r.id, name: `${r.vendor} ${r.name}`, slot: chosenLabel })" @click="link(r)">
                   <template #icon><OuiIcon :icon="linkIcon" :size="13" /></template></Button></td>
             </tr>
@@ -210,8 +212,9 @@ async function link(r: Spool) {
   <!-- No usable list: the page keeps its shape and says why, with the way to a Spoolman address when none is set. -->
   <OuiPanel v-else flush data-test="spoolman-card">
     <OuiEmpty :icon="boxes" :state="s.stockLoading && !s.stock ? 'loading' : 'empty'" :title="none" :text="!configured && !s.spoolsLoaded ? t('sm.help') : sp?.detail || undefined">
-      <template v-if="(!configured && !s.spoolsLoaded) || s.stock?.reason === 'unsupported'" #actions>
-        <Button severity="secondary" size="small" :label="t('common.openSettings')" @click="openSettings('sm-s-h')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button>
+      <template v-if="(!configured && !s.spoolsLoaded) || s.stock?.reason === 'unsupported' || spoolerUrl" #actions>
+        <Button v-if="spoolerUrl" as="a" :href="spoolerUrl" size="small" :label="t('spooler.get')" data-test="stock-get-spooler"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
+        <Button v-if="(!configured && !s.spoolsLoaded) || s.stock?.reason === 'unsupported'" severity="secondary" size="small" :label="t('common.openSettings')" @click="openSettings('sm-s-h')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button>
       </template>
     </OuiEmpty>
   </OuiPanel>
@@ -236,7 +239,7 @@ async function link(r: Spool) {
 .sc-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; border-top: 1px solid var(--oui-border); }
 /* Fixed layout: a long spool name is cut, never widens the table. */
 .sc-table { table-layout: fixed; min-width: 640px; }
-.sc-mat { width: 96px; } .sc-in { width: 168px; } .sc-left { width: 132px; } .sc-act { width: 176px; }
+.sc-mat { width: 96px; } .sc-in { width: 168px; } .sc-left { width: 132px; } .sc-act { width: 104px; }
 .sc-act .p-button { max-width: 100%; }
 .sc-nm { display: flex; align-items: center; gap: var(--oui-s3); min-width: 0; }
 .sc-id { display: grid; gap: 1px; min-width: 0; }

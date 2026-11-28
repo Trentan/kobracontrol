@@ -3,20 +3,20 @@ import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import KcAlert from './KcAlert.vue';
-import { check, eye, spoolman, warning } from '@orca-plugins/ui-foundation/src/icons';
+import { check, eye, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, tn, fmt } from '../core/i18n';
 import type { UsageEntry } from '../app/types';
 
-// Prints whose filament use still has to be booked in Spoolman, or failed to book. Failed ones stay listed with their
+// Prints whose filament use failed to book in Spoolman (a print still waiting to be booked is normal operation and is
+// not announced). Failed ones stay listed with their
 // identity until the user marks them checked; marking is local and audited by the plugin (usage_ack); nothing is booked
 // again from here. One banner says it; Review opens the list with "I checked it in Spoolman". Closing a banner holds
-// for the entries it names: a new unconfirmed or waiting print brings it back.
+// for the entries it names: a new unconfirmed print brings it back.
 const u = computed(() => s.usage);
 const failed = computed(() => u.value?.unconfirmed ?? []);
-const waiting = computed(() => u.value?.pending ?? []);
-const show = computed(() => !!(failed.value.length || waiting.value.length || u.value?.save_error || u.value?.restore_notice || s.usageError));
+const show = computed(() => !!(failed.value.length || u.value?.save_error || u.value?.restore_notice || s.usageError));
 const fileName = (file: string | undefined) => (file ? file.split('/').pop() : '') || t('common.unknown');
 const when = (e: UsageEntry) => (e.at ? fmt.dateTime(e.at) : t('usage.unknownTime'));
 const slotName = (g: number | string) => {
@@ -24,7 +24,6 @@ const slotName = (g: number | string) => {
   const n = sl ? sl.index + 1 : Number(g) + 1;
   return sl && sl.box_id >= 0 ? `${t('ace.unit', { n: sl.box_id + 1 })} · ${t('slot.name', { n })}` : t('slot.name', { n });
 };
-const grams = (g: Record<string, number>) => fmt.list(Object.entries(g).map(([k, v]) => fmt.pair(slotName(k), `${fmt.number(v, 1)} g`)));
 const open = ref(false);
 watch(() => failed.value.length, n => { if (!n) open.value = false; });
 const first = computed(() => {
@@ -37,7 +36,7 @@ const first = computed(() => {
 async function ack(e: UsageEntry) {
   const slot = slotName(e.slot);
   if (!await ask({ title: t('confirm.ack.title'), text: t('confirm.ack.text', { grams: fmt.number(e.grams ?? 0, 1), slot, file: fileName(e.file) }),
-    yes: t('confirm.ack.yes'), no: t('common.goBack') })) return;
+    yes: t('confirm.ack.yes'), no: t('common.cancel') })) return;
   const r = await run({ key: `ack:${e.id}`, label: t('act.usageAck'), cmd: 'usage_ack', args: { id: e.id } });
   if (r.ok) s.usage = r.result;
 }
@@ -59,11 +58,6 @@ async function ack(e: UsageEntry) {
         <Button size="small" severity="secondary" :label="open ? t('usage.hide') : t('usage.review')" :aria-expanded="open" aria-controls="usage-list"
                 data-focus-key="usage-review" data-test="usage-review" @click="open = !open"><template #icon><OuiIcon :icon="eye" :size="14" /></template></Button>
       </template>
-    </KcAlert>
-
-    <KcAlert :show="waiting.length > 0" tone="info" :icon="spoolman" :title="tn('usage.tracking', waiting.length)" data-test="usage-pending"
-             :dismiss-key="`usage-pending:${waiting.map(w => w.printer + '|' + w.file).join(',')}`">
-      <template v-for="(w, i) in waiting" :key="w.printer + w.file"><template v-if="i"> · </template><strong>{{ fileName(w.file) }}</strong> ({{ grams(w.grams) }})</template>
     </KcAlert>
 
     <OuiPanel v-if="open && failed.length" id="usage-list" :icon="warning" tone="warn" flush aria-labelledby="usage-h" :hint="t('usage.intro')" :hint-label="t('usage.title')">

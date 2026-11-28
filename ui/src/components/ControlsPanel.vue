@@ -4,10 +4,10 @@ import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiControlRow, OuiEmpty, OuiPanel, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { OuiControlRow, OuiEmpty, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { fan, light, speed, thermometer } from '@orca-plugins/ui-foundation/src/icons';
 import HeaterControl from './HeaterControl.vue';
-import { s, run, tracker, busy, controlsOff, link, printing, reported, stale, whyId } from '../app/store';
+import { s, run, tracker, busy, controlsOff, link, printing, reported, whyId, whyText } from '../app/store';
 import { t, tMaybe, fmt, locale } from '../core/i18n';
 import { acceptDot } from '../core/decimal-input';
 import { parseWhole } from '../core/logic';
@@ -16,8 +16,8 @@ import { parseWhole } from '../core/logic';
 const dot = computed(() => acceptDot(locale.value));
 
 // One Controls module, grouped by task: Temperature (the two heaters) and Machine (fan, speed mode, light), every row
-// on the same columns. Why a control is off is said once, in the page's banner (#kc-why, or #kc-busy when the printer
-// doesn't allow heating now); the speed mode's own condition (it needs a running print) is behind the module's (i).
+// on the same columns. Why a control is off is its tooltip and the page's own words (#kc-why, or #kc-busy when the
+// printer doesn't allow heating now); the speed mode's own condition (it needs a running print) is behind the module's (i).
 const st = computed(() => s.status);
 const heatOff = computed(() => !!controlsOff.value || busy.value.heat);
 const offId = computed(() => whyId(false));
@@ -54,7 +54,6 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
 
 <template>
   <OuiPanel :title="t('controls.title')" :icon="thermometer" tone="orange" :flush="!st" :hint="t('controls.hint')" data-test="temps">
-    <template v-if="stale" #meta><OuiStatus state="stale">{{ t('status.lastKnownShort') }}</OuiStatus></template>
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
     <div v-else class="oui-controls">
       <div class="oui-controls-group">
@@ -73,7 +72,7 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
                        placeholder="0–100" :disabled="!!controlsOff" :input-style="{ width: '72px' }"
                        :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? 'fan-why' } } }"
                        @input="e => (fanDraft = asNumber(e.value))" @update:model-value="v => (fanDraft = v)" @keydown.enter="setFan" />
-          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="!!controlsOff || fanValue == null" :aria-describedby="offId" :loading="tracker.isBusy('fan')"
+          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="!!controlsOff || fanValue == null" :aria-describedby="offId" :title="whyText()" :loading="tracker.isBusy('fan')"
                   data-focus-key="fan" @click="setFan" />
         </OuiControlRow>
 
@@ -81,12 +80,12 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
           <span v-if="speedWhy && !controlsOff" id="speed-why" class="oui-sr" data-test="speed-why">{{ speedWhy }}</span>
           <Select v-model="speedDraft" :options="speedOptions" option-label="label" option-value="value" :placeholder="speedNow" :aria-label="t('speed.label')" size="small"
                   :disabled="!!speedWhy" class="kc-speed" data-test="speed" />
-          <Button severity="secondary" size="small" :label="t('common.apply')" :disabled="!!speedWhy || speedDraft == null" :aria-describedby="speedWhy ? (offId ?? 'speed-why') : undefined"
+          <Button severity="secondary" size="small" :label="t('common.apply')" :disabled="!!speedWhy || speedDraft == null" :aria-describedby="speedWhy ? (offId ?? 'speed-why') : undefined" :title="speedWhy || undefined"
                   :loading="tracker.isBusy('speed')" data-focus-key="speed" @click="setSpeed" />
         </OuiControlRow>
 
-        <OuiControlRow :label="t('light.label')" :icon="light" tone="lime" :value="st.light_on ? t('common.on') : t('common.off')" for="light">
-          <ToggleSwitch input-id="light" :model-value="!!st.light_on" :disabled="!!controlsOff || tracker.isBusy('light')" :aria-describedby="offId" @update:model-value="setLight" />
+        <OuiControlRow :label="t('light.label')" :icon="light" tone="lime" for="light">
+          <ToggleSwitch input-id="light" :model-value="!!st.light_on" :disabled="!!controlsOff || tracker.isBusy('light')" :aria-describedby="offId" :title="whyText()" @update:model-value="setLight" />
         </OuiControlRow>
       </div>
     </div>

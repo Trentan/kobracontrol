@@ -1,7 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import * as bridge from '../core/bridge';
 import { Tracker, message, type NoticeKind, type RunOptions } from '../core/tracker';
-import { showToast } from '@orca-plugins/ui-foundation/src/components/toast';
+import { showToast, type OuiToastAction } from '@orca-plugins/ui-foundation/src/components/toast';
 import { t, tMaybe } from '../core/i18n';
 import { cancelDialog } from '../core/dialog';
 import { autoRefresh, cleanEvery, userBusy, REFRESH_DEFAULT_S } from '../core/autorefresh';
@@ -67,31 +67,32 @@ export const s = reactive({
 // What commands answered goes to the page's toasts (bottom-left): "Pause failed: timeout" is a title and its detail.
 // An unknown outcome stays until closed, like an error: the user has to look at the printer.
 const TOAST_TONE = { error: 'error', unknown: 'warn', success: 'success', info: 'info' } as const;
-export function toast(kind: NoticeKind, text: string, key?: string): void {
+export function toast(kind: NoticeKind, text: string, key?: string, action?: OuiToastAction): void {
   note(text, kind === 'error' || kind === 'unknown' ? 'err' : 'out');
   const i = text.indexOf(': ');
-  showToast({ tone: TOAST_TONE[kind], title: i < 0 ? text : text.slice(0, i + 1), body: i < 0 ? undefined : text.slice(i + 2), key,
+  showToast({ tone: TOAST_TONE[kind], title: i < 0 ? text : text.slice(0, i + 1), body: i < 0 ? undefined : text.slice(i + 2), key, action,
     ...(kind === 'unknown' ? { timeout: 0 } : {}) });
 }
-// The Console widget's log: what the page sent to the printer, what came back and what the printer did. The Kobra X
-// takes no typed G-code, so this is the console it has. Reads the page repeats on its own are left out.
+// The Activity widget's log: what the user asked of the printer (by the action's name, never the command's), what came
+// back and what the printer did. Reads the page makes on its own are left out.
 export interface LogLine { id: number; text: string; kind: 'in' | 'out' | 'err' }
 export const activity = ref<LogLine[]>([]);
 export const LOG_MAX = 1000;
 let logId = 0;
-const QUIET = new Set(['spools', 'spools:cache', 'device', 'connect', 'cloud_state']);
+const QUIET = new Set(['spools', 'spools_cache', 'device', 'connect', 'cloud_state']);
 export function note(text: string, kind: LogLine['kind'] = 'out'): void {
   const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   activity.value = [...activity.value, { id: ++logId, text: `${at}  ${text}`, kind }].slice(-LOG_MAX);
 }
-// A pasted Anycubic Cloud token (cloud_sign_in) never reaches the console.
-const argText = (args?: Record<string, unknown>) => Object.entries(args ?? {}).map(([k, v]) => `${k}=${k === 'token' ? '***' : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ');
 export const tracker = new Tracker(
-  (cmd, args) => { if (!QUIET.has(cmd)) note(`> ${cmd} ${argText(args)}`.trim(), 'in'); return bridge.command(cmd, args, s.info?.generation); },
+  (cmd, args) => bridge.command(cmd, args, s.info?.generation),
   (key, params) => t(key, params),
   toast,
 );
-export const run = (o: RunOptions) => tracker.run(o);
+export const run = (o: RunOptions) => {
+  if (!QUIET.has(o.cmd) && (o.allowRepeat || !tracker.isBusy(o.key))) note(`> ${o.label}`, 'in');
+  return tracker.run(o);
+};
 export const requirement = (id: RequirementId) => s.requirements.find(r => r.id === id);
 /** ffmpeg was looked for and is not there: the camera is off (the plugin does not start it either). */
 // ffmpeg only matters when this page can't play the camera itself: no H.264 here, or an RTSP stream.
@@ -133,14 +134,19 @@ export const controlsOff = computed(() => {
   if (!s.status?.connected) return t('reason.waiting');
   return '';
 });
-/** What a connected printer refuses right now (it prints, prepares, dries...). The page says it once, in the banner
- *  under the page header (#kc-busy); the controls it turns off point there. All false while `controlsOff` says more. */
+/** What a connected printer refuses right now (it prints, prepares, dries...). The controls it turns off say why in
+ *  their tooltip (whyText) and point at the page's hidden sentence (#kc-busy). All false while `controlsOff` says more. */
 export const busy = computed(() => {
   const can = controlsOff.value ? null : s.status?.can;
   return { feed: !!can && !can.feed, move: !!can && !can.move, heat: !!can && !can.heat, print: !!can && !can.print };
 });
-/** The id of the banner that says why a control is off: the page's (#kc-why), the busy one (#kc-busy), or none. */
+/** The id of the text that says why a control is off: the page's (#kc-why), the busy one (#kc-busy), or none. */
 export const whyId = (off: boolean) => (controlsOff.value ? 'kc-why' : off ? 'kc-busy' : undefined);
+/** The same reason in words, for the control's own tooltip: a greyed control says why without a banner. `kind` is what
+ *  the control does (feed, move, heat, or change the printer itself, which needs it idle). */
+const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
+export const whyText = (kind?: keyof typeof BUSY_WHY): string | undefined => controlsOff.value
+  || (kind && busy.value[kind] ? t(kind !== 'print' && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
 /** Numbers in the status are real only after the printer has reported once (blank is never 0). */
 export const reported = computed(() => !!s.status?.updated_at);
 /** Spool id bound to each slot (global index). */
@@ -251,14 +257,22 @@ async function loadCachedSpools(): Promise<void> {
 // Links being written to Spoolman: slot -> spool id (null: unlinked). The slot shows them at once, over the plugin's statuses
 // that predate the write, until the write is answered.
 const pendingLinks = new Map<number, number | null>();
+/** What a link answered: said with Undo, which puts back what the slot was linked to before (`was`). A link is undone in
+ *  one click, so it asks no question first. */
+export function linkDone(slot: number, slotName: string, spoolId: number | null, was: number | null): void {
+  toast('success', spoolId ? t('ok.bind', { slot: slotName, id: spoolId }) : t('ok.unbind', { slot: slotName }), `bind:${slot}`,
+    was === spoolId ? undefined : { label: t('common.undo'), run: () => void linkSpool(slot, was, slotName) });
+}
 /** Link a spool to a slot (null: unlink) and show it now; the slot goes back when Spoolman refuses. */
-export async function linkSpool(slot: number, spoolId: number | null, o: Pick<RunOptions, 'label' | 'okText'>) {
+export async function linkSpool(slot: number, spoolId: number | null, slotName: string) {
   const was = s.status?.slots.find(sl => sl.global_index === slot)?.spool_id ?? null;
   pendingLinks.set(slot, spoolId);
   if (s.status) s.status = withPendingLinks(s.status, pendingLinks);
-  const r = await run({ key: `bind:${slot}`, ...o, cmd: spoolId ? 'bind' : 'unbind', args: spoolId ? { slot, spool_id: spoolId } : { slot }, timeoutMs: 60000 });
+  const r = await run({ key: `bind:${slot}`, label: t(spoolId ? 'act.bind' : 'act.unbind', { slot: slotName }), cmd: spoolId ? 'bind' : 'unbind',
+    args: spoolId ? { slot, spool_id: spoolId } : { slot }, timeoutMs: 60000 });
   pendingLinks.delete(slot);
-  if (!r.ok) {
+  if (r.ok) linkDone(slot, slotName, spoolId, was);
+  else {
     if (s.status) s.status = { ...s.status, slots: s.status.slots.map(sl => (sl.global_index === slot ? { ...sl, spool_id: was } : sl)) };
     void loadSpools(true);
   }
@@ -374,7 +388,9 @@ export function start(): () => void {
   const onVis = () => { s.hidden = document.hidden; lease(); };
   document.addEventListener('visibilitychange', onVis);
   const timers = [
-    window.setInterval(lease, 2000),
+    // The plugin's lease lasts 6 s: renewed while the page shows. Hidden, it lapses and the plugin stops sending statuses
+    // and the camera; lease() runs at once when the page shows again (onVis) and on every change (tab, camera, widgets).
+    window.setInterval(() => { if (!s.hidden) lease(); }, 2000),
     window.setInterval(() => { s.now = Date.now(); }, 1000),
     window.setInterval(() => { if (stockTab() && !s.hidden) void loadStock(false); }, 5000),
     window.setInterval(() => { if (s.tab === 'dash' && !s.hidden) void loadUsage(); }, 10000),
@@ -384,7 +400,7 @@ export function start(): () => void {
   const offCfg = onConfig(m => { const v = cleanEvery(m.settings?.spoolman_refresh_s); if (v !== s.refreshS) { s.refreshS = v; auto.restart(); } });
   // Spooler says right away when it linked or unlinked a spool (its presence's "links"): re-read without waiting.
   const offLinks = watch(() => s.stock?.spooler?.links, (now, was) => { if (was !== undefined && now !== was) void loadSpools(true); });
-  // What the printer does goes in the Console too.
+  // What the printer does goes in the Activity log too.
   const offState = watch(() => s.status?.state, (now, was) => { if (now && was && now !== was) note(t('console.state', { state: tMaybe(`status.state.${now}`, now) })); });
   const offHolds = watch(holds, (now, was) => { if (now !== was && s.status) void loadMatches(); });
   void hello();

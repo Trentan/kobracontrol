@@ -2,20 +2,20 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
-import { OuiIcon, OuiLevel, OuiPresetMatch, OuiSlot, OuiSpoolPick, OuiStatus, OuiSwatch, type OuiSpoolPickLabels, type OuiState } from '@orca-plugins/ui-foundation/src/components';
-import { chevronDown, edit as editIcon, warning } from '@orca-plugins/ui-foundation/src/icons';
-import { s, run, tracker, busy, controlsOff, printerName, linkSpool, stale, whyId as pageWhy, pickPreset } from '../app/store';
+import { OuiIcon, OuiLevel, OuiPresetMatch, OuiSlot, OuiSpoolPick, OuiStatus, type OuiSpoolPickLabels, type OuiState } from '@orca-plugins/ui-foundation/src/components';
+import { chevronDown, edit as editIcon } from '@orca-plugins/ui-foundation/src/icons';
+import { s, run, tracker, busy, controlsOff, printerName, linkSpool, stale, whyId as pageWhy, whyText, pickPreset } from '../app/store';
 import { presetLabels } from '../core/match';
-import type { MessageKey } from '../core/messages';
 import { ask } from '../core/dialog';
 import { t, fmt } from '../core/i18n';
 import { family, hexOf } from '../core/logic';
 import { levelTone, slotFraction } from '../core/spool-level';
-import type { Slot, Spool } from '../app/types';
+import type { Slot } from '../app/types';
 
 // One slot as a neutral card: a strip of its filament colour across the top, the drawn spool, the amount left with its
-// level (green, amber when low, red when almost empty), the Spoolman spool it books on (the per-slot picker), then
-// Feed, Retract and Edit. Feed and retract ask first; linking and unlinking a spool ask first; an edit doesn't.
+// level (green, amber when low, red when almost empty), then Feed, Retract and Edit. The Spoolman spool it books on is
+// written once: a linked slot's own line under its name opens the picker; only an unlinked slot has a "Choose a spool"
+// button. Feed and retract ask first (they move filament); linking is undone from its toast, so it asks nothing.
 const props = defineProps<{ slot: Slot; label: string }>();
 const TYPES = ['PLA', 'PLA+', 'PLA-CF', 'PETG', 'PETG-CF', 'ABS', 'ASA', 'TPU', 'PA', 'PA-CF', 'PC', 'PVA', 'HIPS'];
 const key = computed(() => props.slot.global_index);
@@ -26,17 +26,24 @@ const linked = computed(() => (props.slot.spool_id != null ? s.spools.find(x => 
 const typeName = computed(() => [props.slot.brand, props.slot.material_name || props.slot.type].filter(Boolean).join(' ') || t('slot.noType'));
 // The name is the Spoolman spool when one is linked, else what the printer reports for the slot.
 const name = computed(() => (!ready.value ? null : linked.value ? `${linked.value.vendor} ${linked.value.name}`.trim() : typeName.value));
+// Under it: the linked spool's material and number, which is the picker's trigger. An unlinked slot's name already is
+// its material, so its line only says that no spool is linked, and nothing when there are no spools to link.
 const meta = computed(() => (!ready.value ? null : linked.value ? [linked.value.material, `#${linked.value.id}`].join(' · ')
-  : [props.slot.type || t('slot.noType'), props.slot.spool_id != null ? t('pick.unknown', { id: props.slot.spool_id }) : t('slot.notLinked')].join(' · ')));
+  : props.slot.spool_id != null ? t('pick.unknown', { id: props.slot.spool_id }) : s.spools.length ? t('slot.notLinked') : ''));
+/** The slot's own line opens the picker: it has a spool, and there is a list to pick another from. */
+const metaPicks = computed(() => ready.value && props.slot.spool_id != null && s.spools.length > 0);
 // The level comes from the linked Spoolman spool, else from what the printer reports for the slot (percent), else unknown.
 const reportedPct = computed(() => (typeof props.slot.percent === 'number' ? Math.max(0, Math.min(100, props.slot.percent)) : null));
 const level = computed(() => slotFraction(linked.value, props.slot.percent));
-const state = computed<{ state: OuiState; text: string } | null>(() => {
+// What the printer reports is a percentage of the spool's weight: written as the grams that are left.
+const reportedLeft = computed(() => (reportedPct.value !== null && typeof props.slot.weight === 'number' && props.slot.weight > 0
+  ? t('slot.leftAbout', { grams: fmt.grams(props.slot.weight * reportedPct.value / 100), pct: reportedPct.value }) : null));
+const state = computed<{ state: OuiState; text: string; title?: string } | null>(() => {
   const a = props.slot.activity;
   if (a === 'loading') return { state: 'busy', text: t('slot.loading') };
   if (a === 'unloading') return { state: 'busy', text: t('slot.unloading') };
-  if (loaded.value) return { state: stale.value ? 'stale' : 'ok', text: t('slot.loadedHere') };
-  if (ready.value && linked.value?.low) return { state: 'warn', text: t('slot.low') };
+  if (loaded.value) return { state: stale.value ? 'stale' : 'ok', text: t('slot.loadedHere'), title: t('slot.loadedHereLong') };
+  if (ready.value && levelTone(level.value, linked.value?.low) !== 'normal') return { state: 'warn', text: t('slot.low') };
   return null;
 });
 
@@ -51,24 +58,29 @@ const pickShown = (label: string | null) => {
   const full = label === null ? null : [...labels.value].find(([, v]) => v === label)?.[0] ?? label;
   return pickPreset(key.value, full);
 };
-const matchLabels = computed(() => ({ change: t('match.change'), none: t('match.none'), score: '', auto: t('match.auto'), autoHint: t('match.autoHint') }));
+const matchLabels = computed(() => ({ change: t('match.change'), none: t('match.none'), review: t('match.unsure'), auto: t('match.auto'), autoHint: t('match.autoHint') }));
 const editOff = computed(() => !!controlsOff.value || busy.value.feed);
 const feedOff = computed(() => editOff.value || !ready.value || tracker.isBusy(`feed:${key.value}`));
-// Disabled controls point at the reason: the page's (#kc-why), the printer's (#kc-busy), or this slot's own (it is empty).
+// Disabled controls point at the reason: the page's (#kc-why), the printer's (#kc-busy), or this slot's own (it is empty),
+// and say it in their tooltip. While the printer refuses feeding (a print), Feed and Retract are not drawn at all: seven
+// cards of greyed buttons for hours say nothing. This slot's own feed under way keeps them (its spinner).
 const whyId = computed(() => pageWhy(busy.value.feed) ?? (!ready.value ? `slot-why-${key.value}` : undefined));
+const feedWhy = computed(() => whyText('feed') ?? (!ready.value ? t('reason.slotEmpty') : undefined));
+const showFeed = computed(() => !busy.value.feed || tracker.isBusy(`feed:${key.value}`));
 // The printer unloads whatever is loaded, whichever slot is asked: with another slot loaded, Retract is that slot's.
 const otherLoaded = computed(() => (s.status?.loaded_slot ?? -1) >= 0 && !loaded.value);
 const retractWhy = computed(() => whyId.value ?? (otherLoaded.value ? `slot-other-${key.value}` : undefined));
+const retractText = computed(() => feedWhy.value ?? (otherLoaded.value ? t('reason.otherLoaded') : undefined));
 async function feed() {
   const n = props.label;
   if (!await ask({ title: t('confirm.feed.title', { slot: n }), text: t('confirm.feed.text', { slot: n, printer: printerName.value }),
-    yes: t('confirm.feed.yes', { slot: n }), no: t('common.goBack') })) return;
+    yes: t('confirm.feed.yes', { slot: n }), no: t('common.cancel') })) return;
   await run({ key: `feed:${key.value}`, label: t('act.feed', { slot: n }), cmd: 'slot_feed', args: { slot: key.value }, okText: t('ok.feed', { slot: n }), timeoutMs: 120000 });
 }
 async function retract() {
   const n = props.label;
   if (!await ask({ title: t('confirm.retract.title', { slot: n }), text: t('confirm.retract.text', { slot: n, printer: printerName.value }),
-    yes: t('confirm.retract.yes', { slot: n }), no: t('common.goBack') })) return;
+    yes: t('confirm.retract.yes', { slot: n }), no: t('common.cancel') })) return;
   await run({ key: `feed:${key.value}`, label: t('act.retract', { slot: n }), cmd: 'slot_retract', args: { slot: key.value }, okText: t('ok.retract', { slot: n }), timeoutMs: 120000 });
 }
 
@@ -87,59 +99,53 @@ async function saveEdit() {
 }
 
 // ---------------------------------------------------------------- the Spoolman spool this slot books on
-// The compact line shows the linked spool; it opens the shared colour-first picker (OuiSpoolPick) under it, over the card
-// like Change's list. The picker draws one swatch per colour, not a row per spool, and only while it is open: a colour
-// with one spool picks it, with several a dialog lists them fullest first. Material chips replace the old "same material /
-// other materials" groups and start at the slot's material family; "No spool" unlinks.
-const spoolLabel = (sp: Spool) => t('pick.option', { id: sp.id, vendor: sp.vendor, name: sp.name, material: sp.material, grams: fmt.grams(sp.remaining) });
+// The trigger (the linked slot's own line, or "Choose a spool" on an unlinked one) opens the shared colour-first picker
+// (OuiSpoolPick) over the card, like Change's list. The picker draws one swatch per colour, not a row per spool, and
+// only while it is open: a colour with one spool picks it, with several a dialog lists them fullest first. Material
+// chips start at the slot's material family; "No spool" unlinks.
 // The material family on its own: every status refresh gives the slot a new object.
 const fam = computed(() => (ready.value && props.slot.type ? family(props.slot.type) : ''));
 const picking = ref(false);
 const pickFam = ref('');
-const trigger = ref<HTMLButtonElement | null>(null);
+const card = ref<{ $el: HTMLElement } | null>(null);
+const trigger = () => card.value?.$el.querySelector<HTMLButtonElement>('[data-pick]') ?? null;
 const panel = ref<HTMLElement | null>(null);
 // Spools as the picker groups them: the material is the family, so the chips read PLA, PETG, ... (read only while open).
 const pickSpools = computed(() => s.spools.map(sp => ({ ...sp, material: family(sp.material) })));
 const pickLabels = computed<OuiSpoolPickLabels>(() => ({ label: t('pick.label', { slot: props.label }), spools: t('pick.count'), noColour: t('pick.noColour'),
   choose: t('pick.dialog'), unknown: t('slot.weightUnknown'), empty: t('pick.empty'), search: t('pick.filter'), noMatch: t('pick.noMatch'),
   allMaterials: t('pick.allMaterials'), none: t('pick.none') }));
+const pickOff = computed(() => !!controlsOff.value || tracker.isBusy(`bind:${key.value}`));
 async function openPick() {
   if (picking.value) { closePick(); return; }
   pickFam.value = fam.value;
   picking.value = true;
   await nextTick();
-  const box = panel.value, r = trigger.value?.getBoundingClientRect();
-  if (box && r) box.toggleAttribute('data-up', innerHeight - r.bottom < box.offsetHeight + GAP && r.top > innerHeight - r.bottom);
+  // Under its trigger when that fits, else over it; measured against the card, which the panel is as wide as.
+  const box = panel.value, r = trigger()?.getBoundingClientRect(), c = card.value?.$el.getBoundingClientRect();
+  if (box && r && c) {
+    const up = innerHeight - r.bottom < box.offsetHeight + GAP && r.top > innerHeight - r.bottom;
+    box.toggleAttribute('data-up', up);
+    Object.assign(box.style, up ? { top: 'auto', bottom: `${c.bottom - r.top + 2}px` } : { top: `${r.bottom - c.top + 2}px`, bottom: 'auto' });
+  }
   box?.querySelector<HTMLElement>('.oui-spick-q, [data-colour][tabindex="0"]')?.focus();
 }
 function closePick() {
   picking.value = false;
-  trigger.value?.focus();
+  void nextTick(() => trigger()?.focus());   // the trigger may be another button now (linked: its line; unlinked: Choose)
 }
 // A press outside the open picker closes it; its own dialog of one colour's spools is outside the card but belongs to it.
 function outside(e: Event) {
   const at = e.target as Element | null;
-  if (!at || panel.value?.contains(at) || trigger.value?.contains(at) || at.closest?.('.p-dialog-mask')) return;
+  if (!at || panel.value?.contains(at) || trigger()?.contains(at) || at.closest?.('.p-dialog-mask')) return;
   picking.value = false;
 }
 watch(picking, on => document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true));
 onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true));
 function picked(id: number | string | null) {
   closePick();
-  void choose(id == null ? null : Number(id));
-}
-async function choose(id: number | null) {
-  const slotName = props.label, sl = props.slot;
-  if (id === sl.spool_id) return;
-  if (!id) {
-    const was = sl.spool_id;
-    if (was == null) return;
-    if (!await ask({ title: t('act.unbind', { slot: slotName }), text: t('confirm.unbind.text', { id: was, slot: slotName }), yes: t('confirm.unbind.yes'), no: t('common.goBack') })) return;
-    await linkSpool(sl.global_index, null, { label: t('act.unbind', { slot: slotName }), okText: t('ok.unbind', { slot: slotName }) });
-    return;
-  }
-  if (!await ask({ title: t('act.bind', { slot: slotName }), text: t('confirm.bind.text', { slot: slotName, id }), yes: t('confirm.bind.yes', { slot: slotName }), no: t('common.goBack') })) return;
-  await linkSpool(sl.global_index, id, { label: t('act.bind', { slot: slotName }), okText: t('ok.bind', { slot: slotName, id }) });
+  const next = id == null ? null : Number(id);
+  if (next !== (props.slot.spool_id ?? null)) void linkSpool(key.value, next, props.label);
 }
 
 // Change's candidate list floats over the card (see .sl-match CSS). Once it opens, give it the room the viewport has: below the
@@ -160,18 +166,25 @@ async function placeList(e: MouseEvent) {
 </script>
 
 <template>
-  <OuiSlot class="kc-slot" :label="String(slot.index + 1)" :name="name" :material="meta" :color="ready ? colour || null : null"
+  <OuiSlot ref="card" class="kc-slot" :label="String(slot.index + 1)" :name="name" :material="meta" :color="ready ? colour || null : null"
            :colors="ready && linked?.colours?.length ? linked.colours : null" :remaining="ready ? level : null" :initial="1"
            :active="loaded && !stale" :empty-label="t('slot.empty')"
            :aria-label="label" :data-slot="key">
-    <template v-if="state" #state><OuiStatus :state="state.state" :title="state.text" data-test="slot-state">{{ state.text }}</OuiStatus></template>
+    <template v-if="state" #state><OuiStatus :state="state.state" :title="state.title ?? state.text" data-test="slot-state">{{ state.text }}</OuiStatus></template>
+    <!-- The linked spool's own line is the picker's trigger: the spool is written once on the card. -->
+    <template v-if="metaPicks" #meta>
+      <button type="button" class="sl-pick-line" :aria-label="t('pick.label', { slot: label })" :aria-expanded="picking" aria-haspopup="true" :title="whyText() ?? t('pick.change')"
+              :disabled="pickOff" :aria-describedby="pageWhy(false)" :data-focus-key="`pick:${key}`" :data-pick="key" @click="openPick">
+        <span class="oui-truncate" data-test="slot-meta">{{ meta }}</span><OuiIcon :icon="chevronDown" :size="12" /></button>
+    </template>
     <!-- OuiSlot draws its spool from remaining / initial: it gets the chosen fraction (null when unknown: the full reel in
          the slot's colour with the unknown badge) and the amount is written here. -->
     <template #amount>
       <div class="oui-slot-amount">
         <p v-if="typeof linked?.remaining === 'number'" class="oui-num"><strong>{{ fmt.number(Math.round(linked.remaining), 0) }}</strong> g<span
           v-if="typeof linked.initial === 'number'" class="oui-muted"> / {{ fmt.grams(linked.initial) }}</span></p>
-        <p v-else-if="reportedPct !== null" class="oui-num"><strong>{{ reportedPct }}%</strong><span v-if="typeof slot.weight === 'number'" class="oui-muted"> · {{ fmt.grams(slot.weight) }}</span></p>
+        <p v-else-if="reportedLeft" class="oui-num" data-test="slot-left">{{ reportedLeft }}</p>
+        <p v-else-if="reportedPct !== null" class="oui-num"><strong>{{ reportedPct }}%</strong></p>
         <p v-else class="oui-muted">{{ t('slot.weightUnknown') }}</p>
         <OuiLevel :fraction="level" :tone="levelTone(level, linked?.low)" />
       </div>
@@ -187,7 +200,7 @@ async function placeList(e: MouseEvent) {
         <label :id="`e${key}-tl`">{{ t('slot.material') }}</label>
         <Select v-model="form.type" :options="types" size="small" :aria-labelledby="`e${key}-tl`" :data-edit-type="key" />
         <label :for="`e${key}-c`">{{ t('slot.colour') }}</label>
-        <span class="sl-colour-field"><input :id="`e${key}-c`" v-model="form.colour" type="color" class="sl-colour"><OuiSwatch :color="form.colour" /></span>
+        <input :id="`e${key}-c`" v-model="form.colour" type="color" class="sl-colour">
       </div>
       <div class="oui-row">
         <Button type="submit" severity="secondary" size="small" :label="t('common.save')" :loading="tracker.isBusy(`edit:${key}`)" :disabled="editOff" />
@@ -195,34 +208,35 @@ async function placeList(e: MouseEvent) {
       </div>
     </form>
 
-    <div v-else-if="s.spools.length" class="sl-pick" :data-open="picking || undefined">
-      <button ref="trigger" type="button" class="sl-pick-btn" :aria-label="t('pick.label', { slot: label })" :aria-expanded="picking" aria-haspopup="true"
-              :disabled="!!controlsOff || tracker.isBusy(`bind:${key}`)" :aria-describedby="pageWhy(false)" :data-focus-key="`pick:${key}`" :data-pick="key" @click="openPick">
-        <OuiSwatch v-if="linked" :color="linked.colour ?? null" :colors="linked.colours ?? null" />
-        <span class="oui-truncate">{{ slot.spool_id == null ? t('pick.choose') : linked ? spoolLabel(linked) : t('pick.unknown', { id: slot.spool_id }) }}</span>
-        <OuiIcon :icon="chevronDown" :size="14" />
-      </button>
-      <div v-if="picking" ref="panel" class="sl-pick-panel" :data-pick-panel="key">
-        <OuiSpoolPick v-model:material="pickFam" :spools="pickSpools" :labels="pickLabels" :selected="slot.spool_id ?? null" :grams="fmt.grams"
-                      @pick="picked" @close="closePick" />
-      </div>
+    <!-- No spool linked yet: the one place the card asks for one. -->
+    <button v-else-if="s.spools.length && !metaPicks" type="button" class="sl-pick-btn" :aria-label="t('pick.label', { slot: label })" :aria-expanded="picking" aria-haspopup="true"
+            :disabled="pickOff" :aria-describedby="pageWhy(false)" :title="whyText()" :data-focus-key="`pick:${key}`" :data-pick="key" @click="openPick">
+      <span class="oui-truncate">{{ t('pick.choose') }}</span>
+      <OuiIcon :icon="chevronDown" :size="14" />
+    </button>
+    <div v-if="picking" ref="panel" class="sl-pick-panel" :data-pick-panel="key">
+      <OuiSpoolPick v-model:material="pickFam" :spools="pickSpools" :labels="pickLabels" :selected="slot.spool_id ?? null" :grams="fmt.grams"
+                    @pick="picked" @close="closePick" />
     </div>
 
+    <!-- The OrcaSlicer preset on one line: its label, the name, and the chevron that opens the other candidates. -->
     <div v-if="match && !editing" class="sl-match" :data-match="key" @click="placeList">
-      <p class="oui-label sl-match-title" :title="match.name || undefined">{{ t('match.title') }}
-        <span v-if="match.name && !match.confident" class="sl-match-warn" role="img" :aria-label="t('match.unsure')" :title="t('match.unsure')"><OuiIcon :icon="warning" :size="13" /></span></p>
-      <OuiPresetMatch :name="shown(match.name)" :remembered="match.source === 'remembered' && !!match.remembered_key"
+      <span class="oui-label sl-match-title" :title="match.name || undefined">{{ t('match.title') }}</span>
+      <OuiPresetMatch :name="shown(match.name)" :confident="match.confident" :remembered="match.source === 'remembered' && !!match.remembered_key"
                       :candidates="candidates"
                       :labels="matchLabels" :busy="s.matchBusy" @pick="pickShown" />
     </div>
 
-    <template #actions>
-      <Button size="small" severity="secondary" :label="t('slot.feed')" :aria-label="t('slot.feedLabel', { slot: label })" :disabled="feedOff" :aria-describedby="whyId"
-              :loading="tracker.isBusy(`feed:${key}`)" :data-focus-key="`feed:${key}`" :data-feed="key" @click="feed" />
-      <Button size="small" severity="secondary" :label="t('slot.retract')" :aria-label="t('slot.retractLabel', { slot: label })" :disabled="feedOff || otherLoaded" :aria-describedby="retractWhy"
-              :loading="tracker.isBusy(`feed:${key}`)" :data-focus-key="`retract:${key}`" :data-retract="key" @click="retract" />
+    <template v-if="showFeed || !linked" #actions>
+      <template v-if="showFeed">
+        <Button size="small" severity="secondary" :label="t('slot.feed')" :aria-label="t('slot.feedLabel', { slot: label })" :disabled="feedOff" :aria-describedby="whyId" :title="feedWhy"
+                :loading="tracker.isBusy(`feed:${key}`)" :data-focus-key="`feed:${key}`" :data-feed="key" @click="feed" />
+        <Button size="small" severity="secondary" :label="t('slot.retract')" :aria-label="t('slot.retractLabel', { slot: label })" :disabled="feedOff || otherLoaded" :aria-describedby="retractWhy" :title="retractText"
+                :loading="tracker.isBusy(`feed:${key}`)" :data-focus-key="`retract:${key}`" :data-retract="key" @click="retract" />
+      </template>
       <span class="oui-spacer" />
-      <Button size="small" severity="secondary" text :aria-label="t('slot.editLabel', { slot: label })" :title="t('slot.edit')" :disabled="editOff || editing"
+      <!-- Material and colour by hand only where no Spoolman spool says them: a linked spool is the truth. -->
+      <Button v-if="!linked" size="small" severity="secondary" text :aria-label="t('slot.editLabel', { slot: label })" :title="whyText('feed') ?? t('slot.edit')" :disabled="editOff || editing"
               :aria-describedby="pageWhy(busy.feed)" :data-focus-key="`edit:${key}`" :data-edit="key" @click="startEdit"><template #icon><OuiIcon :icon="editIcon" :size="14" /></template></Button>
     </template>
   </OuiSlot>
@@ -244,34 +258,42 @@ async function placeList(e: MouseEvent) {
 .kc-slot .oui-slot-state { min-width: 0; }
 .kc-slot .oui-slot-state > .oui-status { max-width: 100%; }
 .kc-slot .oui-slot-state .oui-status-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-pick { position: relative; min-width: 0; }
 .orca-ui .sl-pick-btn { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 28px; padding: 0 var(--oui-s2); border: 1px solid var(--oui-control-border);
   border-radius: var(--oui-radius-sm); background: var(--oui-control); color: var(--oui-text); font: inherit; font-size: var(--oui-text-sm); text-align: start; cursor: pointer; }
 .orca-ui .sl-pick-btn > .oui-truncate { flex: 1; min-width: 0; }
 .orca-ui .sl-pick-btn:disabled { opacity: .6; cursor: default; }
 .orca-ui .sl-pick-btn:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
-/* The picker floats over the card under its line, as wide as the card, like Change's list: opening it never grows the slot. */
-.kc-slot:has(.sl-pick[data-open]), .kc-group:has(.sl-pick[data-open]) { position: relative; z-index: 30; }
-.sl-pick-panel { position: absolute; inset-inline: 0; top: calc(100% + 2px); z-index: 1; padding: var(--oui-s2); border-radius: var(--oui-radius-sm);
+/* A linked slot's own line (material · number) is the picker's trigger: text with a chevron, not a second field. */
+.orca-ui .sl-pick-line { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-width: 0; margin: -1px -3px; padding: 1px 3px; border: 0; border-radius: var(--oui-radius-sm);
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.orca-ui .sl-pick-line:hover:not(:disabled) { background: var(--oui-control); color: var(--oui-text); }
+.orca-ui .sl-pick-line:disabled { cursor: default; }
+.orca-ui .sl-pick-line:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: -2px; }
+/* The picker floats over the card under its trigger (placed on open), as wide as the card, like Change's list: opening it
+   never grows the slot. */
+.oui-slot.kc-slot { position: relative; }
+.kc-slot:has(.sl-pick-panel), .kc-group:has(.sl-pick-panel) { z-index: 30; }
+.kc-group:has(.sl-pick-panel) { position: relative; }
+.kc-slot > .oui-slot-extra > .sl-pick-panel { position: absolute; inset-inline: 0; z-index: 2; padding: var(--oui-s2); border-radius: var(--oui-radius-sm);
   background: var(--oui-surface); box-shadow: 0 0 0 1px var(--oui-border), 0 8px 24px rgb(0 0 0 / .28); }
-.sl-match { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--oui-border); }
-.sl-match .oui-match-name { font-size: var(--oui-text-sm); }
-.sl-match-title { display: flex; align-items: center; gap: 4px; }
-.sl-match-warn { display: inline-flex; color: var(--oui-warning); cursor: help; }
-/* Narrow cards (four ACE columns, three holders): the shared side group is flex: none and keeps its one-line width, so the
-   score chip and Change spilled out of the card. Let it shrink and wrap inside the card instead. */
-.sl-match .oui-match-head { min-width: 0; }
-.sl-match .oui-match-side { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+/* The preset on one line: label, name (cut when long, whole in its tooltip), and Change as a chevron. In a card too
+   narrow for all three the label is left to screen readers and the tooltip. */
+.sl-match { container: sl-match / inline-size; position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding-top: 6px; border-top: 1px solid var(--oui-border); }
+.sl-match-title { flex: none; }
+@container sl-match (max-width: 210px) { .sl-match-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.sl-match .oui-match { flex: 1 1 0; min-width: 0; }
+.sl-match .oui-match-head { flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; }
+.sl-match .oui-match-id { flex: 1 1 0; min-width: 0; }
+.sl-match .oui-match-name { font-size: var(--oui-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-match .oui-match-side { flex: none; }
+.sl-match .oui-match-change > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Change's candidate list is a popup over the card, not a block in it: opening it must not grow the slot, its row or the dashboard.
    It hangs under the preset line, as wide as the card, scrolls when there are many, and lifts the open card above its neighbours. */
 .kc-slot:has(.oui-match[data-open]), .kc-group:has(.oui-match[data-open]) { position: relative; z-index: 30; }
-.sl-match .oui-match { position: relative; }
 .sl-match .oui-match-list { position: absolute; inset-inline: 0; top: 100%; z-index: 1; max-height: min(260px, 50vh); overflow-y: auto; overscroll-behavior: contain;
   background: var(--oui-surface); box-shadow: 0 0 0 1px var(--oui-border), 0 8px 24px rgb(0 0 0 / .28); }
-.sl-pick-panel[data-up] { top: auto; bottom: calc(100% + 2px); }
 .sl-match .oui-match[data-up] .oui-match-list { top: auto; bottom: 100%; }
 .sl-form { display: grid; gap: var(--oui-s2); padding: var(--oui-s2); border-radius: var(--oui-radius); background: var(--oui-inset); }
 .sl-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--oui-s2); align-items: center; }
-.sl-colour-field { display: inline-flex; align-items: center; gap: var(--oui-s2); }
 .sl-colour { width: 44px; height: 26px; padding: 0; border: 1px solid var(--oui-control-border); border-radius: var(--oui-radius-sm); background: none; }
 </style>

@@ -6,7 +6,7 @@ import { OuiEmpty, OuiHint, OuiIcon, OuiJob, OuiPanel, OuiReadout, OuiStatus, ty
 import { layers, pause as pauseIcon, play, stop as stopIcon, x } from '@orca-plugins/ui-foundation/src/icons';
 import PrinterFigure from './PrinterFigure.vue';
 import * as bridge from '../core/bridge';
-import { s, run, tracker, controlsOff, link, printing, printerName, stale, bindings, whyId } from '../app/store';
+import { s, run, tracker, controlsOff, link, printing, printerName, stale, bindings, whyId, whyText } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, tMaybe, fmt } from '../core/i18n';
 import { finishAt, skippable } from '../core/logic';
@@ -16,7 +16,8 @@ import { message } from '../core/tracker';
 // The status block across the top of the dashboard: the printer's small picture, the state, the print (file, layer,
 // percentage, times) and what can be done to it. Last known values of a printer the page no longer hears from are drawn
 // grey with their age. Only the actions that apply are shown: Pause while it prints, Resume while it is paused, none
-// with no print. Stop is the destructive one, outlined red, and it asks first.
+// with no print. Stop is the destructive one, outlined red, and it asks first. An error is the headline, not a footnote
+// under "No print is running"; an idle printer says what to do next instead of repeating the page header.
 const st = computed(() => s.status);
 const state = computed(() => st.value?.state ?? '');
 const stateName = computed(() => (link.value === 'connecting' ? t('link.connecting') : link.value === 'offline' ? t('status.state.offline')
@@ -28,13 +29,18 @@ const detail = computed(() => {
   const d = st.value;
   if (!d || link.value === 'offline' || link.value === 'connecting') return '';
   const where = d.preparing && d.phase_unit && d.phase_channel ? ` · ${t('ace.unit', { n: d.phase_unit })} · ${t('slot.name', { n: d.phase_channel })}` : '';
-  return d.preparing ? tMaybe(`phase.${d.kobra_state}`, d.kobra_state) + where
-    : d.state === 'error' ? d.last_error?.msg ?? '' : d.state === 'paused' ? d.pause_reason?.msg ?? '' : '';
+  return d.preparing ? tMaybe(`phase.${d.kobra_state}`, d.kobra_state) + where : d.state === 'paused' ? d.pause_reason?.msg ?? '' : '';
 });
-const lastKnown = computed(() => (stale.value ? t('status.lastKnown', { age: fmt.ago(s.statusAt / 1000, s.now / 1000) }) : ''));
+// "Last known · 0 s ago" says nothing: the age is written from a minute on.
+const lastKnown = computed(() => (!stale.value ? '' : (s.now - s.statusAt) / 1000 < 60 ? t('status.lastKnownShort')
+  : t('status.lastKnown', { age: fmt.ago(s.statusAt / 1000, s.now / 1000) })));
 const job = computed(() => printing.value || !!st.value?.filename);
+/** What went wrong, as the card's headline while the printer reports an error. */
+const failure = computed(() => (state.value === 'error' ? st.value?.last_error?.msg ?? '' : ''));
+/** Nothing printing and nothing wrong: the card says what to do next. */
+const idle = computed(() => !job.value && !failure.value);
 // The file name may wrap after "_", "-" or "." before it breaks inside a word (desk_organiser_plate_1.gcode).
-const jobName = computed(() => st.value?.filename || t('reason.noPrint'));
+const jobName = computed(() => failure.value || st.value?.filename || t('reason.noPrint'));
 const nameParts = computed(() => jobName.value.match(/[^_.-]*[_.-]?/g)?.filter(Boolean) ?? []);
 const pct = computed(() => (typeof st.value?.progress === 'number' ? Math.max(0, Math.min(100, st.value.progress)) : null));
 const layer = computed(() => (st.value?.layer ? t('status.layer', { n: st.value.layer, total: st.value.total_layers || '?' }) : ''));
@@ -45,7 +51,6 @@ const eta = computed(() => {
 });
 // The drawing's four spools: the Spoolman spool bound to each slot (listed by Spoolman or by the stock view), else the ACE.
 const spools = computed(() => figureSpools(st.value?.slots ?? [], [...s.spools, ...(s.stock?.stock.rows ?? [])], bindings.value, st.value?.loaded_slot ?? -1));
-const model = computed(() => [st.value?.model, st.value?.firmware ? t('status.firmware', { version: st.value.firmware }) : ''].filter(Boolean).join(' · '));
 
 // ---------------------------------------------------------------- print controls
 type Kind = 'pause' | 'resume' | 'stop';
@@ -55,6 +60,7 @@ const paused = computed(() => state.value === 'paused');
 const show = computed(() => ({ pause: !paused.value && (printing.value || !!st.value?.can.pause), resume: paused.value || !!st.value?.can.resume,
   stop: printing.value || !!st.value?.can.stop, skip: printing.value }));
 const describedBy = computed(() => whyId(!!st.value?.preparing));
+const describedText = computed(() => whyText() ?? (st.value?.preparing && !st.value.can.pause ? t('reason.preparing') : undefined));
 // Over Anycubic Cloud, Pause and Resume ask first too: the order goes through Anycubic's servers.
 const CONFIRM = { pause: ['confirm.pause.title', 'confirm.pause.text', 'confirm.pause.yes', 'confirm.pause.no'],
   resume: ['confirm.resume.title', 'confirm.resume.text', 'confirm.resume.yes', 'confirm.resume.no'] } as const;
@@ -100,7 +106,7 @@ async function skip() {
   const names = chosen.value.filter(n => sk.objects.includes(n));
   if (!names.length) return;
   if (!await ask({ title: t('confirm.skip.title'), text: t('confirm.skip.text', { printer: printerName.value, names: fmt.list(names) }),
-    yes: t('confirm.skip.yes'), no: t('common.goBack'), danger: true })) return;
+    yes: t('confirm.skip.yes'), no: t('common.cancel'), danger: true })) return;
   const r = await run({ key: 'skip', label: t('act.skip'), cmd: 'skip_objects', args: { names }, okText: t('ok.skip') });
   if (r.ok) { chosen.value = []; void loadObjects(); }
 }
@@ -110,12 +116,15 @@ async function skip() {
   <OuiPanel :aria-label="t('status.title')" data-test="job-card">
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
 
-    <OuiJob v-else class="kc-job" :stale="stale" :name="jobName" :progress="job ? pct : undefined" :progress-label="t('status.progress')" :detail="job ? layer : model" :data-idle="!job || undefined">
+    <OuiJob v-else class="kc-job" :stale="stale" :name="jobName" :progress="job ? pct : undefined" :progress-label="t('status.progress')" :detail="job ? layer : undefined" :data-idle="!job || undefined">
       <template #thumb><PrinterFigure :spools="spools" :state="state" :stale="stale" /></template>
       <template #status>
         <span class="kc-state"><OuiStatus :state="chip" data-test="state">{{ stateName }}</OuiStatus>
           <span v-if="detail || lastKnown" class="kc-state-detail" data-test="state-detail">{{ detail || lastKnown }}</span></span>
         <p class="kc-job-name" :title="jobName" data-test="job-name"><template v-for="(part, i) in nameParts" :key="i"><wbr v-if="i" />{{ part }}</template></p>
+        <p v-if="failure && st.filename" class="oui-meta oui-truncate" data-test="job-file">{{ st.filename }}</p>
+        <p v-else-if="idle && state === 'idle' && !stale" class="oui-meta" data-test="job-next">{{ t('status.readyHint') }}
+          <button type="button" class="kc-link" data-test="job-files" @click="s.tab = 'files'">{{ t('widget.openFiles') }}</button></p>
       </template>
       <template v-if="printing">
         <OuiReadout :label="t('status.elapsed')" :value="fmt.duration(st.elapsed_s)" size="sm" :stale="stale" />
@@ -124,14 +133,14 @@ async function skip() {
       </template>
       <template v-if="show.pause || show.resume || show.stop || show.skip" #actions>
         <div class="kc-job-actions" role="group" :aria-label="t('status.controls')">
-          <Button v-if="show.pause" severity="secondary" :label="t('act.pause')" :disabled="off('pause')" :aria-describedby="describedBy" :loading="tracker.isBusy('pause')" data-focus-key="pause" data-test="pause" @click="pause">
+          <Button v-if="show.pause" severity="secondary" :label="t('act.pause')" :disabled="off('pause')" :aria-describedby="describedBy" :title="off('pause') ? describedText : undefined" :loading="tracker.isBusy('pause')" data-focus-key="pause" data-test="pause" @click="pause">
             <template #icon><OuiIcon :icon="pauseIcon" :size="14" /></template></Button>
-          <Button v-if="show.resume" severity="secondary" :label="t('act.resume')" :disabled="off('resume')" :aria-describedby="describedBy" :loading="tracker.isBusy('resume')" data-focus-key="resume" data-test="resume" @click="resume">
+          <Button v-if="show.resume" severity="secondary" :label="t('act.resume')" :disabled="off('resume')" :aria-describedby="describedBy" :title="off('resume') ? describedText : undefined" :loading="tracker.isBusy('resume')" data-focus-key="resume" data-test="resume" @click="resume">
             <template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
           <Button v-if="show.skip" severity="secondary" text :label="open ? t('skip.close') : t('skip.open')" :aria-expanded="open" aria-controls="skip-body" :disabled="!!controlsOff"
-                  :aria-describedby="whyId(false)" data-test="skip-open" data-focus-key="skip-open" @click="toggle">
+                  :aria-describedby="whyId(false)" :title="whyText()" data-test="skip-open" data-focus-key="skip-open" @click="toggle">
             <template #icon><OuiIcon :icon="layers" :size="14" /></template></Button>
-          <Button v-if="show.stop" severity="danger" outlined :label="t('act.stop')" :disabled="off('stop')" :aria-describedby="describedBy" :loading="tracker.isBusy('stop')" data-focus-key="stop" data-test="stop" @click="stop">
+          <Button v-if="show.stop" severity="danger" outlined :label="t('act.stop')" :disabled="off('stop')" :aria-describedby="describedBy" :title="off('stop') ? describedText : undefined" :loading="tracker.isBusy('stop')" data-focus-key="stop" data-test="stop" @click="stop">
             <template #icon><OuiIcon :icon="stopIcon" :size="14" /></template></Button>
         </div>
       </template>
@@ -172,6 +181,9 @@ async function skip() {
 .kc-job[data-idle] .oui-job-progress { display: none; }
 /* The printer's photo in OuiJob's fixed 72 px box (a percentage would not resolve in its auto row). */
 .kc-job .oui-job-thumb > .kx { width: auto; height: 72px; }
+/* A text link inside a sentence (Open Files). */
+.kc-link { padding: 0; border: 0; background: none; color: var(--oui-link, var(--oui-primary-mark)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.kc-link:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 2px; border-radius: 2px; }
 .kc-job-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--oui-s2); }
 .kc-skip { display: grid; gap: var(--oui-s2); margin-top: var(--oui-s3); padding-top: var(--oui-s3); border-top: 1px solid var(--oui-border); }
 .kc-skip-head { display: flex; align-items: center; gap: var(--oui-s1); }

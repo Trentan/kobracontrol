@@ -7,17 +7,17 @@ import { s, openSettings, tracker, hello, link, printerName, run, statusAge, bus
 import { t, fmt } from '../core/i18n';
 import KcAlert from './KcAlert.vue';
 
-// What the whole page has to say, once, under the page header of the open tab: why the printer's controls are off and
-// which commands are still waiting for the printer (what they answered is a toast). Controls that are off for one of
-// these reasons point at it (#kc-why, or #kc-busy for what a connected printer refuses while it works) instead of
-// repeating it. No certificate / no printer: the Dashboard shows the one task
+// What the whole page has to say, once, under the page header of the open tab: why the printer's controls are off.
+// Controls that are off for one of these reasons point at it (#kc-why, or #kc-busy for what a connected printer refuses
+// while it works) and say it in their own tooltip. What a working printer refuses is no banner on the Dashboard (the
+// status card says it prints; a banner for the whole print only pushed the page down): there #kc-busy is hidden text.
+// A command under way is its button's spinner and what it answered is a toast: neither moves the page.
+// No certificate / no printer: the Dashboard shows the one task
 // itself; the other tabs say what is missing here. Each is one line (KcAlert: Details opens the rest) and closes with
 // one click; its key names the condition, so it stays closed while that lasts and comes back when it changes
 // (another address, another error, another command).
 const retryIn = computed(() => (s.retryAt ? Math.max(0, Math.ceil(s.retryAt - s.now / 1000)) : 0));
 const where = computed(() => s.info?.address ?? '');
-const waiting = computed(() => [...tracker.pending.values()].filter(p => p.key !== 'spools' && p.key !== 'spools:cache' && p.key !== 'checkup'));   // Settings shows its own
-/** "Pause failed: timeout" reads as a title and its detail. */
 // An Upload and Print from OrcaSlicer (upload bridge) never starts by itself: it waits here for Start.
 const waitingPrint = computed(() => s.status?.bridge_pending ?? null);
 function startWaiting(): void {
@@ -28,10 +28,10 @@ function cancelWaiting(): void {
   const id = waitingPrint.value?.id;
   if (id) void run({ key: 'bridge-cancel', label: t('act.bridgeCancel'), cmd: 'bridge_cancel', args: { id }, okText: t('ok.bridgeCancel') });
 }
-// What a connected printer refuses while it works, for the tab that is open: the dashboard's controls, or starting a
-// print on Files. One sentence each, in one banner. It is not one of the chained link banners below: its reasons are
-// empty whenever one of those says more (offline, connecting, no status), and an old status must not hide it, as the
-// controls it turns off point at it.
+// What a connected printer refuses while it works, for the tab that is open: the dashboard's controls (hidden text),
+// or starting a print on Files (a banner: it explains the one primary button there). It is not one of the chained
+// link banners below: its reasons are empty whenever one of those says more (offline, connecting, no status), and an
+// old status must not hide it, as the controls it turns off point at it.
 const busyWhy = computed(() => {
   const b = busy.value, st = s.status, cloud = st?.transport === 'cloud';
   // over Anycubic Cloud, moving, heating and feeding are never possible: one sentence says so
@@ -43,11 +43,13 @@ const busyWhy = computed(() => {
 });
 /** Which of the chained link banners applies (one at a time). Each banner is bound to its own case with `show`, so closing
  * one holds while that case lasts and is forgotten when it clears: the same problem coming back later shows again. */
+// The plugin's reason is a fragment ("printer not reachable at 192.0.2.10"): here it is the banner's sentence.
+const offlineWhy = computed(() => { const e = s.offline || s.error; return e ? t('fmt.sentence', { text: e.charAt(0).toLocaleUpperCase() + e.slice(1) }) : ''; });
+const busyText = computed(() => busyWhy.value.map(text => t('fmt.sentence', { text })).join(' '));
 const top = computed(() => (link.value === 'noCertificate' ? 'cert' : link.value === 'noTarget' ? 'target' : link.value === 'offline' ? 'offline'
   : link.value === 'connecting' ? 'connecting' : link.value === 'connected' && !s.status?.connected ? 'noStatus'
   : s.status && statusAge.value > STALE_STATUS_S ? 'stale' : ''));
 const model = computed(() => { const p = s.status?.connected ? s.status.profile : undefined; return p && (!p.known || !p.verified) ? p : null; });
-const split = (text: string) => { const i = text.indexOf(': '); return i < 0 ? [text, ''] : [text.slice(0, i + 1), text.slice(i + 2)]; };
 </script>
 
 <template>
@@ -56,9 +58,10 @@ const split = (text: string) => { const i = text.indexOf(': '); return i < 0 ? [
 
       <!-- Keyed on the printer's state, not on its reasons: closed while printing, it stays closed for the session
            (keep) as the reasons change with the print's phases. -->
-      <KcAlert :show="busyWhy.length > 0" id="kc-busy" tone="info" :title="t(s.status?.state === 'printing' ? 'busy.printing' : 'busy.other')" data-test="busy-banner"
+      <span v-if="s.tab === 'dash' && busyWhy.length" id="kc-busy" class="oui-sr" data-test="busy-why">{{ busyText }}</span>
+      <KcAlert :show="s.tab === 'files' && busyWhy.length > 0" id="kc-busy" tone="info" :title="t(s.status?.state === 'printing' ? 'busy.printing' : 'busy.other')" data-test="busy-banner"
                keep :dismiss-key="`busy:${where}:${s.tab}:${s.status?.state}`">
-        {{ busyWhy.map(text => t('fmt.sentence', { text })).join(' ') }}
+        {{ busyText }}
       </KcAlert>
 
       <!-- A model never tried with Kobra Control (experimental), or one it has no profile for (read-only). -->
@@ -85,21 +88,20 @@ const split = (text: string) => { const i = text.indexOf(': '); return i < 0 ? [
       </KcAlert>
       </div>
 
-      <KcAlert :show="top === 'offline'" id="kc-why" tone="error" :title="t('target.offline.title')"
+      <KcAlert :show="top === 'offline'" id="kc-why" tone="error" :title="t('target.offline.title', { printer: printerName })"
                  :dismiss-key="`offline:${where}:${s.offline || s.error}`">
-        {{ t('target.offline.body', { printer: printerName, error: s.offline || s.error }) }}
-        <span v-if="retryIn" class="oui-meta" data-test="retry-in">{{ t('target.retryIn', { n: retryIn }) }}</span>
+        {{ offlineWhy }}
+        <span v-if="retryIn" data-test="retry-in">{{ t('target.retryIn', { n: retryIn }) }}</span>
         <template #actions>
           <Button v-if="s.tab !== 'settings'" size="small" severity="secondary" text :label="t('banner.connSettings')" @click="openSettings('conn-h')" />
-          <Button size="small" severity="secondary" :label="t('common.retry')" @click="hello(true)"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
+          <Button size="small" severity="secondary" :label="t('target.tryNow')" @click="hello(true)"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
         </template>
       </KcAlert>
 
-      <KcAlert :show="top === 'connecting'" id="kc-why" tone="neutral" :title="t('target.connecting')"
-                 :dismiss-key="`connecting:${where}`" />
+      <!-- Connecting is the app bar's chip and the Dashboard's one line: here only the words the controls point at. -->
+      <span v-if="top === 'connecting'" id="kc-why" class="oui-sr">{{ t('target.connecting') }}</span>
 
-      <KcAlert :show="top === 'noStatus'" id="kc-why" tone="neutral" :title="t('reason.waiting') + '.'"
-                 :dismiss-key="`no-status:${where}`" />
+      <span v-else-if="top === 'noStatus'" id="kc-why" class="oui-sr">{{ t('reason.waiting') }}</span>
 
       <!-- Keyed on the printer, not the status time: closed, it stays closed while the status stays stale. -->
       <KcAlert :show="top === 'stale'" tone="warn" :title="top === 'stale' ? t('target.stale', { age: fmt.ago(s.statusAt / 1000, s.now / 1000) }) : ''"
@@ -123,11 +125,5 @@ const split = (text: string) => { const i = text.indexOf(': '); return i < 0 ? [
 
     </div>
 
-    <section class="notices" :aria-label="t('msg.region')">
-      <div role="status" aria-live="polite" class="kc-live">
-        <KcAlert v-for="p in waiting" :key="'p-' + p.key" tone="neutral" :title="split(t('msg.waiting', { action: p.label }))[0]"
-                   :dismiss-key="`waiting:${p.key}:${p.startedAt}`">{{ split(t('msg.waiting', { action: p.label }))[1] }}</KcAlert>
-      </div>
-    </section>
   </div>
 </template>
