@@ -47,7 +47,10 @@ else {
   __t.handler({type: 'reply', id: hello.id, result: {address: '192.168.1.50', printer: 'Bench Kobra', generation: 1}});
   __t.handler({type: 'status', data: VIEW});
 }
-if (SCN === 'needs') CONFIG.ffmpeg = '';   // one requirement missing, with how to install it
+if (SCN === 'needs') CONFIG.ffmpeg = '';
+// printers: three saved printers (Settings > Printers and the header's select)
+if (SCN === 'saved-printers') Object.assign(CONFIG.settings, {active_printer: 'aa1', printers: [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''},
+  {id: 'bb2', name: 'Workshop KX', host: '192.168.1.61', cloud: ''}, {id: 'cc3', name: 'Garage K2', host: '', cloud: '42'}]});   // one requirement missing, with how to install it
 __t.handler(CONFIG);
 await settle();
 const SUNSET = {id: 12, name: 'Sunset', vendor: 'Acme', material: 'PLA', colour: '#ff8c28', colours: ['#ff8c28', '#e5484d', '#7c3aed'], remaining: 520, initial: 1000, low: false, use_first: false, location: 'Shelf B'};
@@ -68,7 +71,7 @@ if (SCENE === 'store-status') { document.querySelector('[data-test="camera"]').c
 if (SCN === 'camera') { document.querySelector('[data-test="camera"]').click(); await sleep(100); __t.handler({type: 'camera_error', error: 'x', reason: 'no_ffmpeg'}); }
 // videos, videos-empty, videos-error, videos-delete: the Files tab's Time-lapses list in each of its states.
 // files-multi: three files selected (the bar's count and Delete). stock: the Stock tab.
-const TAB = SCN.startsWith('videos') || SCN === 'files-multi' ? 'files' : SCN === 'needs' ? 'settings' : SCN;
+const TAB = SCN.startsWith('videos') || SCN === 'files-multi' ? 'files' : SCN === 'needs' || SCN === 'saved-printers' ? 'settings' : SCN;
 if (TAB === 'settings' || TAB === 'files' || TAB === 'stock') { document.querySelector('[data-tab="' + TAB + '"]').click(); await sleep(300); }
 if (TAB === 'files') {
   ans('files', {files: [{name: 'desk_organiser_plate_1.gcode', size: 4200000, timestamp: Date.now()/1000 - 3600}, {name: 'benchy.gcode', size: 900000, timestamp: Date.now()/1000 - 86400},
@@ -101,6 +104,7 @@ if (SCN === 'assist') { document.querySelector('#assist-remain').scrollIntoView(
 if (SCN === 'toasts') { __t.handler({type: 'notice', text: 'Kobra Control found the printer at 192.168.1.50.'}); __t.handler({type: 'reply', id: 987654, error: 'Spoolman timed out'});
   document.querySelector('[data-test="pause"]')?.click(); await sleep(50); }
 if (SCN === 'needs') { document.querySelector('.oui-settings-link[data-section="needs-h"]').click(); await sleep(200); }
+if (SCN === 'saved-printers') { document.querySelector('.oui-settings-link[data-section="printers-h"]').click(); await sleep(200); }
 // The dashboard in edit mode: grid dots, frames and handles, the camera's settings open.
 if (SCN === 'edit') { document.querySelector('[data-test="dash-edit"]').click(); await sleep(100); document.querySelector('[data-settings="camera"]')?.click(); await sleep(100); }
 if (SCN === 'dialog') { document.querySelector('[data-test="stop"]').focus(); document.querySelector('[data-test="stop"]').click(); await until(() => document.querySelector('.p-dialog')); }
@@ -158,7 +162,7 @@ const SCENES = (process.env.SCENES ? JSON.parse(process.env.SCENES) : [
   ['videos-error', 'dark', 'en', 1280, 900], ['videos-delete', 'dark', 'pt_BR', 1280, 900],
   ['idle', 'light', 'en', 1280, 2200], ['idle', 'dark', 'en', 1900, 1400], ['idle', 'dark', 'pt_BR', 1280, 2200], ['idle', 'light', 'en', 720, 3600],
   ['idle', 'dark', 'en', 400, 4400], ['dash', 'dark', 'en', 1280, 2200], ['assist', 'dark', 'en', 1280, 900], ['assist', 'light', 'pt_BR', 1280, 900],
-  ['toasts', 'light', 'en', 1280, 720], ['toasts', 'dark', 'en', 1280, 720], ['toasts', 'dark', 'en', 380, 900], ['needs', 'light', 'en', 1280, 720], ['needs', 'dark', 'pt_BR', 720, 1000],
+  ['toasts', 'light', 'en', 1280, 720], ['toasts', 'dark', 'en', 1280, 720], ['toasts', 'dark', 'en', 380, 900], ['needs', 'light', 'en', 1280, 720], ['needs', 'dark', 'pt_BR', 720, 1000], ['saved-printers', 'light', 'en', 1280, 720], ['saved-printers', 'dark', 'en', 720, 1000], ['print-printers', 'light', 'en', 720, 900],
   ['edit', 'light', 'en', 1280, 1800], ['edit', 'dark', 'en', 1280, 1800],
   ['camera', 'light', 'en', 1280, 720], ['usage', 'light', 'en', 1280, 720], ['usage', 'dark', 'pt_BR', 1280, 720], ['dialog', 'dark', 'pt_BR', 1280, 720],
 ]);
@@ -170,7 +174,8 @@ try {
     const file = join(dir, `${scn}.html`);
     // print / print-warn / print-pick: the print dialog (print-pick: its slot picker open) (boot mode "print"), with a material warning in print-warn.
     const dialog = scn.startsWith('print') ? { mode: 'print', data: { ...PRINT_DATA, job: { ...PRINT_DATA.job, thumbnail: THUMB_PNG },
-      trays: scn === 'print-warn' ? { '0': 4, '2': 7 } : PRINT_DATA.trays } } : {};
+      trays: scn === 'print-warn' ? { '0': 4, '2': 7 } : PRINT_DATA.trays,
+      ...(scn === 'print-printers' ? { printer: { ...PRINT_DATA.printer, id: 'a', choices: [{ id: 'a', name: 'Bench Kobra' }, { id: 'b', name: 'Workshop KX' }] } } : {}) } } : {};
     await writeFile(file, preparePage(page, { version: '0.1.0', lang, ...dialog }));
     const p = await browser.newPage();
     await p.size(width, height, scale);

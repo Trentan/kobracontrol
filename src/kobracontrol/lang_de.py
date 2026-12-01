@@ -254,6 +254,7 @@ TEXT = {
     'No Spoolman spool was linked to %s; that filament use was not recorded.': 'Mit %s war keine Spoolman-Spule verknüpft; dieser Filamentverbrauch wurde nicht verbucht.',
     'Choose the slots and options in the Kobra Control window...': 'Wählen Sie Slots und Optionen im Kobra-Control-Fenster...',
     'the print dialog timed out; nothing was sent': 'das Druckfenster ist abgelaufen; es wurde nichts gesendet',
+    'the printer changed while the print setup was open; nothing was sent': 'der Drucker wurde gewechselt, während die Druckeinrichtung offen war; es wurde nichts gesendet',
     "the print dialog didn't open (OrcaSlicer was busy); nothing was sent": 'das Druckfenster hat sich nicht geöffnet (OrcaSlicer war beschäftigt); es wurde nichts gesendet',
     'filament %d has no usable slot; nothing was sent': 'Filament %d hat keinen nutzbaren Slot; es wurde nichts gesendet',
     'the material warnings were not confirmed for these slots; nothing was sent': 'die Materialwarnungen wurden für diese Slots nicht bestätigt; es wurde nichts gesendet',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue';
+import Select from 'primevue/select';
 import { OuiAppBar, OuiStatus, OuiToastHost, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { dashboard, files, settings, spool } from '@orca-plugins/ui-foundation/src/icons';
 import ConfirmDialog from './components/ConfirmDialog.vue';
@@ -10,6 +11,7 @@ import FilesView from './components/FilesView.vue';
 import SettingsView from './components/SettingsView.vue';
 import { s, start, link, stockVisible, type Link } from './app/store';
 import { installSettings } from './app/settings';
+import { activeId, printers, usePrinter } from './app/printers';
 import { t } from './core/i18n';
 
 const stop = start();
@@ -34,6 +36,11 @@ const tabs = computed(() => [
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6H7L4 9V15L7 18H10M14 6H17L20 9V15L17 18H14M4 12H20" /></svg>
     </template>
     <template #status><OuiStatus :state="STATE[link]" data-test="link">{{ t(`link.${link}`) }}</OuiStatus></template>
+    <!-- Two or more saved printers (Settings > Printers): the one the whole tab drives, remembered. -->
+    <template v-if="printers.length > 1" #actions>
+      <Select :model-value="activeId" :options="printers" option-label="name" option-value="id" size="small" class="kc-printer-pick"
+              :aria-label="t('pd.printerLabel')" data-test="printer-pick" @update:model-value="usePrinter($event)" />
+    </template>
   </OuiAppBar>
 
   <!-- One main landmark; each view inside it is the tab panel of its tab: page header, the page's messages, content. -->

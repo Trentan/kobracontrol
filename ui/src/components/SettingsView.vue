@@ -5,10 +5,11 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiSaveBar, OuiSettingsPages, OuiStatus, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
-import { camera, languages, link as linkIcon, printer, refresh, search, spoolman, upload, wrench } from '@orca-plugins/ui-foundation/src/icons';
+import { camera, languages, link as linkIcon, play, printer, refresh, search, spoolman, upload, wrench } from '@orca-plugins/ui-foundation/src/icons';
 import BridgeSettings from './BridgeSettings.vue';
 import CloudSettings from './CloudSettings.vue';
 import CertFinder from './CertFinder.vue';
+import PrintersSettings from './PrintersSettings.vue';
 import Requirements from './Requirements.vue';
 import { s, controlsOff, link, tracker, loadSpools, searchAgain, otherAgent, stockVisible, noFfmpeg, requirement } from '../app/store';
 import { config, form, changed, dirty, saving, save, discard, spoolmanSet } from '../app/settings';
@@ -20,8 +21,8 @@ import { boot } from '../core/boot';
 import { fingerprintText } from '../core/logic';
 import * as bridge from '../core/bridge';
 
-// Settings in five pages, by what they are about: Connection (the printer's name and address, its certificate, Anycubic
-// Cloud), Printing (print defaults, camera), Spoolman, the upload bridge, and General (requirements, language, version).
+// Settings in six pages, by what they are about: Connection (the printer's name and address, its certificate, Anycubic
+// Cloud), Printers (the saved printers to switch between), Printing (print defaults, camera), Spoolman, the upload bridge, and General (requirements, language, version).
 // One saving rule (app/settings.ts): a switch or a choice saves at once; what is typed waits for the save bar, which is
 // only live while something typed is not saved.
 // How often the page re-reads Spoolman (stored by the plugin as spoolman_refresh_s; 0 = off).
@@ -44,7 +45,8 @@ const langOptions = computed(() => [
 const warn = (on: unknown) => (on ? { state: 'warn' as const } : {});
 const sections = computed<OuiSettingsSection[]>(() => [
   { id: 'conn-h', label: t('conn.title'), icon: linkIcon, ...warn(cert.value && !cert.value.found) },
-  { id: 'print-h', label: t('settings.printing'), icon: printer, ...warn(s.camReason === 'no_ffmpeg' || noFfmpeg.value) },
+  { id: 'printers-h', label: t('printers.title'), icon: printer },
+  { id: 'print-h', label: t('settings.printing'), icon: play, ...warn(s.camReason === 'no_ffmpeg' || noFfmpeg.value) },
   { id: 'sm-s-h', label: t('sm.title'), icon: spoolman },
   { id: 'bridge-h', label: t('bridge.title'), icon: upload, ...warn(config.value?.bridge?.enabled && !config.value.bridge.running) },
   { id: 'needs-h', label: t('settings.general'), icon: wrench, ...warn(reqWarn.value) },
@@ -109,8 +111,10 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
         <CloudSettings />
       </div>
 
+      <PrintersSettings />
+
       <div id="print-h" class="sv-page">
-        <OuiFormSection :icon="printer" :title="t('printdef.title')" :description="t('printdef.help')">
+        <OuiFormSection :icon="play" :title="t('printdef.title')" :description="t('printdef.help')">
           <OuiFormRow :label="t('files.autoLeveling')" for="c-level" :hint="t('printdef.levelingHint')"><ToggleSwitch v-model="form.leveling" input-id="c-level" data-test="def-leveling" /></OuiFormRow>
           <OuiFormRow :label="t('files.vibration')" for="c-vib" :hint="t('printdef.vibrationHint')"><ToggleSwitch v-model="form.vibration" input-id="c-vib" data-test="def-vibration" /></OuiFormRow>
           <OuiFormRow :label="t('files.flow')" for="c-flow" :hint="t('printdef.untestedHint')"><ToggleSwitch v-model="form.flow" input-id="c-flow" data-test="def-flow" /></OuiFormRow>

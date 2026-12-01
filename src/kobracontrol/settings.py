@@ -37,7 +37,12 @@ DEFAULTS = {
     "cloud_enabled": False,              # Anycubic Cloud (cloud.py): opt-in; its tokens live in cloud.json, not here
     "cloud_printer": "",                 # the cloud printer id the tab and the printer agent drive; "" = the LAN one
     "spoolman_origins": [],              # scheme://host of the Spoolman servers used (Spooler's too), asked for at load
+    "printers": [],                      # Settings > Printers: [{id, name, host, cloud}]; [] = one printer, as above
+    "active_printer": "",                # the id of the printer in use; its name, address and cloud id stand in for
+                                         # printer_name, host and cloud_printer (effective())
 }
+PER_PRINTER = {"host": "host", "printer_name": "name", "cloud_printer": "cloud"}   # setting -> printer entry field
+MAX_PRINTERS = 16
 MAX_ORIGINS = 4
 PORT_RANGE = (1024, 65535)
 REFRESH_RANGE = (10, 300)
@@ -83,6 +88,29 @@ def printer_label(name):
     return " ".join(str(name or "").split())[:56] or DEFAULT_PRINTER_NAME
 
 
+def clean_printers(value):
+    """Settings > Printers as stored: [{id, name, host, cloud}], unique ids, each with an address or a cloud printer id.
+    None when the value is not such a list."""
+    if not isinstance(value, list) or len(value) > MAX_PRINTERS:
+        return None
+    out, ids = [], set()
+    for p in value:
+        if not isinstance(p, dict) or not all(isinstance(p.get(k, ""), str) for k in ("id", "name", "host", "cloud")):
+            return None
+        pid, host, cloud = p["id"], p.get("host", "").strip(), p.get("cloud", "")
+        if not (0 < len(pid) <= 40 and pid.isalnum()) or pid in ids or len(host) > 253 or " " in host \
+                or not (cloud == "" or (cloud.isdigit() and len(cloud) <= 20)) or not (host or cloud):
+            return None
+        ids.add(pid)
+        out.append({"id": pid, "name": printer_label(p.get("name")), "host": host, "cloud": cloud})
+    return out
+
+
+def active(cfg):
+    """The saved printer in use (Settings > Printers), or None: then the one printer of host and printer_name."""
+    return next((p for p in cfg.get("printers") or () if p["id"] == cfg.get("active_printer")), None)
+
+
 def _clean(key, value):
     """The value to store for key, or None when it is not valid."""
     default = DEFAULTS[key]
@@ -104,6 +132,10 @@ def _clean(key, value):
         return clean_dashboard(value)
     if key == "spoolman_origins":
         return [o for o in value if isinstance(o, str) and o.startswith(("http://", "https://")) and len(o) <= 200][-MAX_ORIGINS:]
+    if key == "printers":
+        return clean_printers(value)
+    if key == "active_printer":
+        return value if len(value) <= 40 else None
     if key == "cloud_printer":
         return value if value == "" or (value.isdigit() and len(value) <= 20) else None
     return value.strip() if isinstance(value, str) else value
@@ -149,26 +181,47 @@ class Store:
 
     def effective(self):
         with self.lock:
-            out = dict(DEFAULTS)
-            for key in DEFAULTS:
-                if key in self.data:
-                    clean = _clean(key, self.data[key])
-                    if clean is not None:
-                        out[key] = clean
-            return out
+            return self._effective(self.data)
+
+    @staticmethod
+    def _effective(data):
+        out = dict(DEFAULTS)
+        for key in DEFAULTS:
+            if key in data:
+                clean = _clean(key, data[key])
+                if clean is not None:
+                    out[key] = clean
+        chosen = active(out)
+        if chosen is not None:
+            out.update({key: chosen[field] for key, field in PER_PRINTER.items()})
+        return out
 
     def raw(self):
         with self.lock:
             return dict(self.data)
 
     def update(self, changes):
-        """Validate and persist {key: value}; unknown or invalid keys are ignored. Returns effective()."""
+        """Validate and persist {key: value}; unknown or invalid keys are ignored. Returns effective(). While a saved
+        printer is in use, its name, address and cloud printer id (PER_PRINTER) are saved on that printer."""
         with self.lock:
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
                 clean = _clean(key, value) if key in DEFAULTS else None
                 if clean is not None:
                     data[key] = clean
+            chosen = active(self._effective(data)) if active(self._effective(self.data)) is not None else None
+            if chosen is not None and isinstance(changes, dict):
+                mine = [k for k in PER_PRINTER if k in changes and k in data]
+                if mine:
+                    own = {PER_PRINTER[k]: data[k] for k in mine}
+                    edited = clean_printers([dict(p, **own) if p["id"] == chosen["id"] else p for p in data["printers"]])
+                    if edited is not None:   # a saved printer keeps an address or a cloud printer
+                        data["printers"] = edited
+                for k in mine:   # what was stored for the one printer stays as it was
+                    if k in self.data:
+                        data[k] = self.data[k]
+                    else:
+                        del data[k]
             if data != self.data:
                 self._write(data)
             return self.effective()
