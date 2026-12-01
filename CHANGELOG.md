@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+
+## [0.16.1] - 2026-12-01
 ### Changed
 - **Edit layout sits in the Dashboard's page header,** beside the printer's name, instead of taking a row of its own over the cards. While you edit, the bar is over the cards as before.
 - **Settings > Requirements** is one list with its one **Check again** under it.
