@@ -3052,7 +3052,7 @@ test('print setup: Portuguese, narrow window, no auto feed without an ACE', PD_H
   assert(b.top >= a.bottom - 1, 'one column of options');
 `, { boot: {...PD, data: {...PRINT_DATA, auto_feed: null}}, lang: 'pt-BR', pref: 'pt-BR', size: [380, 800] });
 // ------------------------------------------------------------------ settings pages (five, each about one thing)
-const PAGES = ['conn-h', 'print-h', 'sm-s-h', 'bridge-h', 'needs-h'];
+const PAGES = ['conn-h', 'printers-h', 'print-h', 'sm-s-h', 'bridge-h', 'needs-h'];
 const PAGES_JS = `
 const PAGES = ${JSON.stringify(PAGES)};
 const link = id => q('.oui-settings-link[data-section="' + id + '"]');
@@ -3064,8 +3064,8 @@ const pageShown = () => getComputedStyle(q('.oui-settings-body')).display !== 'n
 test('settings pages: list beside one page; a page opens with focus on its heading and is remembered', PAGES_JS + `
   await ready(VIEW());
   await tab('settings');
-  eq(qa('.oui-settings-link').map(e => e.dataset.section), PAGES, 'five pages');
-  eq(qa('.oui-settings-link').map(text), ['Connection', 'Printing', 'Spoolman', 'Upload bridge', 'General'], 'named by what they are about');
+  eq(qa('.oui-settings-link').map(e => e.dataset.section), PAGES, 'six pages');
+  eq(qa('.oui-settings-link').map(text), ['Connection', 'Printers', 'Printing', 'Spoolman', 'Upload bridge', 'General'], 'named by what they are about');
   eq(shown(), ['conn-h'], 'only the first page');
   assert(visible(q('#cert-h')) && visible(q('#cloud-h')) && !visible(q('#cam-s-h')), 'Connection holds the certificate and Anycubic Cloud, not a page each');
   assert(!text(q('#conn-h')).includes('never uses the cloud'), 'and does not say it never uses the cloud, two sections above Anycubic Cloud');
