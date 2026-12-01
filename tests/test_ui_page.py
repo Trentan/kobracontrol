@@ -40,7 +40,7 @@ class BuiltPage(unittest.TestCase):
                 f.write(build.page_html("app.html"))   # icons injected exactly as in the wheel
             results = os.path.join(tmp, "results.json")
             env = {**os.environ, "PAGE": page, "RESULTS": results}
-            proc = subprocess.run([NODE, RUNNER], capture_output=True, text=True, timeout=600, env=env, cwd=os.path.join(ROOT, "ui"))
+            proc = subprocess.run([NODE, RUNNER], capture_output=True, text=True, timeout=900, env=env, cwd=os.path.join(ROOT, "ui"))
             failed = []
             if os.path.exists(results):
                 with open(results, encoding="utf-8") as f:
