@@ -610,8 +610,9 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   await tab('stock');
   assert(visible(byTest('spool-source')) && text(byTest('spool-source')).includes('2 spools'), 'source line in the Stock tab’s header: ' + text(byTest('spool-source')));
   await tab('dash');
-  // the spool is written once on a linked card: its own line is the picker, there is no second field repeating it
-  eq(text(q('[data-pick="3"]')), 'ABS · #7', 'a linked slot’s line: ' + text(q('[data-pick="3"]')));
+  // the spool is written once on a linked card: its name is the picker, there is no second field repeating it
+  eq(text(q('[data-pick="3"]')), 'Generic Matte Black', 'a linked slot’s name: ' + text(q('[data-pick="3"]')));
+  eq(text(q('[data-slot="3"] .oui-slot-id .oui-meta')), 'ABS · #7', 'its material and number under it');
   eq((text(q('[data-slot="3"]')).match(/Matte Black/g) || []).length, 1, 'the spool’s name once: ' + text(q('[data-slot="3"]')));
   assert(!q('[data-edit="3"]') && q('[data-edit="4"]'), 'a linked spool says the material and colour: no pencil there');
   eq(text(q('[data-pick="4"]')), 'Choose a Spoolman spool…', 'an unlinked slot asks for one');
