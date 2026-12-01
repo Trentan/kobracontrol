@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
-import { OuiIcon, OuiStatus, type OuiState } from '@orca-plugins/ui-foundation/src/components';
-import { link as linkIcon, refresh, shieldCheck } from '@orca-plugins/ui-foundation/src/icons';
+import { OuiIcon, OuiRequirementList, OuiStatus, type OuiState } from '@orca-plugins/ui-foundation/src/components';
+import { link as linkIcon, shieldCheck } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker, controlsOff, checkRequirements, loadSpools, openSettings, pagePlays, requirement } from '../app/store';
 import { config, spoolmanSet } from '../app/settings';
 import * as bridge from '../core/bridge';
@@ -92,17 +92,15 @@ const attention = computed(() => rows.value.filter(r => r.state === 'attention')
 
 <template>
   <div class="rq" data-test="requirements">
-    <div class="rq-head">
-      <p class="oui-meta">{{ t('req.help') }}</p>
-      <Button size="small" severity="secondary" :label="t('req.check')" :loading="checking || s.checking" data-test="check-all" @click="checkAll">
-        <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
-    </div>
+    <p class="oui-meta">{{ t('req.help') }}</p>
     <p v-if="error" class="oui-meta rq-error" role="alert">{{ t('check.failed', { error }) }}</p>
     <!-- always there, filled when a check is in: a live region added already filled is often not read out -->
     <p class="rq-sum" role="status" data-test="check-summary">{{ !results || checking ? '' : attention ? t('check.someFail', { n: attention }) : t('check.allPass') }}</p>
-    <p v-if="!rows.length" class="oui-meta">{{ t('req.checking') }}</p>
-    <ul v-else class="rq-list" aria-live="polite">
-      <li v-for="r in rows" :key="r.id" class="rq-row" :data-need="r.id" :data-state="r.state">
+    <!-- One list with one Check again under it (OuiRequirementList); the rows are the plugin's own: they carry Allow and
+         Open settings, which an OuiRequirement row has no room for. -->
+    <OuiRequirementList :check-label="t('req.check')" :checking="checking || s.checking" class="rq-list" aria-live="polite" @check="checkAll">
+      <p v-if="!rows.length" class="oui-meta rq-wait">{{ t('req.checking') }}</p>
+      <div v-for="r in rows" :key="r.id" class="rq-row" :data-need="r.id" :data-state="r.state">
         <OuiStatus :state="CHIP[r.state]" variant="plain">{{ t(LABEL[r.state]) }}</OuiStatus>
         <div class="rq-body">
           <p><strong>{{ r.name }}</strong><span v-if="r.id === 'certificate' && r.state === 'ok'" class="oui-meta" data-test="req-detail"> · {{ certText }}</span><span
@@ -117,20 +115,20 @@ const attention = computed(() => rows.value.filter(r => r.state === 'attention')
           <Button v-else-if="r.check?.state === 'fail' && PAGE[r.id]" size="small" severity="secondary" text :label="t('common.openSettings')"
                   data-test="check-open" @click="openSettings(PAGE[r.id])" />
         </div>
-      </li>
-    </ul>
+      </div>
+    </OuiRequirementList>
   </div>
 </template>
 
 <style>
 .rq { padding: var(--oui-s3) var(--oui-s4); }
-.rq-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2) var(--oui-s3); }
-.rq-head > p { flex: 1 1 220px; margin: 0; }
 .rq-sum { margin: var(--oui-s3) 0 var(--oui-s1); font-weight: 600; }
 .rq-sum:empty { display: none; }
 .rq-error { color: var(--oui-danger); }
-.rq-list { list-style: none; margin: var(--oui-s2) 0 0; padding: 0; }
-.rq-row { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; align-items: start; gap: var(--oui-s2) var(--oui-s3); padding: var(--oui-s2) 0; border-top: 1px solid var(--oui-border); }
+.rq-list { margin-top: var(--oui-s2); }
+.rq-wait { padding: var(--oui-s2) 0; }
+.rq-list .oui-reqs-foot { padding-inline: 0; }
+.rq-row { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; align-items: start; gap: var(--oui-s2) var(--oui-s3); padding: var(--oui-s2) 0; }
 .rq-body { display: grid; gap: 2px; min-width: 0; }
 .rq-detail, .rq-fix { overflow-wrap: anywhere; }
 .rq-link { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }

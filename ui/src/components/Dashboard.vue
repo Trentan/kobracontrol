@@ -15,7 +15,7 @@ import FirstRun from './FirstRun.vue';
 import ConsoleCard from './ConsoleCard.vue';
 import TempsCard from './TempsCard.vue';
 import FilesCard from './FilesCard.vue';
-import { s, link, printerName, lease, LOG_MAX } from '../app/store';
+import { s, link, printerName, LOG_MAX } from '../app/store';
 import { config } from '../app/settings';
 import * as bridge from '../core/bridge';
 import { t } from '../core/i18n';
@@ -78,7 +78,7 @@ const layout = computed({
 });
 // The camera streams only while its widget is on the open layout.
 watch(() => { const st = validateLayout(layout.value, widgets.value, defaults.value); return st.layouts[st.active].items.map(i => i.id).join(); },
-  ids => { s.widgets = ids.split(','); lease(); }, { immediate: true });
+  ids => { s.widgets = ids.split(','); }, { immediate: true });
 
 const firstRun = computed(() => s.phase === 'noCertificate' || s.phase === 'noTarget');
 // Nothing to show yet (connecting, or a printer that has never answered): one line says so instead of six empty cards
@@ -88,11 +88,14 @@ const st = computed(() => s.status);
 const name = computed(() => st.value?.printer_name || printerName.value);
 // The address and the model: the firmware is among the printer's facts (Printer card), where Rename is too.
 const meta = computed(() => [s.info?.address, st.value?.model].filter(Boolean).join(' · '));
+// Edit layout (and the layout Select) sit in the page header's actions, not in a row of their own over the cards.
+const editAt = ref<HTMLElement | null>(null);
 </script>
 
 <template>
   <OuiPageHeader v-if="!firstRun && !blank" :title="name" :meta="meta" data-test="printer-head">
     <template v-if="st?.transport === 'cloud'" #meta>{{ meta }} <OuiStatus state="idle" data-test="cloud-tag">{{ t('cloud.title') }}</OuiStatus></template>
+    <template #actions><span ref="editAt" class="kc-dash-edit" /></template>
   </OuiPageHeader>
 
   <!-- Always here, also on the first run: the page's messages are moved into it (App.vue). -->
@@ -108,7 +111,7 @@ const meta = computed(() => [s.info?.address, st.value?.model].filter(Boolean).j
     <div v-show="!blank" style="display: contents">
       <UsageCard />
       <SpoolerHint />
-      <OuiDashboard v-model="layout" :widgets="widgets" :defaults="defaults" :labels="labels" :narrow-at="1000" />
+      <OuiDashboard v-model="layout" :widgets="widgets" :defaults="defaults" :labels="labels" :narrow-at="1000" :edit-to="editAt" />
     </div>
   </template>
 </template>
