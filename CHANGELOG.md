@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Changed
+- **A linked slot's spool name opens the spool picker** (with a chevron after it); the line under it reads the material and the spool's number. Shared UI 5.14.4.
 
 ## [0.16.1] - 2026-12-01
 ### Changed

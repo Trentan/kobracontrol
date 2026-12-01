@@ -14,7 +14,7 @@ import type { Slot } from '../app/types';
 
 // One slot as a neutral card: a strip of its filament colour across the top, the drawn spool, the amount left with its
 // level (green, amber when low, red when almost empty), then Feed, Retract and Edit. The Spoolman spool it books on is
-// written once: a linked slot's own line under its name opens the picker; only an unlinked slot has a "Choose a spool"
+// written once: a linked slot's name opens the picker; only an unlinked slot has a "Choose a spool"
 // button. Feed and retract ask first (they move filament); linking is undone from its toast, so it asks nothing.
 const props = defineProps<{ slot: Slot; label: string }>();
 const TYPES = ['PLA', 'PLA+', 'PLA-CF', 'PETG', 'PETG-CF', 'ABS', 'ASA', 'TPU', 'PA', 'PA-CF', 'PC', 'PVA', 'HIPS'];
@@ -26,11 +26,11 @@ const linked = computed(() => (props.slot.spool_id != null ? s.spools.find(x => 
 const typeName = computed(() => [props.slot.brand, props.slot.material_name || props.slot.type].filter(Boolean).join(' ') || t('slot.noType'));
 // The name is the Spoolman spool when one is linked, else what the printer reports for the slot.
 const name = computed(() => (!ready.value ? null : linked.value ? `${linked.value.vendor} ${linked.value.name}`.trim() : typeName.value));
-// Under it: the linked spool's material and number, which is the picker's trigger. An unlinked slot's name already is
+// Under it: the linked spool's material and number (its name is the picker's trigger). An unlinked slot's name already is
 // its material, so its line only says that no spool is linked, and nothing when there are no spools to link.
 const meta = computed(() => (!ready.value ? null : linked.value ? [linked.value.material, `#${linked.value.id}`].join(' · ')
   : props.slot.spool_id != null ? t('pick.unknown', { id: props.slot.spool_id }) : s.spools.length ? t('slot.notLinked') : ''));
-/** The slot's own line opens the picker: it has a spool, and there is a list to pick another from. */
+/** The slot's name opens the picker: it has a spool, and there is a list to pick another from. */
 const metaPicks = computed(() => ready.value && props.slot.spool_id != null && s.spools.length > 0);
 // The level comes from the linked Spoolman spool, else from what the printer reports for the slot (percent), else unknown.
 const reportedPct = computed(() => (typeof props.slot.percent === 'number' ? Math.max(0, Math.min(100, props.slot.percent)) : null));
@@ -99,7 +99,7 @@ async function saveEdit() {
 }
 
 // ---------------------------------------------------------------- the Spoolman spool this slot books on
-// The trigger (the linked slot's own line, or "Choose a spool" on an unlinked one) opens the shared colour-first picker
+// The trigger (the linked slot's name, or "Choose a spool" on an unlinked one) opens the shared colour-first picker
 // (OuiSpoolPick) over the card, like Change's list. The picker draws one swatch per colour, not a row per spool, and
 // only while it is open: a colour with one spool picks it, with several a dialog lists them fullest first. Material
 // chips start at the slot's material family; "No spool" unlinks.
@@ -132,7 +132,7 @@ async function openPick() {
 }
 function closePick() {
   picking.value = false;
-  void nextTick(() => trigger()?.focus());   // the trigger may be another button now (linked: its line; unlinked: Choose)
+  void nextTick(() => trigger()?.focus());   // the trigger may be another button now (linked: its name; unlinked: Choose)
 }
 // A press outside the open picker closes it; its own dialog of one colour's spools is outside the card but belongs to it.
 function outside(e: Event) {
@@ -171,12 +171,11 @@ async function placeList(e: MouseEvent) {
            :active="loaded && !stale" :empty-label="t('slot.empty')"
            :aria-label="label" :data-slot="key">
     <template v-if="state" #state><OuiStatus :state="state.state" :title="state.title ?? state.text" data-test="slot-state">{{ state.text }}</OuiStatus></template>
-    <!-- The linked spool's own line is the picker's trigger: the spool is written once on the card.
-         ponytail: on #meta because OuiSlot's #name slot (5.14.1) is looked up by the name's value; move to #name once fixed. -->
-    <template v-if="metaPicks" #meta>
+    <!-- The linked spool's name is the picker's trigger: the spool is written once on the card. -->
+    <template v-if="metaPicks" #name="{ text }">
       <button type="button" class="sl-pick-line" :aria-label="t('pick.label', { slot: label })" :aria-expanded="picking" aria-haspopup="true" :title="whyText() ?? t('pick.change')"
               :disabled="pickOff" :aria-describedby="pageWhy(false)" :data-focus-key="`pick:${key}`" :data-pick="key" @click="openPick">
-        <span class="oui-truncate" data-test="slot-meta">{{ meta }}</span><OuiIcon :icon="chevronDown" :size="12" /></button>
+        <span class="oui-truncate">{{ text }}</span><OuiIcon :icon="chevronDown" :size="12" /></button>
     </template>
     <!-- OuiSlot draws its spool from remaining / initial: it gets the chosen fraction (null when unknown: the full reel in
          the slot's colour with the unknown badge) and the amount is written here. -->
@@ -263,7 +262,7 @@ async function placeList(e: MouseEvent) {
 .orca-ui .sl-pick-btn > .oui-truncate { flex: 1; min-width: 0; }
 .orca-ui .sl-pick-btn:disabled { opacity: .6; cursor: default; }
 .orca-ui .sl-pick-btn:focus-visible { outline: 2px solid var(--oui-primary-mark); outline-offset: 1px; }
-/* A linked slot's own line (material · number) is the picker's trigger: text with a chevron, not a second field. */
+/* A linked slot's name is the picker's trigger: text with a chevron, not a second field. */
 .orca-ui .sl-pick-line { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-width: 0; margin: -1px -3px; padding: 1px 3px; border: 0; border-radius: var(--oui-radius-sm);
   background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .orca-ui .sl-pick-line:hover:not(:disabled) { background: var(--oui-control); color: var(--oui-text); }
