@@ -39,6 +39,16 @@ The tab finds the printer by itself, in this order:
    **Allow and use**) once. The choice is remembered when the preset's Printer Agent is kobracontrol;
    under another agent's preset it is used for that session only.
 
+### Several printers
+
+With more than one Kobra, open **Settings > Printers** and add each one by name and address (or **Find
+printers** and **Add** one it found on the network or, signed in, in your Anycubic Cloud account). The first
+add keeps the printer you use now, so nothing has to be set again. The printer in use is picked in the
+select in the top bar (shown with two or more saved printers) or next to **Start print** in the print
+setup. The whole tab, OrcaSlicer's Device tab, Print and Send follow it, and the pick is remembered. While
+a saved printer is in use, the name and address under Connection are that printer's. Remove every saved
+printer and Kobra Control is back to one printer, found as below.
+
 If a found address stops answering (a new DHCP address, say), it searches again by itself, at most once
 a minute. Settings shows the address in use and how it was found, with **Search again**. When the
 preset's address is not an Anycubic printer in LAN mode (a Moonraker bridge such as Kobralink at port 7125, say), the tab says

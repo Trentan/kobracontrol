@@ -53,7 +53,7 @@ STATUS_EVERY = 1.0
 URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
 BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
-           "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers")
+           "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found")
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
@@ -362,6 +362,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         elif changed or retry:
             self._start_locate(gen)
         if previous and previous != target.host:
+            _background(self.stop_cameras, "camera-stop")   # the next camera tick starts the new printer's stream
             self.release(previous)
 
     def _spooler_books(self):
@@ -1140,6 +1141,36 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             out.append({"id": str(p.get("id") or ""), "name": str(p.get("name") or ""),
                         "model": profile["name"] if profile else str(p.get("machine_type") or ""),
                         "online": str(p.get("device_status")) == "1", "printing": str(p.get("is_printing")) == "2"})
+        return out
+
+    def cmd_printers_found(self):
+        """Settings > Printers' quick adds: the Anycubic printers this computer knows of, [{host, name, cloud}]: the one
+        in use, the addresses found before, an SSDP search of the network and, while signed in, the cloud's printers.
+        Nothing is probed: a found address is reached only once the user adds and uses it."""
+        with self.lock:
+            target = self.target
+        out, seen = [], set()
+
+        def add(host, name="", cloud_id=""):
+            key = cloud_id or host
+            if key and key not in seen:
+                seen.add(key)
+                out.append({"host": host, "name": name, "cloud": cloud_id})
+        if target is not None and target.host and not cloud.printer_id(target.host):
+            add(target.host)
+        for record in self.addresses.records() if self.addresses is not None else ():
+            add(record["ip"])
+        try:
+            for ip, _ in self.search():
+                add(ip)
+        except OSError as e:   # no network, or OrcaSlicer refused the multicast search
+            self.log("kobracontrol: printer search failed (%s)" % e)
+        if self.cloud is not None and self.cloud.signed_in:
+            try:
+                for p in self.cmd_cloud_printers():
+                    add("", p["name"] or p["model"], p["id"])
+            except Exception as e:   # the cloud's list is a bonus: the LAN ones still show
+                self.log("kobracontrol: cloud printer list failed (%s)" % e)
         return out
 
     def cmd_find_certificate(self, path=None):

@@ -91,7 +91,7 @@ state, so `usage_track` never runs for it). A Spooler that does must list `"anyc
 `provides.books`; Kobra Control then does not book in that same Spoolman (`Target.spoolman_report_usage`).
 | `gcode_check.py` | Read-only checks of the plate G-code (settings block, PNG preview) and of the printer preset | no |
 | `jobs.py` | Print and Send: plate G-code streamed from the sliced `.3mf` to the printer, then print start | no |
-| `printsetup.py` | The print dialog after OrcaSlicer's Print: slot matching, warnings, options, checking the answer | no |
+| `printsetup.py` | The print dialog after OrcaSlicer's Print: slot matching, warnings, options, checking the answer. With saved printers the page carries `printer.choices` and `printer.id`; a pick posts `{printer: id}`, the plugin makes it the printer in use and posts `{page}` (that printer's slots and options), and the job goes there (`plugin.ask_print`) | no |
 | `bridge.py` | Upload bridge (opt-in): OctoPrint-compatible `GET /api/version` and `POST /api/files/local` on 127.0.0.1, API key in `bridge_key.txt` (0600) | no |
 | `service.py` | The connections, shared by the printer agent and the tab; command worker; monitor | no |
 | `plugin.py` | OrcaSlicer glue: printer agent, tab, scripts | yes |
@@ -143,7 +143,7 @@ Page to plugin:
 | `video_ack` | | the page took one fragment of the built-in player's stream (Relay drops to the next keyframe while 30 are unacknowledged) |
 | `video_reset` | | the page's player (re)attached or got a fragment without an init segment: Relay sends the current init again |
 | `video_error` | | the page's player can't play this stream: the plugin uses `ffmpeg` for it for 60 s, or until the camera is turned off |
-| `save_settings` | `id`, `settings` | validate and store settings |
+| `save_settings` | `id`, `settings` | validate and store settings; `printers` (`[{id, name, host, cloud}]`) and `active_printer` are Settings > Printers: the printer in use stands for `host`, `printer_name` and `cloud_printer` (`settings.Store.effective`, and an edit of those three goes to it), the tab switches to it (`set_target`: new generation, old connection released, camera stopped) and the printer agents re-attach (`plugin.follow_selection`); Print and Send go to it (`plugin.selected_host`). An empty list is one printer, as before |
 | `ui_language` | `value` | store the page's language choice |
 | `bridge_new_key` | `id` | replace the upload bridge's API key; answers `{renewed}` and a new `config` |
 | `check_requirements` | | look for ffmpeg and Anycubic Slicer Next again (Settings > Requirements > Check again); answered with `requirements` |
@@ -213,6 +213,7 @@ is always empty, because it carries the upload token. Plus:
 | `videos` | (the time-lapse videos; also while printing) | |
 | `video_delete` | `name` (one video's file name: a plain name ending `.mp4`, at most 255 characters); also while printing | yes |
 | `find_certificate` | `path` (optional file or folder) | |
+| `printers_found` | Settings > Printers' quick adds, read-only: `[{host, name, cloud}]` from the address in use, the address book, an SSDP search and (signed in) the cloud's printer list; nothing is probed | |
 | `checkup` | Settings > Requirements > Check again, read-only (checkup.py): one login attempt and the read-only status queries, Spoolman's `/health`, Anycubic Cloud's printer list | |
 | `spools` | | |
 | `bind`, `unbind` | `slot`, `spool_id` | |

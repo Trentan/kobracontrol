@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Added
+- **Several printers.** Settings > Printers saves each Kobra you use (name and address, or an Anycubic Cloud printer), with rename, remove and quick adds from a network search or your cloud account. A select in the top bar and one next to **Start print** in the print setup pick the printer in use; the Dashboard, camera, slots, controls, Files, OrcaSlicer's Device tab, Print and Send follow it, and the pick is remembered. Switching closes the old printer's connection. With no printers saved, nothing changes: one printer, found by itself or set under Connection.
 
 ## [0.16.3] - 2026-12-01
 ### Fixed

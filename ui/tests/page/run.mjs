@@ -2609,6 +2609,63 @@ test('anycubic cloud: choosing a printer saves cloud_printer; Use the LAN printe
   await click(byTest('cloud-use-lan'));
   eq(last('save_settings').settings.cloud_printer, '', 'back to the LAN printer');
 `);
+test('printers: none saved is one printer as before; the first add keeps it; header select switches and is remembered', `
+  await ready(VIEW());
+  eq(byTest('printer-pick'), null, 'no saved printers: no select in the header');
+  await tab('settings');
+  await click(q('[data-section="printers-h"], #oui-settings-nav [data-id="printers-h"]') || [...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await until(() => byTest('printer-add'), 'Printers page');
+  assert(text(q('#printers-h')).includes('No saved printers'), 'empty state: ' + text(q('#printers-h')));
+  await type(q('#pr-name'), 'Desk');
+  await type(q('#pr-host'), ' http://192.168.1.60/ ');
+  await click(byTest('printer-add-btn'));
+  const m = last('save_settings');
+  eq(m.settings.printers.map(p => [p.name, p.host, p.cloud]), [['Bench Kobra', '192.168.1.50', ''], ['Desk', '192.168.1.60', '']], 'the printer used until now is kept first');
+  eq(m.settings.active_printer, m.settings.printers[0].id, 'and stays in use');
+  await reply(m, {saved: true});
+  const list = m.settings.printers;
+  await post(CONFIG({settings: {...SETTINGS, printers: list, active_printer: list[0].id}}));
+  await until(() => qa('[data-test="printers"] li').length === 2, 'two rows');
+  eq(text(byTest('printer-active')), 'In use', 'the one in use is marked');
+  assert(!text(q('#printers-h')).match(/\\b[a-z0-9]{6}\\b.*id/i), 'no ids on screen');
+  const helloes = sent().filter(x => x.type === 'hello').length;
+  await pick(q('[data-test="printer-pick"]'), 'Desk');
+  const sw = last('save_settings');
+  eq([sw.settings.active_printer, sw.settings.printers.length], [list[1].id, 2], 'the header select saves the pick');
+  await reply(sw, {saved: true});
+  await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for the new printer');
+`);
+test('printers: rename, remove with a confirm, quick adds skip saved ones', `
+  const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''}];
+  await ready(VIEW());
+  await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
+  await tab('settings');
+  await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await until(() => qa('[data-test="printers"] li').length === 2, 'two rows');
+  await click(qa('[data-test="printer-rename"]')[1]);
+  await until(() => q('.p-dialog input'), 'rename dialog');
+  await type(q('.p-dialog input'), 'Office');
+  await click([...qa('.p-dialog button')].find(b => text(b) === 'Rename'));
+  const r = last('save_settings');
+  eq(r.settings.printers[1].name, 'Office', 'renamed');
+  await reply(r, {saved: true});
+  await until(() => !q('.p-dialog'), 'rename dialog closed');
+  await click(qa('[data-test="printer-remove"]')[0]);
+  await until(() => q('.p-dialog'), 'remove asks first');
+  assert(text(q('.p-dialog')).includes('Remove Bench Kobra?'), 'confirm: ' + text(q('.p-dialog')));
+  await click([...qa('.p-dialog button')].find(b => text(b) === 'Remove'));
+  const d = last('save_settings');
+  eq([d.settings.printers.map(p => p.id), d.settings.active_printer], [['bb2'], 'bb2'], 'removed; the other one is in use now');
+  await reply(d, {saved: true});
+  await click(byTest('printer-search'));
+  await reply(last('cmd', 'printers_found'), [{host: '192.168.1.50', name: '', cloud: ''}, {host: '192.168.1.77', name: '', cloud: ''}, {host: '', name: 'Garage K2', cloud: '42'}]);
+  await until(() => byTest('printer-offers'), 'offers');
+  const offers = text(byTest('printer-offers'));
+  assert(!offers.includes('192.168.1.50') && offers.includes('192.168.1.77') && offers.includes('Garage K2') && offers.includes('Anycubic Cloud'), 'offers: ' + offers);
+  await click(qa('[data-test="printer-offer-add"]')[1]);
+  const c = last('save_settings');
+  eq(c.settings.printers.at(-1).cloud, '42', 'a cloud printer is added by its cloud id');
+`);
 test('anycubic cloud: the dashboard says so; moves, heat and feed say why; Pause and Resume ask first', `
   await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, print: false}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
@@ -2965,6 +3022,27 @@ test('print setup: busy printer locks the settings; refresh and live change; Esc
   eq(submits(), [{cancelled: true}], 'cancelled');
 `, { boot: PD });
 
+test('print setup: a printer select next to Start print switches the job to another saved printer', PD_HELP + `
+  await until(() => sent().some(m => m.ready), 'ready posted');
+  const pickEl = byTest('printer-pick');
+  assert(pickEl && pickEl.closest('.pd-actions'), 'next to the buttons');
+  await pick(pickEl, 'Desk');
+  eq(sent().filter(m => m.printer).map(m => m.printer), ['b'], 'the pick is sent');
+  assert(byTest('print').disabled, 'Start print waits for the other printer');
+  const B = JSON.parse(q('#kobra-boot').textContent).data;
+  const slots = B.slots.map(s => ({...s, spool: ''}));
+  await post({page: {...B, printer: {...B.printer, name: 'Desk', host: '192.168.1.60', id: 'b'}, slots, trays: {'0': 4, '2': 5},
+    options: B.options.map(o => ({...o, on: false, lock: o.lock}))}});
+  await until(() => !byTest('print').disabled, 'Start print on again');
+  assert(text(q('.pd-printer')).includes('Desk · 192.168.1.60'), 'printer: ' + text(q('.pd-printer')));
+  eq(q('#pd-o-auto_leveling').checked, false, 'the new printer\\'s options');
+  await click(byTest('print'));
+  eq(submits()[0].options.auto_leveling, false, 'sent with them');
+`, { boot: {mode: 'print', data: {...PRINT_DATA, printer: {...PRINT_DATA.printer, id: 'a', choices: [{id: 'a', name: 'Bench Kobra'}, {id: 'b', name: 'Desk'}]}}} });
+test('print setup: no printer select with one printer', PD_HELP + `
+  await until(() => sent().some(m => m.ready), 'ready posted');
+  eq(byTest('printer-pick'), null, 'none');
+`, { boot: PD });
 test('print setup: Portuguese, narrow window, no auto feed without an ACE', PD_HELP + `
   await until(() => sent().some(m => m.ready), 'ready posted');
   eq(text(byTest('print')), 'Iniciar impressão', 'pt-BR');
@@ -2974,7 +3052,7 @@ test('print setup: Portuguese, narrow window, no auto feed without an ACE', PD_H
   assert(b.top >= a.bottom - 1, 'one column of options');
 `, { boot: {...PD, data: {...PRINT_DATA, auto_feed: null}}, lang: 'pt-BR', pref: 'pt-BR', size: [380, 800] });
 // ------------------------------------------------------------------ settings pages (five, each about one thing)
-const PAGES = ['conn-h', 'print-h', 'sm-s-h', 'bridge-h', 'needs-h'];
+const PAGES = ['conn-h', 'printers-h', 'print-h', 'sm-s-h', 'bridge-h', 'needs-h'];
 const PAGES_JS = `
 const PAGES = ${JSON.stringify(PAGES)};
 const link = id => q('.oui-settings-link[data-section="' + id + '"]');
@@ -2986,8 +3064,8 @@ const pageShown = () => getComputedStyle(q('.oui-settings-body')).display !== 'n
 test('settings pages: list beside one page; a page opens with focus on its heading and is remembered', PAGES_JS + `
   await ready(VIEW());
   await tab('settings');
-  eq(qa('.oui-settings-link').map(e => e.dataset.section), PAGES, 'five pages');
-  eq(qa('.oui-settings-link').map(text), ['Connection', 'Printing', 'Spoolman', 'Upload bridge', 'General'], 'named by what they are about');
+  eq(qa('.oui-settings-link').map(e => e.dataset.section), PAGES, 'six pages');
+  eq(qa('.oui-settings-link').map(text), ['Connection', 'Printers', 'Printing', 'Spoolman', 'Upload bridge', 'General'], 'named by what they are about');
   eq(shown(), ['conn-h'], 'only the first page');
   assert(visible(q('#cert-h')) && visible(q('#cloud-h')) && !visible(q('#cam-s-h')), 'Connection holds the certificate and Anycubic Cloud, not a page each');
   assert(!text(q('#conn-h')).includes('never uses the cloud'), 'and does not say it never uses the cloud, two sections above Anycubic Cloud');

@@ -68,6 +68,7 @@ _storage_dir = None
 _bridge = None            # the running upload bridge (bridge.Bridge), None while off
 _bridge_error = ""       # why it is not running although on (shown in Settings)
 _bridge_key = ""         # the key when there is no storage folder to keep it in (this session only)
+_live_agents = set()      # KobraAgent instances attached to a printer (follow_selection)
 _agent_seen = False   # our printer agent is in use: OrcaSlicer made one, or its selected printer names it
 _preset_notices = set()   # orca_filament_preset names already reported as not usable this session
 _match_file_ids = {}      # (preset file, mtime, size) -> filament_id, for the slot cards' preset match
@@ -687,6 +688,25 @@ def cloud_host():
     return cloud.HOST_PREFIX + cfg["cloud_printer"] if cfg["cloud_enabled"] and cfg["cloud_printer"] else ""
 
 
+def selected_host():
+    """The printer Print, Send and the Device tab drive while a saved printer is in use (Settings > Printers): its
+    cloud printer or its address. Otherwise Anycubic Cloud's printer, else "" (the printer preset's own, as before)."""
+    cfg = get_store().effective()
+    chosen = settings.active(cfg)
+    if chosen is None:
+        return cloud_host()
+    # a saved cloud printer while the cloud is off: the connection says to turn it on, never another printer
+    return cloud.HOST_PREFIX + chosen["cloud"] if chosen["cloud"] else host_of(chosen["host"])
+
+
+def follow_selection():
+    """UI thread, after the printer in use changed: the printer agents move to it (the Device tab follows)."""
+    host = selected_host()
+    for agent in list(_live_agents):
+        if host and agent.host and agent.host != host:
+            agent.attach(host)
+
+
 def cloud_hosts():
     return (cloud.API_HOST, cloud.MQTT_HOST) + cloud.UPLOAD_HOSTS
 
@@ -780,7 +800,9 @@ def known_hosts():
     The preset's address is granted later, on the UI thread (grant_on_ui_thread)."""
     hosts = set()
     try:
-        hosts.add(host_of(get_store().effective().get("host")))
+        cfg = get_store().effective()
+        hosts.add(host_of(cfg.get("host")))
+        hosts.update(host_of(p["host"]) for p in cfg["printers"])
     except Exception as e:
         log("settings not readable at load (%s)" % e)
     folder = _storage()
@@ -949,7 +971,15 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 sync_cloud(svc, ask=bool(changes.get("cloud_enabled")))
                 target = _target()
                 grant_on_ui_thread(svc, target.preset_host, user=True)
+                # Settings > Printers, a printer select, or the address of the saved printer in use
+                picked = bool({"active_printer", "printers"} & set(changes)) or (
+                    settings.active(get_store(self).effective()) is not None and bool({"host", "cloud_printer"} & set(changes)))
+                if picked:
+                    for p in get_store(self).effective()["printers"]:   # each one asked about once, while the user is here
+                        grant_on_ui_thread(svc, host_of(p["host"]), user=True)
                 svc.set_target(target, retry=True)   # a new address connects at once; the same one now
+                if picked:
+                    follow_selection()
                 result = {"saved": True}
                 self._requirements(svc, self._post_config(), force=True)   # a Settings save checks again too
                 self.post_message({"type": "reply", "id": data.get("id"), "result": result})
@@ -1096,29 +1126,40 @@ def ask_print(params, host, path, trays, filaments, task, cancel_fn):
     the window there and returns). Starts from OrcaSlicer's dialog's choice, the printer's slots and the Spoolman
     links; returns (tray ids, filaments, task) as print_job takes them, exactly as the user left them.
     Raises printsetup.Cancelled, or KobraError when the printer is busy or the answer can't be used."""
-    svc, cfg = service(), get_store().effective()
-    data, names = svc.print_snapshot(host)   # a busy printer: the dialog says so and keeps Print off
+    svc = service()
     plate = printsetup.plate_summary(path, getattr(params, "plate_index", 1))
     described = [{"colour": f["colour"], "type": f["type"]} for f in filaments]
     fils = printsetup.job_filaments(trays, described, plate)
-    mode = data["mode"]
-    start = printsetup.initial_trays(trays, fils, data["slots"], mode)
-    printer = settings.printer_label(cfg.get("printer_name"))
-    remembered = printsetup.remembered_for(cfg["print_memory"], host) if cfg["remember_print_options"] else {}
-    options = printsetup.offered_options(cfg, data.get("features"), task, remembered)
-    units = data.get("ace_units") or []
-    auto_feed = all(u.get("auto_feed") for u in units) if units else None
     job = {"name": clean(params.project_name) or clean(params.task_name), "plate": getattr(params, "plate_index", 1),
            "seconds": plate["seconds"], "grams": plate["grams"], "metres": round(plate["metres"], 2),
            "thumbnail": plate["thumbnail"]}
-    page = printsetup.page_data({"name": printer, "host": host, "state": data["state"], "can_print": data["can"]["print"],
-                                 "model": model_of(data)}, job, fils, data, names,
-                                start, options, auto_feed, cfg["remember_print_options"])
-    answer, data = _show_print_dialog(page, host, cancel_fn, data)
+    ctx = {}
+
+    def build(at):
+        """The dialog's page for the printer at `at` (again when the user picks another printer in it)."""
+        cfg = get_store().effective()
+        data, names = svc.print_snapshot(at)   # a busy printer: the dialog says so and keeps Print off
+        start = printsetup.initial_trays(trays, fils, data["slots"], data["mode"])
+        remembered = printsetup.remembered_for(cfg["print_memory"], at) if cfg["remember_print_options"] else {}
+        options = printsetup.offered_options(cfg, data.get("features"), task, remembered)
+        units = data.get("ace_units") or []
+        auto_feed = all(u.get("auto_feed") for u in units) if units else None
+        ctx.update(host=at, id=cfg["active_printer"], start=start, options=options, auto_feed=auto_feed)
+        printer = {"name": settings.printer_label(cfg.get("printer_name")), "host": at, "state": data["state"],
+                   "can_print": data["can"]["print"], "model": model_of(data), "id": cfg["active_printer"],
+                   "choices": [{"id": p["id"], "name": p["name"]} for p in cfg["printers"]] if settings.active(cfg) else []}
+        return printsetup.page_data(printer, job, fils, data, names, start, options, auto_feed,
+                                    cfg["remember_print_options"]), data
+
+    page, data = build(host)
+    answer, data = _show_print_dialog(page, host, cancel_fn, data, build)
+    host, start, options, auto_feed = ctx["host"], ctx["start"], ctx["options"], ctx["auto_feed"]
+    if isinstance(answer, dict) and not answer.get("cancelled") and answer.get("printer", ctx["id"]) != ctx["id"]:
+        raise kobra.KobraError(tr("the printer changed while the print setup was open; nothing was sent"))
     choice = printsetup.read_answer(answer, fils, data["slots"], data["mode"], start, options, auto_feed)
     ids, described = printsetup.tray_list(choice["trays"], fils, len(trays))
     feed = choice["auto_feed"] if auto_feed is not None and choice["auto_feed"] != auto_feed else None
-    return {"trays": ids, "filaments": described, "task": choice["task"], "auto_feed": feed,
+    return {"host": host, "trays": ids, "filaments": described, "task": choice["task"], "auto_feed": feed,
             "name": printsetup.task_name(choice["name"], job["name"]),
             "remember": lambda: remember_choice(host, choice["remember"],
                                                 {o["key"]: choice["task"][o["key"]] for o in options if not o["lock"]})}
@@ -1135,13 +1176,37 @@ def remember_choice(host, remember_on, task):
         store.update({"print_memory": printsetup.remember(store.effective()["print_memory"], host, task)})
 
 
-def _show_print_dialog(page, host, cancel_fn, data):
+def use_printer(printer_id):
+    """Any thread: make the saved printer printer_id the one in use (the tab and the printer agents follow).
+    False when there is no such printer."""
+    store = get_store()
+    if not any(p["id"] == printer_id for p in store.effective()["printers"]):
+        return False
+    store.update({"active_printer": printer_id})
+    svc = service()
+
+    def on_ui():   # the presets, OrcaSlicer's permission dialog and the agents belong to the UI thread
+        target = _target()
+        grant_on_ui_thread(svc, target.override, user=True)
+        svc.set_target(target)
+        follow_selection()
+        return True
+    if not on_main("use-printer", on_ui, False):   # no UI thread to ask: the tab follows; the agents at their next connect
+        svc.set_target(_target(_last_hints))
+    svc.publish({"type": "selection_changed"})   # an open tab says hello again: its header and Settings show the pick
+    return True
+
+
+def _show_print_dialog(page, host, cancel_fn, data, rebuild=None):
     """Open the dialog and wait for its answer on this (job) thread. Returns (answer, the printer's status data the
-    window showed last): the answer is checked against the slots the user saw."""
+    window showed last): the answer is checked against the slots the user saw. rebuild(host) -> (page, data): the
+    page for another saved printer, when the user picks one in the dialog; the answer then goes to that printer."""
     ui = orca.host.ui
     done, ready, stop = threading.Event(), threading.Event(), threading.Event()
     box, shown = {}, [data]   # shown: one item, the printer data the window shows now
     offline = [False]         # the window shows the printer offline (a read failed)
+    at, switch = [host], [None]   # the printer the window is for; the saved printer the user just picked
+    current = [page]              # the page the window shows now: sent again when a pick can't be used
 
     wanted = threading.Event()
 
@@ -1151,6 +1216,9 @@ def _show_print_dialog(page, host, cancel_fn, data):
         if msg.get("ready"):
             ready.set()
         if msg.get("refresh"):
+            wanted.set()
+        if isinstance(msg.get("printer"), str) and rebuild is not None:
+            switch[0] = msg["printer"]
             wanted.set()
         if msg.get("open_settings"):   # the Kobra Control tab, when open, switches to Settings
             try:
@@ -1175,8 +1243,19 @@ def _show_print_dialog(page, host, cancel_fn, data):
             wanted.clear()
             if stop.is_set():
                 return
+            picked = switch[0]
+            if picked is not None:
+                try:
+                    if use_printer(picked):
+                        page_now, fresh = rebuild(selected_host())
+                        at[0], shown[0], offline[0], current[0] = page_now["printer"]["host"], fresh, False, page_now
+                    window.post({"page": current[0]})   # the new printer's, or the same one again (no such printer)
+                    switch[0] = None if switch[0] == picked else switch[0]
+                except Exception as e:   # not reachable yet: tried again at the next tick, Start print stays off
+                    log("print dialog: printer not switched yet (%s)" % e)
+                continue
             try:
-                fresh, names = service().print_snapshot(host)
+                fresh, names = service().print_snapshot(at[0])
                 last = shown[0]
                 if asked or offline[0] or fresh["slots"] != last["slots"] or fresh["state"] != last["state"]:
                     shown[0] = fresh
@@ -1338,13 +1417,19 @@ class KobraAgent(pa.PrinterAgentBase):
     # connection -----------------------------------------------------------------------------------------
     def connect_printer(self, params):
         """UI thread: remember the printer, attach to its shared connection (whose own thread does the I/O)."""
-        host = cloud_host() or host_of(getattr(params, "host", ""))
+        host = selected_host() or host_of(getattr(params, "host", ""))
         if not host or not getattr(params, "dev_id", ""):
             return ERR_INVALID_HANDLE
         sync_language()
+        self.dev_id, self.access_code = params.dev_id, getattr(params, "password", "") or ""
+        return self.attach(host)
+
+    def attach(self, host):
+        """UI thread: attach to the shared connection of host (whose own thread does the I/O), leaving the previous one."""
         grant_on_ui_thread(service(), host, user=True)
         previous = self._detach()
-        self.dev_id, self.host, self.access_code = params.dev_id, host, getattr(params, "password", "") or ""
+        self.host = host
+        _live_agents.add(self)
         self._catalog_at = 0.0   # the first push re-reads Spooler's profiles.json
         self._links = ([], {})   # another printer's links never reach this one's trays
         _storage()               # plugin.storage() answers only inside a callback: cache it for the push thread
@@ -1364,6 +1449,7 @@ class KobraAgent(pa.PrinterAgentBase):
     def disconnect_printer(self):
         host = self._detach()
         self.dev_id = self.host = ""
+        _live_agents.discard(self)
         self._release(host)
         return OK
 
@@ -1575,9 +1661,10 @@ class KobraAgent(pa.PrinterAgentBase):
 
     # jobs (job threads: blocking is fine) ------------------------------------------------------------------
     def _job_host(self, params):
-        """The printer the job names (PrintParams.dev_ip, as OrcaSlicer's Multi-device tab sends it), else the
-        connected one: never the connected printer for a job that names another."""
-        return cloud_host() or host_of(getattr(params, "dev_ip", "")) or self.host
+        """The saved printer in use (Settings > Printers, also chosen in the print setup), else the printer the job
+        names (PrintParams.dev_ip, as OrcaSlicer's Multi-device tab sends it), else the connected one: never the
+        connected printer for a job that names another."""
+        return selected_host() or host_of(getattr(params, "dev_ip", "")) or self.host
 
     @staticmethod
     def _progress(update_fn):
@@ -1646,6 +1733,7 @@ class KobraAgent(pa.PrinterAgentBase):
             except Exception as e:
                 return self._fail(update_fn, ERR_LP_PUBLISH, e)
             trays, filaments, task, name = choice["trays"], choice["filaments"], choice["task"], choice["name"]
+            host = choice["host"]   # the printer picked in the dialog, when another than the one it opened for
         else:
             choice = None   # OrcaSlicer's choice as is: print_job still refuses another material and a busy printer
         warnings = service().check_gcode(path, getattr(params, "plate_index", 1))   # see start_send_gcode_to_sdcard

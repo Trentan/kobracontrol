@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
+import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiAppBar, OuiBanner, OuiHint, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { ace as aceIcon, clock, play, plate as plateIcon, refresh, settings as settingsIcon, spool } from '@orca-plugins/ui-foundation/src/icons';
@@ -21,12 +22,13 @@ import { slotName } from './slots';
 
 interface Option { key: string; on: boolean; lock: '' | 'setting' | 'unsupported' }
 interface Data {
-  printer: { name: string; host: string; state: string; can_print: boolean; model?: string };
+  printer: { name: string; host: string; state: string; can_print: boolean; model?: string;
+    /** The saved printer in use and the ones to pick from (Settings > Printers; none: no choice). */ id?: string; choices?: { id: string; name: string }[] };
   job: { name?: string; plate?: number; seconds?: number; grams?: number; metres?: number; thumbnail?: string };
   filaments: PdFilament[]; slots: PdSlot[]; trays: Record<string, number>; options: Option[];
   auto_feed: boolean | null; remember: boolean;
 }
-const D = boot.data as Data;
+const D = reactive(boot.data as Data);
 const slots = ref<PdSlot[]>(D.slots);
 const state = ref(D.printer.state);
 const canPrintNow = ref(D.printer.can_print !== false);
@@ -38,6 +40,30 @@ const remember = ref(D.remember);
 const sent = ref(false);
 const refreshing = ref(false);
 const settingsSent = ref(false);
+// Another saved printer picked next to Start print: the plugin makes it the one in use and sends this window its
+// slots and options ({page}); Start print stays off until they are here.
+const printerId = ref(D.printer.id ?? '');
+const switching = ref(false);
+const choices = computed(() => D.printer.choices ?? []);
+function pickPrinter(id: string) {
+  if (!id || id === printerId.value) return;
+  printerId.value = id;
+  switching.value = true;
+  bridge.post({ printer: id });
+}
+function usePage(p: Data) {
+  Object.assign(D, p);
+  slots.value = p.slots;
+  state.value = p.printer.state;
+  canPrintNow.value = p.printer.can_print !== false;
+  for (const k of Object.keys(trays)) delete trays[k];
+  Object.assign(trays, p.trays);
+  for (const k of Object.keys(options)) delete options[k];
+  Object.assign(options, Object.fromEntries(p.options.map(o => [o.key, o.on])));
+  autoFeed.value = p.auto_feed;
+  printerId.value = p.printer.id ?? printerId.value;
+  switching.value = false;
+}
 
 const OPTION_LABEL: Record<string, MessageKey> = { auto_leveling: 'files.autoLeveling', vibration_compensation: 'files.vibration',
   timelapse: 'files.timelapse', flow_calibration: 'files.flow' };
@@ -73,7 +99,7 @@ watch(() => issueKey(choice.value.warnings), now => {
   if (!now) ackReset.value = false;
 });
 
-const busy = computed(() => !canPrintNow.value);
+const busy = computed(() => !canPrintNow.value || switching.value);
 const locked = computed(() => busy.value || sent.value);
 const blocked = computed(() => choice.value.blocking.length > 0);
 const canPrint = computed(() => !locked.value && !blocked.value && (!choice.value.warnings.length || acked.value));
@@ -89,7 +115,7 @@ function openSettings() { settingsSent.value = true; bridge.post({ open_settings
 function print() {
   if (!canPrint.value) return;
   sent.value = true;
-  bridge.submit({ name: name.value, trays: { ...trays }, options: { ...options }, remember: remember.value,
+  bridge.submit({ name: name.value, trays: { ...trays }, options: { ...options }, remember: remember.value, printer: printerId.value,
     acknowledged: choice.value.warnings.map(w => w.id), ...(autoFeed.value === null ? {} : { auto_feed: autoFeed.value }) });
 }
 const cancel = () => { if (!sent.value) bridge.submit({ cancelled: true }); };
@@ -101,7 +127,8 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   bridge.attach();
   bridge.onMessage(m => {   // slots or state changed on the printer while the window is open, or a Refresh answered
-    if (!m || !Array.isArray(m.slots)) return;
+    if (m && m.page) { usePage(m.page as Data); return; }
+    if (!m || !Array.isArray(m.slots) || switching.value) return;
     slots.value = m.slots;
     refreshing.value = false;
     if (typeof m.state === 'string') state.value = m.state;
@@ -167,7 +194,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
           <span v-for="s in slots" :key="s.tray" class="pd-sq" :data-empty="!s.usable || undefined" :style="s.usable ? { background: s.colour } : {}" :title="slotName(s) + (s.spool ? ' · ' + s.spool : '')" />
         </span>
       </div>
-      <OuiBanner v-if="busy" tone="warn" :title="t('pd.busy', { state: stateText })" role="status" data-test="busy" />
+      <OuiBanner v-if="busy && !switching" tone="warn" :title="t('pd.busy', { state: stateText })" role="status" data-test="busy" />
     </section>
 
     <section class="pd-section" aria-labelledby="pd-o">
@@ -198,6 +225,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
       <Button link size="small" class="pd-settings" :label="t('pd.settings')" data-test="settings" @click="openSettings">
         <template #icon><OuiIcon :icon="settingsIcon" :size="14" /></template></Button>
       <span class="pd-actions">
+        <Select v-if="choices.length > 1" :model-value="printerId" :options="choices" option-label="name" option-value="id" :disabled="sent"
+                :loading="switching" :aria-label="t('pd.printerLabel')" class="pd-printer-pick" data-test="printer-pick" @update:model-value="pickPrinter($event)" />
         <Button severity="secondary" :label="t('pd.cancel')" :disabled="sent" data-test="cancel" @click="cancel" />
         <Button :severity="choice.warnings.length ? 'warn' : undefined" :disabled="!canPrint" :aria-describedby="why ? 'pd-why' : undefined" data-test="print"
                 :label="choice.warnings.length ? t('pd.printAnyway') : t('pd.print')" @click="print"><template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
@@ -249,6 +278,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 .pd-bar-in > .pd-note { flex: 1 1 100%; }
 .pd-settings.p-button { padding-inline: 0; }
 .pd-actions { display: flex; gap: var(--oui-s2); margin-inline-start: auto; }
+.pd-printer-pick { max-width: 200px; }
 @container oui-page (max-width: 460px) {
   .pd-opts { grid-template-columns: minmax(0, 1fr); }
   .pd-thumb { width: 96px; height: 96px; }

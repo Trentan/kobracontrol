@@ -254,6 +254,7 @@ TEXT = {
     'No Spoolman spool was linked to %s; that filament use was not recorded.': '%s 未关联 Spoolman 料盘；该耗材丝用量未记录。',
     'Choose the slots and options in the Kobra Control window...': '请在 Kobra Control 窗口中选择槽位和选项……',
     'the print dialog timed out; nothing was sent': '打印窗口已超时；未发送任何内容',
+    'the printer changed while the print setup was open; nothing was sent': '打印设置打开期间打印机已更改；未发送任何内容',
     "the print dialog didn't open (OrcaSlicer was busy); nothing was sent": '打印窗口未能打开（OrcaSlicer 正忙）；未发送任何内容',
     'filament %d has no usable slot; nothing was sent': '耗材 %d 没有可用的槽位；未发送任何内容',
     'the material warnings were not confirmed for these slots; nothing was sent': '这些槽位的材料警告未经确认；未发送任何内容',
