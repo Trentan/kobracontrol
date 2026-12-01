@@ -6,6 +6,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Added
 - **Several printers.** Settings > Printers saves each Kobra you use (name and address, or an Anycubic Cloud printer), with rename, remove and quick adds from a network search or your cloud account. A select in the top bar and one next to **Start print** in the print setup pick the printer in use; the Dashboard, camera, slots, controls, Files, OrcaSlicer's Device tab, Print and Send follow it, and the pick is remembered. Switching closes the old printer's connection. With no printers saved, nothing changes: one printer, found by itself or set under Connection.
 
+## [0.16.3] - 2026-12-01
+### Fixed
+- **A printer without an ACE prints again.** Since 0.14.0 the external spool of a printer with no ACE (a Kobra S1 Max) is a slot, and print/start mapped the print to it as if it were an ACE slot, so the printer refused with code 11503, "filament hub not exist". Prints from OrcaSlicer and from the Files tab now start with no filament hub mapping, as Anycubic's own apps send; the spool you picked for the external slot still tracks the filament used. Reported by @Crashtastic314159 (#89).
+
 ## [0.16.2] - 2026-12-01
 ### Changed
 - **A linked slot's spool name opens the spool picker** (with a chevron after it); the line under it reads the material and the spool's number. Shared UI 5.14.4.

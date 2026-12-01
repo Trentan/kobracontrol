@@ -172,7 +172,8 @@ def aggregate_slots(boxes, mode):
         if not slots:
             # No ACE and the printer lists no holder slot (a Kobra S1 Max reports none): the external spool
             # is still a filament source. One slot, ready: there is no sensor to say otherwise.
-            slots.append(_to_slot({"status": READY_STATUS}, 0, -1, 0, 0))
+            # `external`: no filament hub feeds it, so print/start maps nothing for it (see _mapped).
+            slots.append({**_to_slot({"status": READY_STATUS}, 0, -1, 0, 0), "external": True})
         return slots, loaded
 
     if mode == "ace_direct":
@@ -302,6 +303,13 @@ def _parse_hex(text):
     return v if len(v) == 4 else v + [255]
 
 
+def _mapped(slot):
+    """False for the external spool of a printer with no filament hub: print/start must send use_ams false and
+    no ams_box_mapping for it, as Anycubic's own clients do; mapping it makes the printer refuse the print with
+    code 11503 "filament hub not exist" (issue #89, Kobra S1 Max without an ACE)."""
+    return not slot.get("external")
+
+
 def _entry(paint_index, slot, mode, paint_color, material):
     return {
         "paint_index": paint_index,
@@ -340,6 +348,8 @@ def build_assigned_ams_box_mapping(assignments, filaments, slots, mode):
         if slot is None or not slot_usable_for_print(slot, mode):
             invalid += 1
             continue
+        if not _mapped(slot):
+            continue
         pidx = a.get("paint_index", i)
         paint = next((f for f in filaments if f.get("slot_index") == pidx), None)
         color = a.get("paint_color") or (_parse_hex(paint.get("color_hex")) if paint else None) or [255, 255, 255, 255]
@@ -354,6 +364,7 @@ def build_auto_ams_box_mapping(loaded, mode):
     tests/test_auto_ams_box_mapping_empty_slot.py), so gaps reuse the highest
     loaded slot. Blank slot type becomes "PLA" (Kobralink; KX-Bridge would keep
     the blank string, untested)."""
+    loaded = [s for s in loaded or [] if _mapped(s)]
     if not loaded:
         return []
     by_index = {s["global_index"]: s for s in loaded}
@@ -400,6 +411,8 @@ def mapping_from_trays(tray_ids, filaments, slots, mode):
             continue
         if not slot_usable_for_print(slot, mode):
             problems.append(tr("filament %d: tray %d is not usable for print in %s mode") % (i + 1, tray, mode))
+            continue
+        if not _mapped(slot):
             continue
         color = _parse_hex(fil.get("colour"))
         if color is None:
