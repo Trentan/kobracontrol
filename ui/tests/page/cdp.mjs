@@ -39,10 +39,12 @@ export async function launch() {
     try { port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; } catch { await delay(20); }
   }
   if (!port) { proc.kill('SIGKILL'); throw new Error('headless Chrome did not start: ' + log.slice(-500)); }
+  const browser = await connect((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
   return {
     port,
-    async newPage() { return openPage(port); },
+    async newPage() { return openPage(port, browser); },
     async close() {
+      browser.ws.close();
       proc.kill('SIGTERM');
       await new Promise(r => (proc.exitCode !== null ? r() : proc.once('exit', r)));
       await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -50,9 +52,9 @@ export async function launch() {
   };
 }
 
-async function openPage(port) {
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
+// One DevTools connection: call(method, params) answers by id; events go to the handlers.
+async function connect(url) {
+  const ws = new WebSocket(url);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let next = 0;
   const waiting = new Map();
@@ -64,6 +66,16 @@ async function openPage(port) {
     if (m.method) { events.push(m); handlers.forEach(h => h(m)); }
   };
   const call = (method, params = {}) => new Promise((res, rej) => { const id = ++next; waiting.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+  return { ws, call, events, handlers };
+}
+
+// Each page gets a browser context and a window of its own. Tabs in one window share it: only the newest is in front, so
+// Chrome gives the others a few animation frames a second (settle() waits on frames) and, being file: pages, they
+// share one localStorage, which every scenario clears. Parallel workers then timed out or saw each other's storage.
+async function openPage(port, browser) {
+  const { browserContextId } = await browser.call('Target.createBrowserContext', { disposeOnDetach: true });
+  const { targetId } = await browser.call('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
+  const { ws, call, events, handlers } = await connect(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   await call('Page.enable');
   await call('Runtime.enable');
   await call('Runtime.addBinding', { name: '__cdp' });
@@ -115,7 +127,7 @@ async function openPage(port) {
     },
     async size(width, height, scale = 1) { await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false }); },
     async screenshot() { return Buffer.from((await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64'); },
-    async close() { ws.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(() => {}); },
+    async close() { ws.close(); await browser.call('Target.disposeBrowserContext', { browserContextId }).catch(() => {}); },
   };
 }
 
