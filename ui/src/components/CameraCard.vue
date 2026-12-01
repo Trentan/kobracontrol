@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiCamera, OuiEmpty, OuiIcon, OuiPanel, OuiWidgetMaximize } from '@orca-plugins/ui-foundation/src/components';
 import { camera, cameraOff, settings } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { s, openSettings, lease, controlsOff, link, printerName, noFfmpeg, requirement } from '../app/store';
+import { s, openSettings, controlsOff, link, printerName, noFfmpeg, requirement } from '../app/store';
 import { t } from '../core/i18n';
 import { Player } from '../core/player';
 
@@ -38,7 +38,6 @@ onBeforeUnmount(() => { unlisten(); player?.close(); player = null; });
 async function toggle() {
   s.camOn = !s.camOn;
   if (!s.camOn) { s.frame = ''; s.video = false; s.camError = ''; s.camReason = ''; }
-  lease();
   await nextTick();   // Turn on and Turn off are different buttons: keep the keyboard on the one that replaced the other
   if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-focus-key="camera"]')?.focus();
 }

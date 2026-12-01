@@ -165,6 +165,12 @@ class Connect(Base):
         self.assertEqual(data["ace_units"][0]["auto_feed"], True)
         self.assertEqual(msg["gen"], self.svc.generation)
 
+    def test_a_hidden_page_lets_go_of_the_lease_at_once(self):
+        self.svc.touch(camera=False)
+        self.assertGreater(self.svc.lease_until, time.monotonic() + service.LEASE_SECONDS - 1)
+        self.svc.touch(camera=False, hidden=True)
+        self.assertEqual(self.svc.lease_until, 0.0)
+
     def test_no_secret_reaches_page_or_log(self):
         self.svc.touch(camera=False)
         wait(lambda: any(m.get("type") == "status" for m in self.published))

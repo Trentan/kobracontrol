@@ -318,11 +318,16 @@ class SpoolerLink:
             return {"stock_until": self.stock_until, "stock_request": self.stock_request}
 
     def want_stock(self, refresh=False):
+        """Keep Spooler refreshing the stock list for STOCK_WANT seconds. Only a new want (or a refresh) is published at
+        once; renewing one already out reaches Spooler with the presence heartbeat, not a file write per page lease."""
         with self.lock:
-            self.stock_until = self.clock() + STOCK_WANT
+            now = self.clock()
+            new = refresh or self.stock_until <= now
+            self.stock_until = now + STOCK_WANT
             if refresh:
                 self.stock_request += 1
-        self.presence.poke()
+        if new:
+            self.presence.poke()
 
     def links_changed(self):
         """A spool link changed here: say so in the presence now, so Spooler's open tab re-reads Spoolman."""

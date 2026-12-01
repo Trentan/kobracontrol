@@ -171,7 +171,8 @@ async function placeList(e: MouseEvent) {
            :active="loaded && !stale" :empty-label="t('slot.empty')"
            :aria-label="label" :data-slot="key">
     <template v-if="state" #state><OuiStatus :state="state.state" :title="state.title ?? state.text" data-test="slot-state">{{ state.text }}</OuiStatus></template>
-    <!-- The linked spool's own line is the picker's trigger: the spool is written once on the card. -->
+    <!-- The linked spool's own line is the picker's trigger: the spool is written once on the card.
+         ponytail: on #meta because OuiSlot's #name slot (5.14.1) is looked up by the name's value; move to #name once fixed. -->
     <template v-if="metaPicks" #meta>
       <button type="button" class="sl-pick-line" :aria-label="t('pick.label', { slot: label })" :aria-expanded="picking" aria-haspopup="true" :title="whyText() ?? t('pick.change')"
               :disabled="pickOff" :aria-describedby="pageWhy(false)" :data-focus-key="`pick:${key}`" :data-pick="key" @click="openPick">
@@ -219,12 +220,11 @@ async function placeList(e: MouseEvent) {
                     @pick="picked" @close="closePick" />
     </div>
 
-    <!-- The OrcaSlicer preset on one line: its label, the name, and the chevron that opens the other candidates. -->
+    <!-- The OrcaSlicer preset on one line: its label, then the name, which is Change's trigger (OuiPresetMatch inline). -->
     <div v-if="match && !editing" class="sl-match" :data-match="key" @click="placeList">
       <span class="oui-label sl-match-title" :title="match.name || undefined">{{ t('match.title') }}</span>
-      <OuiPresetMatch :name="shown(match.name)" :confident="match.confident" :remembered="match.source === 'remembered' && !!match.remembered_key"
-                      :candidates="candidates"
-                      :labels="matchLabels" :busy="s.matchBusy" @pick="pickShown" />
+      <OuiPresetMatch inline :name="shown(match.name)" :confident="match.confident" :remembered="match.source === 'remembered' && !!match.remembered_key"
+                      :candidates="candidates" :labels="matchLabels" :busy="s.matchBusy" @pick="pickShown" />
     </div>
 
     <template v-if="showFeed || !linked" #actions>
@@ -282,11 +282,7 @@ async function placeList(e: MouseEvent) {
 .sl-match-title { flex: none; }
 @container sl-match (max-width: 210px) { .sl-match-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .sl-match .oui-match { flex: 1 1 0; min-width: 0; }
-.sl-match .oui-match-head { flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; }
-.sl-match .oui-match-id { flex: 1 1 0; min-width: 0; }
-.sl-match .oui-match-name { font-size: var(--oui-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-match .oui-match-side { flex: none; }
-.sl-match .oui-match-change > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sl-match .oui-match-trigger { font-size: var(--oui-text-sm); }
 /* Change's candidate list is a popup over the card, not a block in it: opening it must not grow the slot, its row or the dashboard.
    It hangs under the preset line, as wide as the card, scrolls when there are many, and lifts the open card above its neighbours. */
 .kc-slot:has(.oui-match[data-open]), .kc-group:has(.oui-match[data-open]) { position: relative; z-index: 30; }

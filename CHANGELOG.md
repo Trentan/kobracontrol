@@ -3,6 +3,16 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Changed
+- **Edit layout sits in the Dashboard's page header,** beside the printer's name, instead of taking a row of its own over the cards. While you edit, the bar is over the cards as before.
+- **Settings > Requirements** is one list with its one **Check again** under it.
+- **A slot card's preset line** uses the shared one-line form: the preset's name is the button that opens the other choices.
+- **The page holds the plugin's statuses with less traffic.** It renews its hold every 10 s instead of every 2 s, sends a change (camera, stock list, tab) at once, and lets go the moment the page is hidden instead of a few seconds later. Renewing the stock list no longer rewrites the file Spooler reads on every renewal.
+- Shared UI 5.14.2 (lucide 1.84).
+
+### Fixed
+- The page tests no longer fail now and then with several workers: each page gets a window and storage of its own, so pages behind the newest no longer run at a few frames a second or clear each other's storage.
+
 
 ## [0.16.0] - 2026-11-28
 ### Fixed

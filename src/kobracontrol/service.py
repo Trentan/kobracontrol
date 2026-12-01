@@ -46,7 +46,7 @@ from stockview import StockMixin
 from usage import UsageMixin
 from i18n import lazy, tr
 
-LEASE_SECONDS = 6.0
+LEASE_SECONDS = 25.0   # the page renews it every 10 s while shown, and lets go at once when hidden
 RELAY_RETRY_S = (60.0, 3600.0)   # a stream the built-in player refused goes to ffmpeg 60 s, then 5x longer each
                                 # time it is refused again (5 min, 25 min, 1 h at most), then is tried again
 STATUS_EVERY = 1.0
@@ -388,11 +388,13 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         _background(self.stop_cameras, "camera-stop")
         self.release(previous)
 
-    def touch(self, camera=None, stock=None, mse=None):
+    def touch(self, camera=None, stock=None, mse=None, hidden=False):
+        """The page's lease: statuses (and the camera, the stock list when asked) for LEASE_SECONDS. A hidden page
+        lets go at once: no statuses or camera for a tab nobody looks at."""
         if stock:
             self.want_stock()
         with self.lock:
-            self.lease_until = time.monotonic() + LEASE_SECONDS
+            self.lease_until = 0.0 if hidden else time.monotonic() + LEASE_SECONDS
             if camera is not None:
                 self.camera_on = bool(camera)
             if mse is not None:

@@ -359,11 +359,14 @@ const configHandlers = new Set<(m: Config) => void>();
 export const onConfig = (h: (m: Config) => void) => { configHandlers.add(h); return () => configHandlers.delete(h); };
 
 const stockTab = () => s.tab === 'dash' || s.tab === 'stock';
-export function lease(): void {
+const LEASE_EVERY_MS = 10_000;   // the plugin's LEASE_SECONDS (25) covers two missed beats
+// What the page holds the plugin to: statuses (any lease), the camera, the stock list. The stock is read for its own tab
+// and for the dashboard, whose slot cards and drawing show the linked spools. Hidden, the page lets go of all of it.
+const leaseWants = computed(() => {
   const vis = !s.hidden && s.tab === 'dash';
-  // The stock is read for its own tab and for the dashboard, whose slot cards and drawing show the linked spools.
-  bridge.post({ type: 'lease', camera: s.camOn && vis && s.widgets.includes('camera'), stock: !s.hidden && stockTab() && stockVisible.value, mse: playable() });
-}
+  return { camera: s.camOn && vis && s.widgets.includes('camera'), stock: !s.hidden && stockTab() && stockVisible.value, mse: playable(), ...(s.hidden ? { hidden: true } : {}) };
+});
+export function lease(): void { bridge.post({ type: 'lease', ...leaseWants.value }); }
 
 // ------------------------------------------------------------------ slot presets (filmatch)
 // Read again whenever what a slot holds changes (material, colour, linked spool); Change remembers another preset.
@@ -385,12 +388,12 @@ const holds = () => JSON.stringify((s.status?.slots ?? []).map(sl => [sl.global_
 export function start(): () => void {
   bridge.attach();
   const off = bridge.onMessage(onMessage);
-  const onVis = () => { s.hidden = document.hidden; lease(); };
+  const onVis = () => { s.hidden = document.hidden; };   // offLease says it: hidden, the plugin stops at once; shown, it starts
   document.addEventListener('visibilitychange', onVis);
   const timers = [
-    // The plugin's lease lasts 6 s: renewed while the page shows. Hidden, it lapses and the plugin stops sending statuses
-    // and the camera; lease() runs at once when the page shows again (onVis) and on every change (tab, camera, widgets).
-    window.setInterval(() => { if (!s.hidden) lease(); }, 2000),
+    // The plugin's lease lasts 25 s: renewed every 10 s while the page shows, and at once when what it wants changes
+    // or the page is hidden or shown again (offLease). Hidden, the page says so and the plugin stops statuses and the camera.
+    window.setInterval(() => { if (!s.hidden) lease(); }, LEASE_EVERY_MS),
     window.setInterval(() => { s.now = Date.now(); }, 1000),
     window.setInterval(() => { if (stockTab() && !s.hidden) void loadStock(false); }, 5000),
     window.setInterval(() => { if (s.tab === 'dash' && !s.hidden) void loadUsage(); }, 10000),
@@ -403,6 +406,7 @@ export function start(): () => void {
   // What the printer does goes in the Activity log too.
   const offState = watch(() => s.status?.state, (now, was) => { if (now && was && now !== was) note(t('console.state', { state: tMaybe(`status.state.${now}`, now) })); });
   const offHolds = watch(holds, (now, was) => { if (now !== was && s.status) void loadMatches(); });
+  const offLease = watch(() => JSON.stringify(leaseWants.value), lease, { immediate: true });
   void hello();
-  return () => { off(); offCfg(); offLinks(); offState(); offHolds(); auto.stop(); document.removeEventListener('visibilitychange', onVis); timers.forEach(clearInterval); };
+  return () => { off(); offCfg(); offLinks(); offState(); offHolds(); offLease(); auto.stop(); document.removeEventListener('visibilitychange', onVis); timers.forEach(clearInterval); };
 }

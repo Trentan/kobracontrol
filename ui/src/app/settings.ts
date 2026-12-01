@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import * as bridge from '../core/bridge';
 import { message } from '../core/tracker';
 import { t, onLangPref } from '../core/i18n';
-import { hello, lease, onConfig, s, tracker } from './store';
+import { hello, onConfig, s, tracker } from './store';
 import type { Config } from './types';
 
 // Settings form, one rule: a switch saves at once, by itself; what is typed (an address, a path, a port) waits for the
@@ -76,7 +76,7 @@ async function saveSwitches(): Promise<void> {
 function fill(m: Config): void {
   const keep = flushing || (!saving.value && dirty.value);
   config.value = m;
-  if (!cameraApplied) { cameraApplied = true; s.camOn = m.settings.camera_enabled === true; lease(); }
+  if (!cameraApplied) { cameraApplied = true; s.camOn = m.settings.camera_enabled === true; }
   if (!keep) Object.assign(form, fromSettings(m.settings));
 }
 

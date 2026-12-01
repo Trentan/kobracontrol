@@ -427,7 +427,7 @@ test('slot cards: the OrcaSlicer preset the Device tab reports, by a clean name 
   const pick = last('preset_pick');
   eq([pick.slot, pick.name], [2, full], 'remembered for that slot, by its full name');
   await reply(pick, {matches: [{...row, name: full, source: 'remembered', score: 20, reasons: choices[1].reasons, confident: true, remembered_key: 'mat:|pla|'}]});
-  await until(() => q('[data-match="2"] .oui-match-name') && text(q('[data-match="2"] .oui-match-name')) === 'Polymaker PLA', 'the new pick, by its clean name');
+  await until(() => q('[data-match="2"] .oui-match-trigger') && text(q('[data-match="2"] .oui-match-trigger')) === 'Polymaker PLA', 'the new pick, by its clean name');
   assert(!q('[data-match="2"] .sl-match-warn') && !/Snapmaker|_local|@/.test(text(q('[data-match="2"]'))), 'confident: no warning, no internal name');
   await click(q('.oui-match-change', q('[data-match="2"]')));
   const auto = () => qa('.oui-match-option', q('[data-match="2"]')).find(b => text(b).includes('Automatic'));
@@ -640,11 +640,11 @@ test('Spoolman: the last list is pickable at once; a link shows before Spoolman 
   assert(!qa('[data-view="dash"] .oui-banner').map(text).join().includes('Load Spoolman spools'), 'reading the list is not a banner');
   await pickSpool(4, {material: '', colour: '#fafafa'});
   eq(cmds('bind').length, 1, 'bind sent');
-  assert(text(q('[data-pick="4"]')).includes('#11'), 'linked at once: ' + text(q('[data-pick="4"]')));
+  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'linked at once: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await post({type: 'status', data: VIEW({slots: SLOTS()})});   // a status that predates the write
-  assert(text(q('[data-pick="4"]')).includes('#11'), 'kept over an older status: ' + text(q('[data-pick="4"]')));
+  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'kept over an older status: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await fail(last('cmd', 'bind'), 'Spoolman said HTTP 500');
-  assert(!text(q('[data-pick="4"]')).includes('#11'), 'undone when refused: ' + text(q('[data-pick="4"]')));
+  assert(!text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'undone when refused: ' + text(q('[data-slot="4"] .oui-slot-id')));
 `);
 
 test('Spoolman: colour first; a colour with several spools opens a dialog fullest first; material chips start at the slot’s; unlink', `
@@ -671,7 +671,7 @@ test('Spoolman: colour first; a colour with several spools opens a dialog fulles
   await until(() => !q('[data-spick="dialog"]') && !panel(), 'dialog and picker closed');
   eq(cmds('bind').map(m => m.args), [{slot: 2, spool_id: 21}], 'the spool chosen in the dialog is linked');
   await reply(last('cmd', 'bind'), {});
-  assert(text(q('[data-pick="2"]')).includes('#21'), 'the card shows it: ' + text(q('[data-pick="2"]')));
+  assert(text(q('[data-slot="2"] .oui-slot-id')).includes('#21'), 'the card shows it: ' + text(q('[data-slot="2"] .oui-slot-id')));
   await click(q('[data-pick="2"]'));
   await until(panel, 'opened again');
   eq(q('[data-colour][aria-current="true"]', panel())?.dataset.colour, '#e5484d', 'the linked colour is marked');
@@ -974,7 +974,7 @@ test('stock tab lists only a usable list; the lease flag follows; Settings says 
     assert(byTest('spoolman-card'), what + ': the Stock tab keeps its place and says why');
     assert(!/[0-9]/.test(text(q('[data-tab="stock"]'))), what + ': no count on the tab: ' + text(q('[data-tab="stock"]')));
   }
-  await until(() => last('lease').stock === false, 'lease: stock off when there is no usable list (renewed every 2 s)');
+  await until(() => last('lease').stock === false, 'lease: stock off when there is no usable list (sent when it changes)');
   await tab('settings');
   assert(text(byTest('spooler-no-stock')).includes('needs a Spooler version that supports Kobra Control'), 'Settings says why: ' + text(q('.sv')));
 `);
@@ -1129,7 +1129,7 @@ test('camera: off by default in a box that keeps its size; frames are acknowledg
   assert(Math.abs(now.height - was.height) < 1 && Math.abs(now.top + scrollY - was.top - wasY) < 1, 'turning it on does not move the page: ' + was.height + ' -> ' + now.height);
   assert(text(q('.cam-view .oui-camera-overlay')).includes('Live'), 'marked live');
   await tab('settings');
-  await until(() => last('lease').camera === false, 'lease drops when the Dashboard is not on screen (the lease is renewed every 2 s)');
+  await until(() => last('lease').camera === false, 'lease drops when the Dashboard is not on screen (the lease is sent when it changes)');
 `);
 
 test('camera errors: a plain explanation per reason', `
@@ -1280,11 +1280,11 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   await reply(last('cmd', 'spools'), {spools: []});
   await until(() => text(row('spoolman')).includes('0 spools'), 'the count from Spoolman: ' + text(row('spoolman')));
   const spools = cmds('spools').length;
-  await click(byTest('check-all'));
+  await click(byTest('req-check'));
   assert(last('check_requirements'), 'Check again asks the plugin to look again');
   eq(cmds('checkup').length, 1, 'runs the read-only pass');
   eq(cmds('spools').length, spools + 1, 'and loads the spools again');
-  assert(byTest('check-all').disabled, 'no second check while one runs');
+  assert(byTest('req-check').disabled, 'no second check while one runs');
   eq(text(state('spoolman')), 'Checking…', 'the rows say so');
   await post({...REQS(), checking: true});
   eq(text(state('ffmpeg')), 'Checking…', 'the file checks too');
@@ -1447,11 +1447,11 @@ test('offline: badge, banner, Status card, camera and every control agree, and t
   eq(roots.filter(Boolean).length, 2, 'the dashboard and the page header');
   assert(byTest('job-card') && byTest('ace-card') && byTest('temps') && byTest('move'), 'the printer widgets are on it');
   // (the (i) buttons explain; they are not printer controls)
-  // (the console and Maximise are the page's own, not the printer's)
-  const live = roots.flatMap(root => qa('button:not(.oui-hint-btn), input, [role="checkbox"]', root)).filter(el => !el.closest('[data-widget="console"]') && el.dataset.test !== 'widget-max' && !el.disabled && !el.closest('[data-p-disabled="true"]') && el.getAttribute('aria-disabled') !== 'true'
+  // (the console, Maximise and Edit layout are the page's own, not the printer's)
+  const live = roots.flatMap(root => qa('button:not(.oui-hint-btn), input, [role="checkbox"]', root)).filter(el => !el.closest('[data-widget="console"]') && !['widget-max', 'dash-edit'].includes(el.dataset.test) && !el.disabled && !el.closest('[data-p-disabled="true"]') && el.getAttribute('aria-disabled') !== 'true'
     && !el.closest('.p-disabled') && !el.closest('details:not([open])'));
   eq(live.map(el => (el.textContent || el.getAttribute('aria-label') || el.outerHTML).trim().slice(0, 60)), [], 'every printer control is off');
-  for (const b of roots.flatMap(root => qa('button.p-button', root)).filter(el => !el.closest('[data-widget="console"]') && el.dataset.test !== 'widget-max')) {
+  for (const b of roots.flatMap(root => qa('button.p-button', root)).filter(el => !el.closest('[data-widget="console"]') && !['widget-max', 'dash-edit'].includes(el.dataset.test))) {
     const st = getComputedStyle(b);
     assert(parseFloat(st.opacity) <= 0.7 || st.cursor === 'not-allowed', 'looks disabled: ' + text(b) + ' opacity ' + st.opacity);
   }
@@ -2354,7 +2354,7 @@ test('requirements: Check again also passes over every connection and permission
   await tab('settings');
   await click(q('.oui-settings-link[data-section="needs-h"]'));
   const before = sent().filter(m => m.type === 'check_requirements').length;
-  await click(byTest('check-all'));
+  await click(byTest('req-check'));
   eq(sent().filter(m => m.type === 'check_requirements').length, before + 1, 'the requirements are read again first');
   await until(() => last('cmd', 'checkup'), 'the check runs in the plugin');
   await post(REQS());   // the plugin's answer to check_requirements
@@ -2367,7 +2367,7 @@ test('requirements: Check again also passes over every connection and permission
   eq(qa('[data-need]').map(r => r.dataset.need + ':' + r.dataset.state),
     ['printer:ok', 'login:ok', 'certificate:ok', 'printer_agents:attention', 'spoolman:attention', 'cloud:optional', 'ffmpeg:optional', 'anycubic_slicer:optional', 'spooler:ok'],
     'what was checked and what the plugin found, in one vocabulary');
-  eq(qa('[data-test="requirements"] ul').length, 1, 'not two lists');
+  eq(qa('[data-test="requirements"] .oui-reqs').length, 1, 'not two lists');
   eq(text(byTest('check-summary')), 'Needs attention: 2', 'a summary');
   const row = id => q('[data-need="' + id + '"]');
   eq(text(q('.oui-status', row('cloud'))), 'Optional', 'not configured is not a failure');
@@ -2385,7 +2385,7 @@ test('requirements: Check again also passes over every connection and permission
   await post(REQS({printer_agents: {state: 'ok'}}));
   await reply(last('cmd', 'checkup'), [R('printer', 'pass'), R('spoolman', 'pass', '', 'http://box:7912')]);
   await until(() => text(byTest('check-summary')) === 'Everything works.', 'all pass: ' + text(byTest('check-summary')));
-  await click(byTest('check-all'));
+  await click(byTest('req-check'));
   await until(() => cmds('checkup').length > n + 1);
   await reply(last('cmd', 'checkup'), [R('printer', 'fail', 'denied', 'not allowed', 'allow_printer')]);
   await until(() => q('[data-need="printer"] [data-test="check-allow"]'));
@@ -3407,12 +3407,23 @@ test('notifications: what the plugin says is not prefixed with the plugin’s ow
   assert(!alerts().includes('Kobra Control:'), 'the user is inside Kobra Control: ' + alerts());
 `);
 
-test('a hidden page lets its lease lapse and takes it again when shown', `
+test('dashboard: Edit layout sits in the page header, not in a row over the cards; editing brings the bar back over them', `
+  await ready(VIEW());
+  await until(() => q('[data-test="printer-head"] [data-test="dash-edit"]'), 'Edit layout in the page header');
+  assert(!q('.oui-dash-board > .oui-dash-bar'), 'no bar of its own over the cards');
+  await click(byTest('dash-edit'));
+  assert(q('.oui-dash-board > .oui-dash-bar [data-test="dash-save"]'), 'while editing, the bar is over the cards');
+  await click(byTest('dash-cancel'));
+  assert(q('[data-test="printer-head"] [data-test="dash-edit"]'), 'and back in the header after');
+`);
+
+test('a hidden page lets go of its lease at once and takes it again when shown', `
   await ready(VIEW());
   await until(() => last('lease'), 'lease held');
   Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
+  eq(last('lease').hidden, true, 'hidden: the page says so, and the plugin stops at once');
   const n = sent().filter(m => m.type === 'lease').length;
   await sleep(2600);
   eq(sent().filter(m => m.type === 'lease').length, n, 'no heartbeat while nobody looks: the plugin stops sending statuses and the camera');
