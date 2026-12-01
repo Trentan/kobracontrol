@@ -9,6 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol")]
 
 import ace  # noqa: E402
+import kobra  # noqa: E402
 
 
 def slot(i, status=5, type_="PLA", color=(10, 20, 30), **kw):
@@ -47,8 +48,16 @@ class AggregateSlots(unittest.TestCase):
             self.assertEqual([(s["global_index"], s["box_id"], s["index"]) for s in slots], [(0, -1, 0)])
             self.assertTrue(ace.slot_usable_for_print(slots[0], "toolhead"))
             self.assertEqual(ace.tray_id(slots[0]), 0)
+            # Issue #89: no filament hub, so print/start must not map anything (code 11503 "filament hub not exist")
             m, problems = ace.mapping_from_trays([0], [{"colour": "#FF0000", "type": "PLA"}], slots, "toolhead")
-            self.assertEqual((problems, [e["ams_index"] for e in m]), ([], [0]))
+            self.assertEqual((problems, m), ([], []))
+            loaded, _ = ace.select_loaded_slots_for_print(slots, "toolhead")
+            self.assertEqual(ace.build_auto_ams_box_mapping(loaded, "toolhead"), [])
+            self.assertEqual(ace.auto_mapping_slots(loaded), {0: 0})   # usage still lands on the external spool
+            r = ace.build_assigned_ams_box_mapping([{"slot_index": 0}], [], slots, "toolhead")
+            self.assertEqual((r["mapping"], r["invalid"]), ([], 0))
+            ams = kobra.print_file_payload("a.gcode", 1, m)["ams_settings"]
+            self.assertEqual(ams, {"use_ams": False, "ams_box_mapping": []})
 
     def test_head_only(self):
         slots, loaded = ace.aggregate_slots([HEAD], "toolhead")

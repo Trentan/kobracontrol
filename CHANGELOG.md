@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Fixed
+- **A printer without an ACE prints again.** Since 0.14.0 the external spool of a printer with no ACE (a Kobra S1 Max) is a slot, and print/start mapped the print to it as if it were an ACE slot, so the printer refused with code 11503, "filament hub not exist". Prints from OrcaSlicer and from the Files tab now start with no filament hub mapping, as Anycubic's own apps send; the spool you picked for the external slot still tracks the filament used. Reported by @Crashtastic314159 (#89).
 
 ## [0.16.2] - 2026-12-01
 ### Changed
