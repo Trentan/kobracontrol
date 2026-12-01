@@ -204,6 +204,16 @@ class SpoolerLinkTests(unittest.TestCase):
         link.want_stock(refresh=True)
         self.assertEqual(link._wants(), {"stock_until": NOW + peers.STOCK_WANT, "stock_request": 1})
 
+    def test_only_a_new_want_is_published_at_once(self):
+        link = self.link(Root(self))
+        pokes = []
+        link.presence.poke = lambda: pokes.append(1)
+        link.want_stock()
+        link.want_stock()   # the page's lease renews a want already out: the heartbeat carries it
+        self.assertEqual(len(pokes), 1)
+        link.want_stock(refresh=True)
+        self.assertEqual(len(pokes), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import { OuiAppBar, OuiStatus, OuiToastHost, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { dashboard, files, settings, spool } from '@orca-plugins/ui-foundation/src/icons';
 import ConfirmDialog from './components/ConfirmDialog.vue';
@@ -8,7 +8,7 @@ import Dashboard from './components/Dashboard.vue';
 import StockView from './components/StockView.vue';
 import FilesView from './components/FilesView.vue';
 import SettingsView from './components/SettingsView.vue';
-import { s, start, lease, link, stockVisible, type Link } from './app/store';
+import { s, start, link, stockVisible, type Link } from './app/store';
 import { installSettings } from './app/settings';
 import { t } from './core/i18n';
 
@@ -16,7 +16,6 @@ const stop = start();
 const stopSettings = installSettings();
 onBeforeUnmount(stopSettings);
 onBeforeUnmount(stop);
-watch(() => s.tab, () => lease());
 
 // The page's one connection state (store.link): the same word the banner, the job and the controls go by.
 const STATE: Record<Link, OuiState> = { connecting: 'connecting', connected: 'ok', offline: 'offline', noCertificate: 'warn', noTarget: 'idle' };

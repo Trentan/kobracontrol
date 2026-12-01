@@ -901,7 +901,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
             elif kind == "check_requirements":   # Settings > Requirements > Check again: all of them, now
                 self._requirements(svc, self._post_config(), force=True)
             elif kind == "lease":
-                svc.touch(camera=data.get("camera"), stock=data.get("stock") is True, mse=data.get("mse") is True)
+                svc.touch(camera=data.get("camera"), stock=data.get("stock") is True, mse=data.get("mse") is True,
+                          hidden=data.get("hidden") is True)
             elif kind == "frame_ack":
                 svc.ack_frame()
             elif kind == "video_ack":   # the page took one fragment of the built-in player's stream
