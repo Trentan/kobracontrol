@@ -74,8 +74,9 @@ def certificate_check(svc):
 
 
 def printer_agents_check(svc):
-    """OrcaSlicer's printer agents (Print, Send, the Device tab): only "seen in use" can be told, never "off"."""
-    return [result("printer_agents", PASS) if svc.agent_seen else result("printer_agents", FAIL, "not_seen")]
+    """OrcaSlicer's printer agents (its Print dialog and Device tab): optional, Print and Send work without them through
+    the upload bridge and Kobra print setup. Only "seen in use" can be told; not seen is "off", never a failure."""
+    return [result("printer_agents", PASS) if svc.agent_seen else result("printer_agents", OFF, "not_seen")]
 
 
 def spoolman_check(svc):

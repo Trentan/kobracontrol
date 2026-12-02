@@ -329,4 +329,10 @@ TEXT = {
     "the folder could not be opened; its path is shown above": "无法打开该文件夹；其路径显示在上方",
     "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "位于 %s 的打印机处于 Anycubic Cloud 模式，而不是局域网模式。请在打印机屏幕上开启局域网模式（设置 > 网络 > 局域网模式）",
     "the report could not be saved (%s)": "无法保存报告（%s）",
+    'Kobra print setup done: the print starts once OrcaSlicer has uploaded it.': 'Kobra 打印设置完成：OrcaSlicer 上传完毕后即开始打印。',
+    'Kobra print setup: cancelled, nothing was sent.': 'Kobra 打印设置：已取消，未发送任何内容。',
+    'Kobra print setup: %s': 'Kobra 打印设置：%s',
+    "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'Kobra Control 已将打印机预设 %s 设为通过 Kobra Control 发送，OrcaSlicer 的打印和发送会打开 Kobra 打印设置。保存预设即可保留。',
+    'Kobra print setup added to the process preset %s. Save the preset to keep it.': '已将 Kobra 打印设置添加到工艺预设 %s。保存预设即可保留。',
+    'OrcaSlicer did not answer in time; try again': 'OrcaSlicer 未及时响应；请重试',
 }

@@ -155,10 +155,12 @@ def install_orca(answer=None, preset=None, filament_names=(), filament_meta=None
     bundle = types.SimpleNamespace(current_printer_preset=lambda: Preset(),
                                    current_process_preset=lambda: Preset(),
                                    full_config_value=lambda k: preset.get(k),
+                                   current_filament_preset_names=lambda: list(orca.project),
                                    filaments=types.SimpleNamespace(preset_names=lambda: list(filament_names),
                                                                    size=lambda: len(names), preset=lambda i: FPreset(names[i])))
     orca.filament_calls = []
-    orca.process_calls, orca.notifications = [], []
+    orca.process_calls, orca.notifications, orca.printer_calls = [], [], []
+    orca.project = list(filament_names)[:1]   # the project's filament presets, slot 1 first
 
     class Tx:
         def __init__(self, slot, name):
@@ -180,10 +182,18 @@ def install_orca(answer=None, preset=None, filament_names=(), filament_meta=None
             orca.process_calls.append((self.name, self.values))
             preset["slicing_pipeline_plugin"] = self.values.get("slicing_pipeline_plugin")
 
+    class PrinterTx(Tx):
+        target_name = property(lambda self: Preset.name)
+
+        def commit(self):
+            orca.printer_calls.append((self.name, self.values))
+            preset.update(self.values)
+
     store_dir = storage or tempfile.mkdtemp()
     orca.host = types.SimpleNamespace(
         preset=types.SimpleNamespace(filament=types.SimpleNamespace(begin_update=begin_update),
                                      process=types.SimpleNamespace(begin_update=lambda name: ProcessTx(0, name)),
+                                     printer=types.SimpleNamespace(begin_update=lambda name: PrinterTx(0, name)),
                                      bundles=types.SimpleNamespace(list_ids=lambda: list(bundle_ids))),
         ui=types.SimpleNamespace(create_window=create_window, WINDOW_MODAL=1, message=lambda *a, **k: "yes",
                                  NotificationLevel=types.SimpleNamespace(RegularNotificationLevel=1),

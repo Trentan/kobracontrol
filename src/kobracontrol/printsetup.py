@@ -3,7 +3,10 @@ project filament prints from, and the print options. What the page shows is buil
 checked here, so nothing the page sends is trusted as is. Free of the `orca` module."""
 
 import base64
+import json
 import math
+import os
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -44,6 +47,86 @@ def plate_summary(path, plate_index=1):
     except (OSError, zipfile.BadZipFile, ET.ParseError, ValueError, KeyError, RecursionError):
         pass
     return out
+
+
+GCODE_HEAD = 1024 * 1024   # the header and the preview pictures (gcode_check.HEAD)
+GCODE_TAIL = 256 * 1024    # the statistics and the settings block
+_GCODE_VALUE = re.compile(r"^;[ \t]*([^=\n]+?)[ \t]*=[ \t]*(.*?)[ \t]*$", re.M)
+_THUMB = re.compile(r"^;[ \t]*thumbnail begin \d+x\d+ \d+[ \t]*\n(.*?)^;[ \t]*thumbnail end", re.M | re.S)
+_DURATION = re.compile(r"(\d+)\s*([dhms])")
+
+
+def _seconds(text):
+    """'1d 2h 3m 4s' -> seconds."""
+    unit = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+    return sum(int(n) * unit[u] for n, u in _DURATION.findall(text or ""))
+
+
+def gcode_summary(path):
+    """plate_summary's answer from a plain G-code file (OrcaSlicer's print-host upload, before it is sent): the PNG
+    preview, the time, the grams and metres, and each used filament's type and colour from the header, the
+    statistics and the settings block. Reads at most GCODE_HEAD + GCODE_TAIL bytes; never raises."""
+    out = {"thumbnail": "", "seconds": 0, "grams": 0.0, "metres": 0.0, "filaments": {}}
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            head = f.read(GCODE_HEAD)
+            if size > GCODE_HEAD + GCODE_TAIL:
+                f.seek(size - GCODE_TAIL)
+            tail = f.read(GCODE_TAIL)
+    except OSError:
+        return out
+    text = (head + b"\n" + tail).decode("utf-8", "replace")
+    values = {}
+    for key, value in _GCODE_VALUE.findall(text):
+        values.setdefault(key.strip(), value)
+    pictures = [m.group(1) for m in _THUMB.finditer(head.decode("utf-8", "replace"))]
+    data = max(("".join(line.lstrip("; ").strip() for line in p.splitlines()) for p in pictures), key=len, default="")
+    if data and len(data) * 3 // 4 <= THUMB_MAX:
+        out["thumbnail"] = data
+    out["seconds"] = _seconds(values.get("estimated printing time (normal mode)", ""))
+    grams = [max(0.0, _num(g)) for g in values.get("filament used [g]", "").split(",") if g.strip()]
+    metres = [max(0.0, _num(m)) / 1000 for m in values.get("filament used [mm]", "").split(",") if m.strip()]
+    types = [t.strip() for t in values.get("filament_type", "").split(";")]
+    colours = [c.strip() for c in values.get("filament_colour", "").split(";")]
+    out["grams"], out["metres"] = round(sum(grams), 2), sum(metres)
+    for i, typ in enumerate(types if any(types) else []):
+        used = grams[i] if i < len(grams) else 0.0
+        if used > 0 or not grams:
+            out["filaments"][i] = {"type": typ, "colour": colours[i] if i < len(colours) else "", "grams": used}
+    return out
+
+
+# ---------------------------------------------------------------------- the choice, handed to the upload bridge
+# Print setup runs while OrcaSlicer slices (KobraPrintSetup); the upload comes later, on the bridge's thread. The choice
+# travels in the G-code itself as one comment line at its end, so the two share no state.
+
+SETUP_MARK = "; kobracontrol_setup = "
+SETUP_TAIL = 64 * 1024     # bytes at the end of an upload where the line is looked for
+
+
+def setup_line(choice):
+    """The comment line carrying a print setup choice (a JSON object)."""
+    return SETUP_MARK + json.dumps(choice, separators=(",", ":"), sort_keys=True) + "\n"
+
+
+def read_setup(path):
+    """The choice setup_line wrote at the end of a G-code file, None when there is none or it can't be read."""
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            f.seek(max(0, size - SETUP_TAIL))
+            tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    at = tail.rfind(SETUP_MARK)
+    if at < 0:
+        return None
+    try:
+        choice = json.loads(tail[at + len(SETUP_MARK):].split("\n", 1)[0])
+    except ValueError:
+        return None
+    return choice if isinstance(choice, dict) else None
 
 
 def _num(text, kind=float):

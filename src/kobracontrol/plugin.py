@@ -7,6 +7,7 @@ import os
 import pkgutil
 import re
 import socket
+import secrets
 import sys
 import tempfile
 import threading
@@ -27,6 +28,7 @@ import kobra
 import peers
 import printsetup
 import profiles
+import projectsync
 
 
 import requirements
@@ -352,7 +354,298 @@ def _bridge_upload(path, filename, plate_index, start):
         svc.wait_located(CHECK_SECONDS)
     except Exception as e:
         raise bridge.Refused(503, str(e)) from None
+    setup = take_setup(printsetup.read_setup(path))   # an Upload (no print) drops the choice too
+    if setup is not None and start:   # Kobra print setup chose the slots: print with them now, no Start in the tab
+        return _print_setup_job(svc, path, filename, setup)
     return svc.bridge_upload(path, filename, plate_index, start, get_store().effective())
+
+
+# ---------------------------------------------------------------------- Print and Send without printer agents
+# OrcaSlicer's print-host mode (no "Use printer agents"): the printer preset uploads to the bridge as OctoPrint, and
+# the "Kobra print setup" slicing pipeline step opens Kobra Control's print setup window before that upload. The choice
+# stays here, under a one-time id written into the G-code (printsetup.setup_line); the bridge prints with it.
+
+PIPELINE_NAME = "Kobra print setup"
+SETUP_TTL = 15 * 60   # s a print setup choice waits for OrcaSlicer's upload
+_setups = {}          # id -> the print setup choice (ask_print's answer + "weights", "at")
+_setups_lock = threading.Lock()
+
+
+def keep_setup(choice):
+    """The id a print setup choice is kept under until the bridge takes it (or SETUP_TTL passes)."""
+    key = secrets.token_hex(8)
+    now = time.time()
+    with _setups_lock:
+        for old in [k for k, v in _setups.items() if now - v["at"] > SETUP_TTL]:
+            del _setups[old]
+        _setups[key] = {**choice, "at": now}
+    return key
+
+
+def take_setup(marker):
+    """The choice a G-code's marker names, once: None for no marker, another session's or an old one."""
+    key = marker.get("id") if isinstance(marker, dict) else None
+    with _setups_lock:
+        setup = _setups.pop(key, None) if isinstance(key, str) else None
+    return setup if setup is not None and time.time() - setup["at"] <= SETUP_TTL else None
+
+
+def _print_setup_job(svc, path, filename, setup):
+    """The bridge's thread: print the upload with the print setup's slots and options (the idle and material checks
+    again, the start, the Spoolman booking). Returns OrcaSlicer's answer."""
+    try:
+        name = svc.print_job(setup["host"], path, 1, filename or setup["name"], setup["trays"], setup["filaments"],
+                             setup["task"], auto_feed=setup["auto_feed"], weights=setup["weights"],
+                             notice=lambda text: svc._notice(text))
+    except kobra.KobraError as e:
+        raise bridge.Refused(502, str(e)) from None
+    try:
+        setup["remember"]()
+    except Exception as e:   # the print runs; only the remembered options are lost
+        log("print setup: options not remembered (%s)" % e)
+    return {"name": name}
+
+
+def is_bridge_host(print_host):
+    """A preset's print_host is the bridge: 127.0.0.1 (or localhost) on the bridge's port."""
+    text = clean(print_host).split("://", 1)[-1].split("/", 1)[0].lower()
+    port = get_store().effective()["bridge_port"]
+    return text in ("%s:%d" % (bridge.HOST, port), "localhost:%d" % port)
+
+
+def _cancel_check(ctx):
+    """ctx.cancelled as a function that never raises (an attribute or a method, depending on OrcaSlicer)."""
+    flag = getattr(ctx, "cancelled", None) or getattr(ctx, "canceled", None)
+
+    def cancelled():
+        try:
+            return bool(flag() if callable(flag) else flag)
+        except Exception:
+            return False
+    return cancelled
+
+
+def print_setup(ctx):
+    """The slicing thread, after post-processing: Kobra Control's print setup for a print going to the bridge. Writes
+    the choice's id into the G-code and returns the line OrcaSlicer shows; None when this print is not ours (Export,
+    another print host). Raises printsetup.Cancelled when the user cancels."""
+    if clean(getattr(ctx, "host", "")) in ("", "File") or not is_bridge_host(ctx.config_value("print_host")) \
+            or clean(ctx.config_value("printer_agent")) == AGENT_ID:   # the agent's Print opens the window itself
+        return None
+    sync_language()
+    svc, cfg = service(), get_store().effective()
+    if svc.target is None:
+        svc.set_target(_target(preset_hints_from_worker(svc)))
+    host = svc.wait_located(CHECK_SECONDS).host
+    path = ctx.gcode_path
+    plate = printsetup.gcode_summary(path)
+    trays = [-1] * (max(plate["filaments"], default=-1) + 1)
+    name = re.sub(r"(\.(gcode|3mf))+$", "", os.path.basename(clean(getattr(ctx, "output_name", "")) or path), flags=re.I)
+    task = {k: bool(cfg[k]) for k in printsetup.OPTIONS}
+    if cfg["print_dialog"]:
+        choice = ask_print(name, 1, plate, host, trays, [], task, _cancel_check(ctx))
+    else:   # the loaded slots in order (the no-mapping print), still checked again before the start
+        choice = {"host": host, "trays": trays, "filaments": [], "task": task, "auto_feed": None, "name": name,
+                  "remember": lambda: None}
+    warn(svc.check_gcode(path))
+    key = keep_setup({**choice, "weights": {i: f["grams"] for i, f in plate["filaments"].items()}})
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
+        f.write("\n" + printsetup.setup_line({"id": key}))
+    return tr("Kobra print setup done: the print starts once OrcaSlicer has uploaded it.")
+
+
+class KobraPrintSetup(orca.slicing.SlicingPipelineCapabilityBase):
+    """Process > Others > Slicing Pipeline Plugin > "Kobra print setup" (Automagic adds it)."""
+
+    def get_name(self):
+        return PIPELINE_NAME
+
+    def get_default_config(self):
+        return {}
+
+    def execute(self, ctx):
+        if ctx.step != orca.slicing.Step.psGCodePostProcess:
+            return orca.ExecutionResult.skipped()
+        try:
+            text = print_setup(ctx)
+        except printsetup.Cancelled:
+            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, tr("Kobra print setup: cancelled, nothing was sent."))
+        except Exception as e:
+            log("print setup failed: %r" % e)
+            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, tr("Kobra print setup: %s") % e)
+        return orca.ExecutionResult.skipped() if text is None else orca.ExecutionResult.success(text)
+
+
+# Automagic: a Kobra printer preset with no print host (or the bridge's) is pointed at the bridge, and its process preset
+# runs Kobra print setup. Both stay unsaved, like a hand edit; a preset with another host or agent is left alone.
+BRIDGE_PRESET_SET = lazy("Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print "
+                         "and Send open Kobra print setup. Save the preset to keep it.")
+PIPELINE_ADDED = lazy("Kobra print setup added to the process preset %s. Save the preset to keep it.")
+_bridge_done = set()     # printer presets bridge_plan filled (or tried) this session
+_pipeline_done = set()   # process presets the same
+
+
+def bridge_plan():
+    """UI thread: (printer (preset name, {key: value}) or None, process (preset name, slicing_pipeline_plugin) or None)
+    for the selected Kobra printer preset, else None. Turns the bridge on (binding needs the UI thread) when the
+    preset is, or is about to be, sent to it. Once per preset per session."""
+    bundle = orca.host.preset_bundle()
+    preset = bundle.current_printer_preset()
+    value = lambda key: clean(preset.config_value(key)) or clean(bundle.full_config_value(key))   # noqa: E731
+    if value("printer_agent") or not is_kobra(preset.config_value("printer_model"), preset.name, preset.config_value("inherits")):
+        return None
+    if value("print_host") and not is_bridge_host(value("print_host")):
+        return None   # another print host (Kobralink's, say): not ours to change
+    store, printer = get_store(), None
+    if preset.name not in _bridge_done:   # once per preset per session: a bridge turned off in Settings stays off
+        _bridge_done.add(preset.name)
+        if not store.effective()["bridge_enabled"]:
+            store.update({"bridge_enabled": True})
+        sync_bridge()
+        want = {"host_type": "octoprint", "print_host": "%s:%d" % (bridge.HOST, store.effective()["bridge_port"]),
+                "printhost_apikey": bridge_key()}
+        changes = {k: v for k, v in want.items() if value(k) != v}
+        printer = (preset.name, changes) if changes else None
+    process = bundle.current_process_preset().name
+    pipeline = settings.with_pipeline(bundle.full_config_value("slicing_pipeline_plugin"), PIPELINE_NAME)
+    steps = (process, pipeline) if pipeline is not None and process not in _pipeline_done else None
+    _pipeline_done.add(process)
+    return (printer, steps) if printer or steps else None
+
+
+def apply_bridge_plan(plan):
+    """Plugin thread (begin_update blocks until the UI thread applied it): write a bridge_plan, unsaved, and say so."""
+    printer, steps = plan
+    notes = []
+    if printer:
+        name, values = printer
+        try:
+            tx = orca.host.preset.printer.begin_update("")
+            if tx.target_name != name:   # another preset was selected meanwhile: leave it alone
+                _bridge_done.discard(name)
+            else:
+                for k, v in values.items():
+                    tx.set(k, v)
+                tx.commit()
+                notes.append(tr(BRIDGE_PRESET_SET) % name)
+        except Exception as e:
+            _bridge_done.discard(name)
+            log("printer preset not pointed at the bridge: %r" % e)
+    if steps:
+        try:
+            tx = orca.host.preset.process.begin_update("")
+            if getattr(tx, "target_name", steps[0]) != steps[0]:   # another process preset meanwhile: not its list
+                _pipeline_done.discard(steps[0])
+            else:
+                tx.set("slicing_pipeline_plugin", steps[1])
+                tx.commit()
+                notes.append(tr(PIPELINE_ADDED) % steps[0])
+        except Exception as e:
+            _pipeline_done.discard(steps[0])
+            log("Kobra print setup not added: %r" % e)
+    for text in notes:
+        log(text)
+        try:
+            ui = orca.host.ui
+            ui.push_notification(ui.NotificationLevel.RegularNotificationLevel, "Kobra Control: " + text)
+        except Exception as e:
+            log("notification failed: %r" % e)
+
+
+def automagic():
+    """UI thread (the tab's hello, a printer or process preset selected): bridge_plan, written on a plugin thread."""
+    try:
+        plan = bridge_plan()
+    except Exception as e:   # no preset bundle yet
+        log("print host setup not checked: %r" % e)
+        return
+    if plan:
+        threading.Thread(target=apply_bridge_plan, args=(plan,), name="kobracontrol-presets", daemon=True).start()
+
+
+# ---------------------------------------------------------------------- project filament sync
+
+def read_on_ui(fn):
+    """fn() on OrcaSlicer's UI thread from a worker (a script): through queue_on_main when OrcaSlicer gave one (a
+    printer agent exists), else here, as u1control does (after start-up the presets are loaded)."""
+    if _queue_on_main is None:
+        return fn()
+    box = on_main("sync-reads", lambda: {"value": fn()}, None)
+    if box is None:
+        raise kobra.KobraError(tr("OrcaSlicer did not answer in time; try again"))
+    return box["value"]
+
+
+def sync_reads():
+    """UI thread: what a project sync needs from OrcaSlicer: the Spooler presets and printer label, user presets,
+    the slot selector's names and the project's filaments (slot 1 first)."""
+    presets, label = filament_catalog()
+    bundle = orca.host.preset_bundle()
+    collection = bundle.filaments
+    available = [p.name for p in (collection.preset(i) for i in range(collection.size())) if getattr(p, "is_compatible", True)]
+    colours = spooler_bridge.as_list(bundle.full_config_value("filament_colour"))
+    project = [{"preset": n, "colour": colours[i] if i < len(colours) else ""}
+               for i, n in enumerate(bundle.current_filament_preset_names())]
+    return {"presets": presets, "label": label, "users": _user_presets_safe(), "own": _own_ofd_presets(),
+            "available": available, "project": project}
+
+
+def sync_to_project(svc, reads):
+    """Worker thread: the printer's loaded slots (every ACE and the spool holder, empty ones skipped, in the order of
+    the no-mapping print) into the project's filaments, through projectsync. Returns projectsync.summary()."""
+    storage = _storage()
+    profiles_ = spooler_bridge.read_json(spooler_bridge.data_dir(storage), spooler_bridge.PROFILES_FILE) or {}
+    paths, _ = spooler_bridge.match_paths(storage)
+    ctx = spooler_bridge.match_context(reads["presets"], reads["label"], reads["users"], profiles_,
+                                       spooler_bridge.load_stores(paths), _match_file_ids, log, reads["own"])
+    with svc.lock:
+        host = svc.target.host if svc.target else ""
+        spools, bindings = {sp["id"]: sp for sp in svc.spools}, dict(svc.bindings)
+    view = svc.view_for(host) if host else None
+    if not view or not view.get("connected"):
+        raise kobra.KobraError(tr("the printer is not connected"))
+    data = status_data(view, bindings=bindings)[0]
+    loaded, _ = ace.select_loaded_slots_for_print(data["slots"], data["mode"])
+    printer = []
+    for slot in loaded:
+        spool = spools.get(slot.get("spool_id"))
+        held = as_loaded(slot, spool)
+        printer.append({"type": held["type"], "colour": spooler_bridge._slot_colour(held), "loaded": True,
+                        "preset": spooler_bridge.slot_match(ctx, held, spool)["name"]})
+    planned = projectsync.plan(printer, reads["project"], reads["available"])
+    done, problems = projectsync.apply(planned, orca, log=log)
+    return projectsync.summary(done, problems, i18n.language())
+
+
+def notify_sync(result):
+    try:
+        ui = orca.host.ui
+        level = ui.NotificationLevel.RegularNotificationLevel if result["severity"] != "error" else \
+            getattr(ui.NotificationLevel, "WarningNotificationLevel", ui.NotificationLevel.RegularNotificationLevel)
+        ui.push_notification(level, "Kobra Control: " + result["text"])
+    except Exception as e:
+        log("notification failed: %r" % e)
+
+
+class SyncSlotsToProject(orca.script.ScriptPluginCapabilityBase):
+    """Plugins > Run: the printer's slots into the project's filaments (the tab's Sync to project)."""
+
+    def get_name(self):
+        return "Sync Kobra slots to project filaments"
+
+    def execute(self):
+        sync_language()
+        try:
+            svc = service()
+            if svc.target is None:
+                svc.set_target(_target(preset_hints_from_worker(svc)))
+            svc.ready(svc.wait_located(CHECK_SECONDS).host)
+            result = sync_to_project(svc, read_on_ui(sync_reads))
+        except Exception as e:
+            return orca.ExecutionResult.skipped(tr("Couldn't reach the printer: %s") % e)
+        if result["severity"] == "error":
+            return orca.ExecutionResult.skipped(result["text"])
+        return orca.ExecutionResult.success(result["text"])
 
 
 def sync_bridge(on_change=None):
@@ -582,7 +875,8 @@ def preset_setup():
         return clean(preset.config_value(key)) or clean(bundle.full_config_value(key))
     return {"kobra": value("printer_agent") == AGENT_ID or is_kobra(preset.config_value("printer_model"), preset.name,
                                                                          preset.config_value("inherits")),
-            "agent": value("printer_agent"), "host_type": value("host_type"), "host": host_of(value("print_host"))}
+            "agent": value("printer_agent"), "host_type": value("host_type"), "host": host_of(value("print_host")),
+            "bridged": is_bridge_host(value("print_host"))}
 
 
 def dev_id_from_address(host, port):
@@ -1048,6 +1342,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                     plan = None
                 if plan:
                     threading.Thread(target=apply_agent_host, args=(plan,), name="kobracontrol-preset", daemon=True).start()
+                automagic()   # Print and Send without printer agents: the bridge and Kobra print setup
                 svc.set_target(target)   # locates the printer and starts its connection on their own threads
                 svc.touch(camera=False)
                 svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})   # only Retry skips the backoff
@@ -1090,6 +1385,10 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 own = _own_ofd_presets()
                 threading.Thread(target=self._slot_matches, args=(svc, kind, data, presets, label, users, own),
                                  name="kobracontrol-matches", daemon=True).start()
+            elif kind == "sync_project":   # Sync to project: the reads here, the writes on a plugin thread
+                reads = sync_reads()
+                threading.Thread(target=self._sync_project, args=(svc, reads, data.get("id")),
+                                 name="kobracontrol-sync", daemon=True).start()
             elif kind == "spoolman_refresh":   # Settings: how often the page re-reads Spoolman; invalid keeps the stored one
                 get_store(self).update({"spoolman_refresh_s": data.get("value")})
                 self._post_config()
@@ -1152,6 +1451,15 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         except Exception as e:
             self.post_message({"type": "reply", "id": data.get("id"), "error": str(e)})
 
+    def _sync_project(self, svc, reads, msg_id):
+        try:
+            result = sync_to_project(svc, reads)
+        except Exception as e:
+            self.post_message({"type": "reply", "id": msg_id, "error": str(e)})
+            return
+        notify_sync(result)
+        self.post_message({"type": "reply", "id": msg_id, "result": result})
+
     def _post_config(self):
         config = self._config_message()
         self.post_message(config)
@@ -1186,6 +1494,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         if event == getattr(orca.LifecycleEvent, "DeviceSelected", None) or (
                 event == getattr(orca.LifecycleEvent, "PresetSelected", None) and getattr(ctx, "msg", "") == "printer"):
             self.post_message({"type": "selection_changed"})
+        if event == getattr(orca.LifecycleEvent, "PresetSelected", None) and getattr(ctx, "msg", "") in ("printer", "print", "process"):
+            automagic()
 
     def on_load(self):
         _storage()
@@ -1259,16 +1569,16 @@ _open_dialogs = set()   # one Event per open print setup window; the agent's on_
 _open_dialogs_lock = threading.Lock()
 
 
-def ask_print(params, host, path, trays, filaments, task, cancel_fn):
-    """Kobra Control's print dialog, on the print job's thread (never OrcaSlicer's UI thread: create_window queues
-    the window there and returns). Starts from OrcaSlicer's dialog's choice, the printer's slots and the Spoolman
-    links; returns (tray ids, filaments, task) as print_job takes them, exactly as the user left them.
+def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn):
+    """Kobra Control's print dialog, on the print job's or the slicing thread (never OrcaSlicer's UI thread:
+    create_window queues the window there and returns). Starts from OrcaSlicer's dialog's choice (none from a print
+    host upload), the printer's slots and the Spoolman links; plate: printsetup.plate_summary / gcode_summary. Returns
+    (tray ids, filaments, task) as print_job takes them, exactly as the user left them.
     Raises printsetup.Cancelled, or KobraError when the printer is busy or the answer can't be used."""
     svc = service()
-    plate = printsetup.plate_summary(path, getattr(params, "plate_index", 1))
     described = [{"colour": f["colour"], "type": f["type"]} for f in filaments]
     fils = printsetup.job_filaments(trays, described, plate)
-    job = {"name": clean(params.project_name) or clean(params.task_name), "plate": getattr(params, "plate_index", 1),
+    job = {"name": name, "plate": plate_index,
            "seconds": plate["seconds"], "grams": plate["grams"], "metres": round(plate["metres"], 2),
            "thumbnail": plate["thumbnail"]}
     ctx = {}
@@ -1878,7 +2188,9 @@ class KobraAgent(pa.PrinterAgentBase):
             try:
                 if update_fn:
                     update_fn(STAGE_CREATE, 0, tr("Choose the slots and options in the Kobra Control window..."))
-                choice = ask_print(params, host, path, trays, filaments, task, cancel_fn)
+                plate_index = getattr(params, "plate_index", 1)
+                choice = ask_print(name, plate_index, printsetup.plate_summary(path, plate_index), host, trays, filaments,
+                                   task, cancel_fn)
             except printsetup.Cancelled:
                 return ERR_CANCELED
             except Exception as e:
@@ -2050,9 +2362,15 @@ class KobraControl(orca.base):
             network += ["https://" + h for h in cloud_hosts()] if get_store().effective()["cloud_enabled"] else []
         except Exception:
             pass
-        orca.request_permissions(threading=True, fs_read=job_read_grants(), network=list(dict.fromkeys(network)))
+        grants = {"threading": True, "fs_read": job_read_grants(), "network": list(dict.fromkeys(network))}
+        try:   # tools: project filament colours and slot count, on an OrcaSlicer that has orca.host.tools
+            orca.request_permissions(**grants, tools=True)
+        except TypeError:   # OrcaSlicer 2.5: no such permission; Sync to project sets the presets only
+            orca.request_permissions(**grants)
         orca.register_capability(KobraAgent)
         orca.register_capability(KobraControlPage)
+        orca.register_capability(KobraPrintSetup)
         orca.register_capability(CheckConnection)
+        orca.register_capability(SyncSlotsToProject)
         orca.register_capability(FindCertificate)
 

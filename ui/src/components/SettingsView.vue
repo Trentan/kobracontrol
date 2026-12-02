@@ -38,8 +38,8 @@ const smFrom = computed(() => (s.located?.spoolman_source === 'spooler' && !form
 const smInfo = computed(() => (!spoolmanSet.value ? t('sm.notConfigured') : s.spoolsError || (s.spoolsLoaded ? t('sm.count', { n: s.spools.length }) : t('sm.notLoaded'))));
 const smWhy = computed(() => controlsOff.value || (spoolmanSet.value ? '' : t('sm.notConfigured')));
 const spooler = computed(() => config.value?.spooler ?? null);
-// What the camera, the connection or OrcaSlicer's own Print/Device tab need is missing (optional ones never warn).
-const reqWarn = computed(() => !s.checking && (noFfmpeg.value || ['certificate', 'printer_agents'].some(id => requirement(id as RequirementId)?.state === 'missing')));
+// What the camera or the connection need is missing (optional ones, the printer agents too, never warn).
+const reqWarn = computed(() => !s.checking && (noFfmpeg.value || requirement('certificate')?.state === 'missing'));
 const langOptions = computed(() => [
   { value: 'auto', label: t('lang.auto', { current: t(`lang.${autoLocale.value}`) }) },
   ...LOCALES.map(value => ({ value, label: t(`lang.${value}`) }))]);

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import Button from 'primevue/button';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiEmpty, OuiPanel, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { ace } from '@orca-plugins/ui-foundation/src/icons';
 import SlotTile from './SlotTile.vue';
 import AceUnitControls from './AceUnitControls.vue';
 import { s, run, tracker, controlsOff, link, whyId, whyText } from '../app/store';
+import * as bridge from '../core/bridge';
 import { t } from '../core/i18n';
 import { groupSlots } from '../core/logic';
 
@@ -18,6 +20,22 @@ const unitOf = (boxId: number) => s.status?.ace_units.find(u => u.id === boxId) 
 const groupName = (boxId: number) => (boxId < 0 ? t('ace.head') : t('ace.unit', { n: boxId + 1 }));
 const slotName = (index: number) => t('slot.name', { n: index + 1 });
 const modeText = computed(() => (s.status ? t(`ace.mode.${s.status.mode}` as 'ace.mode.toolhead') : ''));
+// Sync to project: the loaded slots into the project's filament list, in the no-mapping print order (the plugin does
+// it through OrcaSlicer's preset API, without its printer agents). Its summary is a success or a note, never an error's
+// tone, unless a slot failed.
+const syncing = ref(false);
+const TONE = { ok: 'success', warn: 'info', error: 'error' } as const;
+async function syncProject(): Promise<void> {
+  syncing.value = true;
+  try {
+    const r = await bridge.request({ type: 'sync_project' });
+    tracker.notify(TONE[r?.severity as keyof typeof TONE] ?? 'info', String(r?.text ?? ''));
+  } catch (e) {
+    tracker.notify('error', t('msg.failed', { action: t('ace.sync'), error: String((e as Error)?.message ?? e) }));
+  } finally {
+    syncing.value = false;
+  }
+}
 const setAuto = (id: number, on: boolean) => run({ key: `auto:${id}`, label: t('act.autoFeed', { ace: groupName(id) }), cmd: 'auto_feed', args: { ace: id, on } });
 </script>
 
@@ -25,6 +43,9 @@ const setAuto = (id: number, on: boolean) => run({ key: `auto:${id}`, label: t('
   <OuiPanel :title="t('ace.title')" :icon="ace" tone="magenta" :flush="!groups.length" data-test="ace-card">
     <template #meta><span data-test="ace-mode">{{ modeText }}</span>
       <span v-if="s.status?.box_set_failed" role="alert"> · <OuiStatus state="error">{{ t('ace.setFailed') }}</OuiStatus></span></template>
+    <template v-if="groups.length" #actions>
+      <Button size="small" severity="secondary" :label="t('ace.sync')" :title="t('ace.syncHelp')" :loading="syncing"
+              :disabled="link !== 'connected'" data-test="sync-project" @click="syncProject" /></template>
     <OuiEmpty v-if="!s.status" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('ace.noStatus')" />
     <OuiEmpty v-else-if="!groups.length" compact :icon="ace" :title="t('ace.noSlots')" />
     <div v-else class="oui-stack">

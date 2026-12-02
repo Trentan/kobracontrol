@@ -1,10 +1,11 @@
 # Setup
 
 The Kobra Control tab needs only LAN mode on the printer: the client certificate is built in and the tab
-finds the printer on the network. OrcaSlicer's own Print, Send and Device tab go through kobracontrol
-only when the "Use printer agents instead of print hosts" preference is on and the printer preset's agent is `kobracontrol`
-(sections 4 and 5). Without that, for example next to Kobralink or another Moonraker bridge, they keep
-using the preset's own agent and the tab works on its own.
+finds the printer on the network. OrcaSlicer's own Print and Send work without any OrcaSlicer setting: Kobra Control
+points your Kobra printer preset at its upload bridge and opens its own print setup window (sections 4 and 5).
+OrcaSlicer's "Use printer agents instead of print hosts" mode is optional; it only adds OrcaSlicer's Print dialog and
+Device tab (section 9). A preset that already sends somewhere else, Kobralink or another Moonraker bridge for example,
+is left alone and the tab works on its own.
 kobracontrol is in development. The connection, status, files, camera stream and
 printing were checked on a real Kobra X (firmware 2.0.2.8) outside OrcaSlicer. These setup steps,
 and everything inside OrcaSlicer (Device tab, Print dialog, permissions dialog), have not been
@@ -71,33 +72,50 @@ OrcaSlicer asks once whether kobracontrol may read that file (on macOS
 `AnycubicSlicerNext.app/Contents/Frameworks/libcloud_mqtt.dylib`); allow it and press Find certificate
 again. The plugin saves the copy in its storage folder and uses it instead of the bundled one.
 
-## 4. Turn on printer agents in OrcaSlicer
+## 4. Print and Send from OrcaSlicer
 
-Open **Preferences > Developer > Experimental Features**, tick **Use printer agents instead of print hosts** and restart
-OrcaSlicer. Settings > Requirements in the Kobra Control tab shows "OK" once OrcaSlicer runs the
-kobracontrol agent (a plugin cannot read the preference itself, so before that it says "Needs attention").
+Nothing to set by hand. When you select a Kobra printer preset that has no printer address (the stock Anycubic
+presets have none), Kobra Control:
 
-## 5. Set the printer preset (only for Print, Send and the Device tab)
+- turns on its upload bridge (Settings > Upload bridge) and points the printer preset at it: host type OctoPrint,
+  address `127.0.0.1:8765`, and the bridge's API key;
+- adds **Kobra print setup** to the process preset's **Slicing Pipeline Plugin** setting (Process > Others).
 
-In a copy of your Anycubic printer preset:
+OrcaSlicer shows both presets as changed and a notification says so: save them to keep it. System presets are never
+saved over: OrcaSlicer saves the change as your own preset. A preset that sends to another address or uses a printer
+agent is not changed. OrcaSlicer may ask once to let Kobra Control use the network address 127.0.0.1: answer Yes.
 
-- set the printer's address to the printer's IP
-- set **Printer Agent** to `kobracontrol`
+Then slice and press **Print** (or **Send**):
 
-Keep any other preset you use for the printer as it is. A preset whose agent is `moonraker` (for
-Kobralink) keeps working through Kobralink; the Kobra Control tab says which agent the preset uses.
+1. Kobra Control's print setup window opens: each filament's slot (same material only, with its Spoolman spool), the
+   print options and, with several printers saved, the printer. **Cancel** stops the print: nothing is uploaded.
+2. OrcaSlicer's own small upload dialog follows (it can't be skipped). **Upload and Print** prints at once with the
+   slots and options you chose: the printer is checked again (idle, the same materials) right before the start, and
+   the filament used is booked in Spoolman. **Upload** only stores the file on the printer.
+3. Expect a long preparation phase after the print starts: the printer heats, levels and cycles through the ACE slots
+   before the first layer (about 11 minutes in one test, for a 5 minute print). It is not hung.
 
-## 6. Check and print
+**Export G-code** is never touched. Settings > Print defaults > **Show print setup before sending** turns the window
+off: the loaded slots are then used in order (filament 1 = the first loaded slot), which is what Sync to project sets
+up. Run Plugins > **Check printer connection** to check the connection, the certificate and the firmware.
 
-1. Run Plugins > **Check printer connection**. It reports the certificate, credentials, MQTT
-   connection and firmware version.
-2. Open the Device tab: status, temperatures and ACE slots should appear.
-3. In Orca's Print dialog, sync the ACE slots, map each filament to a slot and send the print.
-   Kobra Control's print setup window then opens (OrcaSlicer's own dialog can't be replaced, so there are two):
-   check each filament's slot and the options, then Start print. Settings > Print defaults can turn it off.
-4. Expect a long preparation phase after the print starts: the printer heats, levels and cycles
-   through the ACE slots before the first layer (about 11 minutes in one test, for a 5 minute
-   print). It is not hung.
+## 5. Sync the printer's filaments to the project
+
+**Sync to project** on the Filament card of the tab (or Plugins > **Sync Kobra slots to project filaments**) sets
+the project's filament list from the printer: every loaded slot of every ACE and the spool holder, in print order
+(empty slots are skipped, so filament 1 is the first loaded slot). Each slot gets the preset its slot card shows.
+Project filaments past the loaded ones are left as they are; none is ever deleted.
+
+On OrcaSlicer 2.5 a plugin can set each project filament's preset only. When the colours differ, or the project has
+fewer filaments than the printer has loaded, the message says so: set the colours, or add filaments with **+** above
+the filament list, by hand and sync again. An OrcaSlicer with plugin tools sets the colours and adds the filaments
+too.
+
+## 6. Several printers and agent-free notes
+
+The print setup window's printer select sends to the printer you pick there; OrcaSlicer's own upload goes to Kobra
+Control, which sends it on, so there is no "sent elsewhere" error. Sync to project and the Device tab follow the printer
+in use (Settings > Printers).
 
 ## 7. G-code checks before sending
 
@@ -151,11 +169,20 @@ lower case are ignored, the slot keeps the usual preset and the
 Kobra Control tab shows a notice once per name in each OrcaSlicer session. The colour, the spool link and the
 Spoolman usage booking are not affected.
 
-## Optional: Upload bridge (OrcaSlicer's OctoPrint host)
+## 9. Optional: OrcaSlicer's printer agents (Device tab)
 
-Off by default. With it on, OrcaSlicer's own **Upload** and **Upload and Print** buttons (the OctoPrint
-host type, which the stock Kobra X preset already uses) reach the printer through Kobra Control. No printer agent
-is needed for it.
+Only for OrcaSlicer's own Print dialog and its Device tab; Print, Send and Sync to project do not need it. Open
+**Preferences > Developer > Experimental Features**, tick **Use printer agents instead of print hosts** and restart
+OrcaSlicer. Then, in a copy of your Anycubic printer preset, set the printer's address to the printer's IP and
+**Printer Agent** to `kobracontrol`. Kobra Control's print setup window then opens after OrcaSlicer's Print dialog, and
+OrcaSlicer's sync from AMS uses the presets the slot cards show (section 8). Settings > Requirements shows the agents
+as "Optional" until OrcaSlicer runs the kobracontrol agent, then "OK".
+
+## Upload bridge (OrcaSlicer's OctoPrint host)
+
+Kobra Control turns it on and fills in the printer preset by itself (section 4). It lets OrcaSlicer's own **Print**,
+**Upload** and **Upload and Print** (the OctoPrint host type) reach the printer through Kobra Control. To set it up by
+hand instead, for a preset that already has another address:
 
 1. In the Kobra Control tab, open **Settings > Upload bridge**, turn on **Accept uploads from OrcaSlicer**,
    keep or change the port (8765 by default) and press **Save settings**. OrcaSlicer may ask once to let
@@ -168,12 +195,13 @@ is needed for it.
    - **API Key / Password**: paste the key
 4. Press **Test**. OrcaSlicer should report a successful connection.
 
-**Upload** stores the plate's G-code on the printer. **Upload and Print** stores it too, then waits: the Kobra
-Control tab shows "A print from OrcaSlicer is waiting" with **Start print** and **Don't print**. Nothing prints
-until you press Start, and Start is refused unless the printer is idle; an Upload and Print sent while the
-printer is busy is refused before anything is uploaded. A waiting print is forgotten after 10 minutes (the file
-stays on the printer). Start uses the print options from **Settings > Print defaults** and the loaded ACE slots in
-order, as a print from the Files tab does.
+**Upload** stores the plate's G-code on the printer. **Upload and Print** after Kobra print setup prints at once with
+the slots chosen there. An Upload and Print that did not go through Kobra print setup (the step is not in the process
+preset, or another program sent it) stores the file, then waits: the Kobra Control tab shows "A print from OrcaSlicer
+is waiting" with **Start print** and **Don't print**. Start is refused unless the printer is idle; such an Upload and
+Print sent while the printer is busy is refused before anything is uploaded. A waiting print is forgotten after 10
+minutes (the file stays on the printer). Start uses the print options from **Settings > Print defaults** and the
+loaded ACE slots in order, as a print from the Files tab does.
 
 What the bridge does and does not do:
 
@@ -205,7 +233,7 @@ What the bridge does and does not do:
 | OrcaSlicer's Send print job says "No available printers" | The printer preset with the `kobracontrol` agent has no printer address, and OrcaSlicer lists an agent's printer only with one. Kobra Control fills it in the first time the tab opens with a printer in use (a notification says so): save the preset. Otherwise type the printer's IP into the preset's print host. |
 | Something else is wrong | Settings > General > **Save diagnostics** writes a text report (versions, model, firmware, how the printer is reached, what the network search found, the latest log lines) with passwords, tokens, serial numbers and addresses hidden. Send that file with the issue. |
 | The check reports the certificate is rejected by the printer | The bundled certificate no longer matches this firmware. Install Anycubic Slicer Next and press **Find certificate** to use your own copy (see section 3). |
-| The preset has no `kobracontrol` Printer Agent, or Print and Device tab do not use the plugin | **Use printer agents instead of print hosts** is off. Turn it on under Preferences > Developer > Experimental Features and restart OrcaSlicer. |
+| Print and Send don't open Kobra print setup, or OrcaSlicer only offers Export G-code | The printer preset sends to another address or uses a printer agent, or the process preset lacks the step. Clear the printer preset's address (Kobra Control then fills it in), or add **Kobra print setup** under Process > Others > **Slicing Pipeline Plugin**, and save the presets. OrcaSlicer's printer agents are optional (section 9). |
 | "Something answers at … but it is not an Anycubic printer in LAN mode" | The address is another device, often a bridge such as Kobralink, or LAN mode is off. Leave Settings > Printer address blank so the tab searches, or enter the printer's own IP there. |
 | "No Anycubic printer answered the network search" | The printer is off, on another network, in LAN mode off, or the network blocks multicast. Enter its IP under Settings > Printer address. |
 | Connection check fails with a timeout or connection refused | The address is wrong, or the printer is on another network. Use the printer's current IP. |

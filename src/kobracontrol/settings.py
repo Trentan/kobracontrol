@@ -280,3 +280,46 @@ class Store:
             if data != self.data:
                 self._write(data)
             return self.effective()
+
+
+def serialize_strings(values):
+    """OrcaSlicer's ";"-separated string list: an entry with a space, ";", quote or backslash is quoted."""
+    out = []
+    for v in values:
+        v = str(v)
+        if (len(values) == 1 and not v) or any(c in v for c in ' ;\t\\"\r\n'):
+            v = '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r").replace("\n", "\\n") + '"'
+        out.append(v)
+    return ";".join(out)
+
+
+def parse_strings(value):
+    """Inverse of serialize_strings; also takes a list (what OrcaSlicer may hand back)."""
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value]
+    text, out, cur, quoted, i = str(value or ""), [], [], False, 0
+    if not text.strip():
+        return []
+    while i < len(text):
+        c = text[i]
+        if quoted and c == "\\" and i + 1 < len(text):
+            i += 1
+            cur.append({"n": "\n", "r": "\r"}.get(text[i], text[i]))
+        elif c == '"':
+            quoted = not quoted
+        elif c == ";" and not quoted:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return out
+
+
+def with_pipeline(value, name):
+    """A slicing_pipeline_plugin value with `name` added, or None when it is there already."""
+    entries = parse_strings(value)
+    if name in entries:
+        return None
+    return serialize_strings([e for e in entries if e] + [name])

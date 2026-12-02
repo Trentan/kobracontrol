@@ -3,8 +3,9 @@
     ffmpeg            optional: the tab's camera when the page's own player can't play it (missing: that fallback
                       is not started)
     anycubic_slicer   only Find certificate reads it; the certificate is bundled (missing: that search is off)
-    printer_agents    OrcaSlicer's "Use printer agents instead of print hosts": Print/Send and the Device tab
-                      ("missing" here means "not detected": a plugin can't read the preference itself)
+    printer_agents    optional: OrcaSlicer's "Use printer agents instead of print hosts", for its own Print dialog
+                      and Device tab; Print and Send work without it ("missing" here means "not detected": a plugin
+                      can't read the preference itself)
     spoolman          slot <-> spool links and usage booking (missing: those actions are off)
     certificate       the client certificate in use (bundled or saved); plugin.py reads it with the config
     spooler           the sibling plugin, for its stock on the Dashboard; plugin.py reads it with the config
