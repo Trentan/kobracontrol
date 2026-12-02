@@ -234,7 +234,7 @@ def spool_links(spools, bindings):
     for g, sid in (bindings or {}).items():
         s = by_id.get(sid)
         if s:
-            out[g] = {"name": " ".join(x for x in (s.get("vendor"), s.get("name")) if x) or "#%s" % sid,
+            out[g] = {"name": " ".join(x for x in (s.get("vendor"), s.get("name")) if x) or s.get("material") or "Spoolman",
                       "fraction": _fraction(s.get("remaining"), s.get("initial"))}
     return out
 

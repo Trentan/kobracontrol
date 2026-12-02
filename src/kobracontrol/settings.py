@@ -148,6 +148,16 @@ def kept_id(raw, printers, pid):
     return same["id"] if same else pid
 
 
+def renames(before, after):
+    """{old name: new name} for each saved printer whose name changed between two effective() settings; the one
+    printer of printer_name (no saved printers) too."""
+    old = {p["id"]: p["name"] for p in before.get("printers") or ()}
+    out = {old[p["id"]]: p["name"] for p in after.get("printers") or () if old.get(p["id"], p["name"]) != p["name"]}
+    if not (before.get("printers") or after.get("printers")) and before.get("printer_name") != after.get("printer_name"):
+        out[before["printer_name"]] = after["printer_name"]
+    return out
+
+
 def active(cfg):
     """The saved printer in use (Settings > Printers), or None: then the one printer of host and printer_name."""
     return next((p for p in cfg.get("printers") or () if p["id"] == cfg.get("active_printer")), None)

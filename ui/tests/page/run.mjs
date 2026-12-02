@@ -59,7 +59,8 @@ async function pick(root, label) {
   const first = qa('.p-select-overlay [role=option]')[0];
   let at = '', steady = 0;
   await until(() => { const r = first.getBoundingClientRect(), now = r.top + ':' + r.left; steady = now === at ? steady + 1 : 0; at = now; return steady >= 5; }, 'overlay in place');
-  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label);
+  // a printer option has its address on a second line (foundation 5.16 OuiPrinterChoice address)
+  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label || text(o.querySelector('.oui-printer-option > .oui-truncate') ?? o) === label);
   assert(opt, 'option ' + label + ' in ' + qa('.p-select-overlay [role=option]').map(text).join('|'));
   opt.click(); await settle(); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle();
 }
@@ -612,7 +613,7 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   await tab('dash');
   // the spool is written once on a linked card: its name is the picker, there is no second field repeating it
   eq(text(q('[data-pick="3"]')), 'Generic Matte Black', 'a linked slot’s name: ' + text(q('[data-pick="3"]')));
-  eq(text(q('[data-slot="3"] .oui-slot-id .oui-meta')), 'ABS · #7', 'its material and number under it');
+  eq(text(q('[data-slot="3"] .oui-slot-id .oui-meta')), 'ABS', 'its material under it, never its Spoolman number');
   eq((text(q('[data-slot="3"]')).match(/Matte Black/g) || []).length, 1, 'the spool’s name once: ' + text(q('[data-slot="3"]')));
   assert(!q('[data-edit="3"]') && q('[data-edit="4"]'), 'a linked spool says the material and colour: no pencil there');
   eq(text(q('[data-pick="4"]')), 'Choose a Spoolman spool…', 'an unlinked slot asks for one');
@@ -620,7 +621,7 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   assert(!dialogOpen(), 'linking asks nothing: it is undone in one click');
   eq(cmds('bind').map(m => m.args), [{slot: 4, spool_id: 11}], 'bind');
   await reply(last('cmd', 'bind'), {});
-  await until(() => toasts().includes('Spool #11 linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
+  await until(() => toasts().includes('Acme White linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
   eq(text(q('.oui-toast-action')), 'Undo', 'with Undo');
   await click(q('.oui-toast-action'));
   eq(cmds('unbind').map(m => m.args), [{slot: 4}], 'Undo puts back what was there: nothing');
@@ -641,11 +642,11 @@ test('Spoolman: the last list is pickable at once; a link shows before Spoolman 
   assert(!qa('[data-view="dash"] .oui-banner').map(text).join().includes('Load Spoolman spools'), 'reading the list is not a banner');
   await pickSpool(4, {material: '', colour: '#fafafa'});
   eq(cmds('bind').length, 1, 'bind sent');
-  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'linked at once: ' + text(q('[data-slot="4"] .oui-slot-id')));
+  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White') && !text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'linked at once, never its number: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await post({type: 'status', data: VIEW({slots: SLOTS()})});   // a status that predates the write
-  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'kept over an older status: ' + text(q('[data-slot="4"] .oui-slot-id')));
+  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White'), 'kept over an older status: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await fail(last('cmd', 'bind'), 'Spoolman said HTTP 500');
-  assert(!text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'undone when refused: ' + text(q('[data-slot="4"] .oui-slot-id')));
+  assert(!text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White'), 'undone when refused: ' + text(q('[data-slot="4"] .oui-slot-id')));
 `);
 
 test('Spoolman: colour first; a colour with several spools opens a dialog fullest first; material chips start at the slot’s; unlink', `
@@ -672,7 +673,7 @@ test('Spoolman: colour first; a colour with several spools opens a dialog fulles
   await until(() => !q('[data-spick="dialog"]') && !panel(), 'dialog and picker closed');
   eq(cmds('bind').map(m => m.args), [{slot: 2, spool_id: 21}], 'the spool chosen in the dialog is linked');
   await reply(last('cmd', 'bind'), {});
-  assert(text(q('[data-slot="2"] .oui-slot-id')).includes('#21'), 'the card shows it: ' + text(q('[data-slot="2"] .oui-slot-id')));
+  assert(text(q('[data-slot="2"] .oui-slot-id')).includes('Acme Spool 21'), 'the card shows it: ' + text(q('[data-slot="2"] .oui-slot-id')));
   await click(q('[data-pick="2"]'));
   await until(panel, 'opened again');
   eq(q('[data-colour][aria-current="true"]', panel())?.dataset.colour, '#e5484d', 'the linked colour is marked');
@@ -825,12 +826,12 @@ test('stock tab: choose the slot once on the left, then one Link per row; the no
   eq(qa('[data-stock]').map(b => b.dataset.stock), ['7'], 'the ABS spool');
   eq(text(q('[data-stock="7"]')), 'Link', 'every row’s button reads the same');
   assert(text(byTest('stock-bar')).includes('Linking to ACE 1 · Slot 2'), 'the bar says once which slot it fills: ' + text(byTest('stock-bar')));
-  eq(q('[data-stock="7"]').getAttribute('aria-label'), 'Link spool #7 Generic Matte Black to ACE 1 · Slot 2', 'in full for a screen reader');
+  eq(q('[data-stock="7"]').getAttribute('aria-label'), 'Link Generic Matte Black to ACE 1 · Slot 2', 'in full for a screen reader');
   await click(q('[data-stock="7"]'));
   assert(!dialogOpen(), 'linking asks nothing: it is undone in one click');
   eq(cmds('stock_assign').map(m => m.args), [{slot: 4, spool_id: 7, key: 's1:3'}], 'stock_assign');
   await reply(last('cmd', 'stock_assign'), {});
-  await until(() => toasts().includes('Spool #7 linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
+  await until(() => toasts().includes('Generic Matte Black linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
   await click(q('.oui-toast-action'));
   eq(cmds('unbind').map(m => m.args), [{slot: 4}], 'Undo puts the slot back as it was: unlinked');
 `);
@@ -2636,37 +2637,72 @@ test('printers: none saved is one printer as before; the first add keeps it; hea
   await reply(sw, {saved: true});
   await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for the new printer');
 `);
-test('printers: rename, remove with a confirm, quick adds skip saved ones', `
-  const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''}];
+test('printers: edit name and address (errors inline), a cloud printer keeps its cloud id, remove with a confirm, quick adds skip saved ones', `
+  const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''},
+    {id: 'cc3', name: 'Garage', host: '', cloud: '42'}];
   await ready(VIEW());
   await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
   await tab('settings');
   await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
-  await until(() => qa('[data-test="printers"] li').length === 2, 'two rows');
-  await click(qa('[data-test="printer-rename"]')[1]);
-  await until(() => byTest('printer-name'), 'rename in place');
+  await until(() => qa('[data-test="printers"] li').length === 3, 'three rows');
+  const saves = () => sent().filter(x => x.type === 'save_settings').length;
+  await click(qa('[data-test="printer-edit"]')[1]);
+  await until(() => byTest('printer-edit-form'), 'edit in place');
+  eq(byTest('printer-edit-address').value, '192.168.1.60', 'the address is editable, not only the name');
+  await type(byTest('printer-name'), 'bench kobra');
+  const before = saves();
+  await click(byTest('printer-edit-save'));
+  assert(text(byTest('printer-edit-form')).includes('Another printer has this name.'), 'duplicate name said inline: ' + text(byTest('printer-edit-form')));
   await type(byTest('printer-name'), 'Office');
-  byTest('printer-name').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
-  await settle();
+  await type(byTest('printer-edit-address'), 'http://192.168.1.50/');
+  await click(byTest('printer-edit-save'));
+  assert(text(byTest('printer-edit-form')).includes('Another printer has this address.'), 'duplicate address said inline');
+  await type(byTest('printer-edit-address'), '');
+  await click(byTest('printer-edit-save'));
+  assert(text(byTest('printer-edit-form')).includes('Type the printer'), 'empty address said inline');
+  eq(saves(), before, 'nothing saved while the form has a problem');
+  await type(byTest('printer-edit-address'), ' http://192.168.1.61/ ');
+  await click(byTest('printer-edit-save'));
   const r = last('save_settings');
-  eq(r.settings.printers[1].name, 'Office', 'renamed');
+  eq(r.settings.printers[1], {id: 'bb2', name: 'Office', host: '192.168.1.61', cloud: ''}, 'name and address saved, the id kept');
+  eq(r.settings.active_printer, 'aa1', 'the printer in use stays');
+  eq(saves(), before + 1, 'saved once (no second save for the rename)');
   await reply(r, {saved: true});
-  await until(() => !byTest('printer-name'), 'rename field closed');
+  await post(CONFIG({settings: {...SETTINGS, printers: r.settings.printers, active_printer: 'aa1'}}));
+  await until(() => !byTest('printer-edit-form'), 'edit form closed');
+  await click(qa('[data-test="printer-edit"]')[0]);
+  await until(() => byTest('printer-edit-form'), 'edit the printer in use');
+  await type(byTest('printer-edit-address'), '192.168.1.55');
+  await click(byTest('printer-edit-save'));
+  const u = last('save_settings');
+  eq([u.settings.printers[0].host, u.settings.active_printer], ['192.168.1.55', 'aa1'], 'the printer in use moves to its new address');
+  await reply(u, {saved: true});
+  await post(CONFIG({settings: {...SETTINGS, printers: u.settings.printers, active_printer: 'aa1'}}));
+  await until(() => !byTest('printer-edit-form'), 'closed');
+  await click(qa('[data-test="printer-edit"]')[2]);
+  await until(() => byTest('printer-edit-form'), 'edit the cloud printer');
+  await type(byTest('printer-name'), 'Shed');
+  await click(byTest('printer-edit-save'));
+  const c3 = last('save_settings');
+  eq(c3.settings.printers[2], {id: 'cc3', name: 'Shed', host: '', cloud: '42'}, 'a cloud printer keeps its cloud id and gets no address');
+  await reply(c3, {saved: true});
+  await post(CONFIG({settings: {...SETTINGS, printers: c3.settings.printers, active_printer: 'aa1'}}));
+  await until(() => !byTest('printer-edit-form'), 'closed');
   await click(qa('[data-test="printer-remove"]')[0]);
   await until(() => q('.p-dialog'), 'remove asks first');
   assert(text(q('.p-dialog')).includes('Remove Bench Kobra?'), 'confirm: ' + text(q('.p-dialog')));
   await click(q('.p-dialog [data-dlg="confirm"]'));
   const d = last('save_settings');
-  eq([d.settings.printers.map(p => p.id), d.settings.active_printer], [['bb2'], 'bb2'], 'removed; the other one is in use now');
+  eq([d.settings.printers.map(p => p.id), d.settings.active_printer], [['bb2', 'cc3'], 'bb2'], 'removed; the next one is in use now');
   await reply(d, {saved: true});
   await click(byTest('printer-search'));
-  await reply(last('cmd', 'printers_found'), [{host: '192.168.1.50', name: '', cloud: ''}, {host: '192.168.1.77', name: '', cloud: ''}, {host: '', name: 'Garage K2', cloud: '42'}]);
+  await reply(last('cmd', 'printers_found'), [{host: '192.168.1.61', name: '', cloud: ''}, {host: '192.168.1.77', name: '', cloud: ''}, {host: '', name: 'Garage K2', cloud: '42'}]);
   await until(() => byTest('printer-offers'), 'offers');
   const offers = text(byTest('printer-offers'));
-  assert(!offers.includes('192.168.1.50') && offers.includes('192.168.1.77') && offers.includes('Garage K2') && offers.includes('Anycubic Cloud'), 'offers: ' + offers);
-  await click(qa('[data-test="printer-offer-add"]')[1]);
+  assert(!offers.includes('192.168.1.61') && offers.includes('192.168.1.77') && !offers.includes('Garage K2'), 'offers skip saved printers: ' + offers);
+  await click(qa('[data-test="printer-offer-add"]')[0]);
   const c = last('save_settings');
-  eq(c.settings.printers.at(-1).cloud, '42', 'a cloud printer is added by its cloud id');
+  eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
 test('anycubic cloud: the dashboard says what the cloud gives; no controls, moves, camera or LAN-only actions; Pause and Resume ask first', `
   await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, print: false},

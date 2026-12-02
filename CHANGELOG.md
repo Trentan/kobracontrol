@@ -4,6 +4,20 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sync from AMS picks the right filament.** OrcaSlicer's "Synchronize AMS Filament Information" now gets each slot's real material and the preset the slot card shows (the linked Spoolman spool's material and preset, a preset picked with Change, Spooler's, else Generic of that material). Before, every slot of an ACE without tagged spools came over as Generic PLA, only the colours were right.
+- **All ACE slots in the sync, not one.** Until the printer has reported its ACE the Device tab gets no filament list instead of a single spool-holder slot, so a sync right after connecting no longer sees one colour where four spools are loaded. A printer without any ACE still shows its one spool.
+- **One scroll on the Files tab.** The file browser fills the window under the header and any banner; the page no longer scrolls together with the file details pane. The screenshot harness now fails on a scroll inside a scroll.
+- The printer select lists each printer's address under its name.
+- **Settings > Printers edits the address, not only the name.** Edit changes a saved printer's name and address (a cloud printer keeps its cloud link); the printer in use moves to the new address at once. A name or address another printer has is said under the field.
+- **Renaming a saved printer keeps its spools.** Its Spoolman links ("<name> S<n>") move to the new name, so the slots stay linked.
+- **No Spoolman numbers on the page.** Slot cards, the Stock list, link messages and errors name the spool, never "#57".
+
+### Changed
+
+- Shared Orca UI foundation 5.17.1: Settings > Printers edits a printer's name and address (not only its name).
+
 ## [0.20.0] - 2026-12-02
 
 ### Added

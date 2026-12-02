@@ -22,7 +22,7 @@ import { slotName } from './slots';
 interface Option { key: string; on: boolean; lock: '' | 'setting' | 'unsupported' }
 interface Data {
   printer: { name: string; host: string; state: string; can_print: boolean; model?: string;
-    /** The saved printer in use and the ones to pick from (Settings > Printers; none: no choice). */ id?: string; choices?: { id: string; name: string }[] };
+    /** The saved printer in use and the ones to pick from (Settings > Printers; none: no choice). */ id?: string; choices?: { id: string; name: string; address?: string }[] };
   job: { name?: string; plate?: number; seconds?: number; grams?: number; metres?: number; thumbnail?: string };
   filaments: PdFilament[]; slots: PdSlot[]; trays: Record<string, number>; options: Option[];
   auto_feed: boolean | null; remember: boolean;

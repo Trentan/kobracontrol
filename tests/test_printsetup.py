@@ -204,7 +204,7 @@ class Plate(unittest.TestCase):
     def test_spool_links(self):
         spools = [{"id": 4, "vendor": "Elegoo", "name": "Red", "remaining": 250, "initial": 1000}, {"id": 5, "vendor": "", "name": "", "remaining": 300}]
         self.assertEqual(ps.spool_links(spools, {0: 4, 1: 5, 2: 9}),
-                         {0: {"name": "Elegoo Red", "fraction": 0.25}, 1: {"name": "#5", "fraction": None}})
+                         {0: {"name": "Elegoo Red", "fraction": 0.25}, 1: {"name": "Spoolman", "fraction": None}})   # never the Spoolman number
 
     def test_page_slots_fraction(self):
         """The level drawn on each slot's spool: Spoolman's, else the ACE percentage, else unknown; never for an empty slot."""

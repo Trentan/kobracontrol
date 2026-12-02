@@ -65,8 +65,11 @@ def _empty_tray(index):
 def ams_block(slots, preferred=None):
     """The `ams` object DevFilaSystemParser::ParseV1_0 reads (MRA:608-701 build_ams_payload): one unit per
     `box_pos` ("info" 0002 = AMS lite, as MRA), trays by slot `index`; bits as upper-case hex strings.
-    tray_info_idx is what OrcaSlicer's AMS sync matches presets on (filament_id): preferred(slot) first (the
-    Spooler preset of the slot's Spoolman spool, or ""), else the Generic preset of the slot's material.
+    tray_info_idx is what OrcaSlicer's AMS sync matches presets on (filament_id; DevFilaSystem.cpp:687 reads it as the
+    tray's setting_id, Plater build_filament_ams_list hands it to PresetBundle::sync_ams_list), and the tray's type is
+    the system preset's type of that id, else tray_type (DeviceManager setting_id_to_type). preferred(slot) gives
+    {"id", "type"} for a slot: the preset the slot card shows and the material of the linked spool (the ACE reports
+    "PLA" for a spool it has no tag for); "" or a missing part falls back to the slot's own type and its Generic id.
     Each unit has 4 trays: the Device tab draws no unit of another size (AMSControl::CreateAmsSingleNozzle), so
     the spool holder's 3 positions get an empty fourth. "display_name" (DevAms::GetDisplayName) names the unit
     "ACE <n>" or "Spool holder" where OrcaSlicer would say "AMS Lite-<n>"."""
@@ -80,9 +83,11 @@ def ams_block(slots, preferred=None):
         tray = {"id": str(index), "tag_uid": "0000000000000000"}
         if slot["status"] == 5:
             tray_bits |= 1 << (pos * 4 + index)
-            material = slot["type"] or ""
+            pick = (preferred(slot) if preferred else "") or {}
+            pick = pick if isinstance(pick, dict) else {"id": pick}
+            material = pick.get("type") or slot["type"] or ""
             tray.update(tray_type=material, tray_color=_hex(slot["color"]),
-                        tray_info_idx=(preferred(slot) if preferred else "") or generic_filament_id(material))
+                        tray_info_idx=pick.get("id") or generic_filament_id(material))
             tray["cols"], tray["ctype"] = [tray["tray_color"]], 1
             # DevFilaSystem.cpp:783-789: "remain" is the spool's percent left, -1 unknown (ACE consumables_percent)
             percent = slot.get("percent")
@@ -98,8 +103,9 @@ def ams_block(slots, preferred=None):
 
 
 def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None, printer_type="", nozzle_diameter=0.0):
-    """{"print": {...}} for on_local_message_fn. view: State.view(); slots: ace.aggregate_slots(...)[0];
-    preferred(slot) -> a slot's own filament_id or "" (ams_block). `mode` is kept for callers that want it in logs; trays are already
+    """{"print": {...}} for on_local_message_fn. view: State.view(); slots: ace.aggregate_slots(...)[0], None for no
+    "ams" block;
+    preferred(slot) -> {"id", "type"} or "" (ams_block). `mode` is kept for callers that want it in logs; trays are already
     numbered by box_pos (ace.tray_id). printer_type: the OrcaSlicer model id ("" leaves it as announced);
     nozzle_diameter: mm, 0 when unknown (the Kobra reports none)."""
     state = view.get("state", "offline")
@@ -144,8 +150,9 @@ def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None, 
         "spd_lvl": int(view.get("speed_mode")) if view.get("speed_mode") in (1, 2, 3) else 2,  # DevPrintOptions
         "lights_report": [{"node": CHAMBER_LIGHT, "mode": "on" if view.get("light_on") else "off"}],  # DM:3783
         "ipcam": {"ipcam_dev": "1" if view.get("camera_url") else "0"},                             # DM:3923
-        "ams": ams_block(slots, preferred),
     }
+    if slots is not None:   # None: the printer has not said yet what feeds it; OrcaSlicer keeps no guess of one tray
+        p["ams"] = ams_block(slots, preferred)
     # Plater.cpp:2339 sync_extruder_list (the Prepare tab's printer sync) compares printer_type (DM:3574) with the
     # preset's model id, then selects a preset by the nozzle diameter DM:3799 reads, only together with
     # nozzle_type ("" keeps the type undefined, so no nozzle type warning). Without a diameter it is 0.0, which

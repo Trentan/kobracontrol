@@ -53,6 +53,7 @@ State.view() returns one JSON-serialisable dict with exactly these keys (VIEW_KE
                    curr_layer, total_layers, print_time, supplies_usage, ...), raw dict or None
   fan_pct          number 0-100; light_on bool; light_brightness number; speed_mode number (printer's code)
   multi_color_box  raw list from multiColorBox/report (ACE units and slots); head_tools_model raw value
+  boxes_reported   bool, a multiColorBox/report with a box list has come (an empty list: no ACE)
   box_set_failed   bool, the last multiColorBox/report was state "failed" (e.g. a refused slot setInfo)
   files            [{"filename", "size", "timestamp"}] newest first (file/report listLocal, code 200);
                    timestamp in SECONDS (the printer reports milliseconds)
@@ -771,9 +772,10 @@ def print_file_payload(filename, size, mapping, task=None):
 
 
 # state reducer -------------------------------------------------------------------------------------
+EMPTY_BOX_REPORTS = 3   # empty multiColorBox answers in a row that mean "no box at all"
 VIEW_KEYS = ("connected", "state", "preparing", "box_set_failed", "camera_url_rev", "kobra_state", "printer_name", "model", "firmware", "filename", "progress",
              "layer", "total_layers", "elapsed_s", "remaining_s", "task_id", "nozzle_temp", "nozzle_target",
-             "bed_temp", "bed_target", "chamber_temp", "chamber_target", "fan_pct", "light_on", "light_brightness", "speed_mode", "multi_color_box",
+             "bed_temp", "bed_target", "chamber_temp", "chamber_target", "fan_pct", "light_on", "light_brightness", "speed_mode", "multi_color_box", "boxes_reported",
              "head_tools_model", "files", "file_details", "upload_url", "camera_url", "camera_urls",
              "camera_active", "storage", "skipped_objects", "pause_reason", "last_error", "updated_at", "last_job", "aux_fan_pct",
              "features", "last_project", "phase_unit", "phase_channel", "mac", "stats", "assist", "mode_id")
@@ -955,11 +957,12 @@ class State:
         self.connected = False
         self._in_job = self._error_end = False
         self._lock = threading.Lock()
+        self._empty_boxes = 0   # empty box lists in a row (see _on_box)
         self._v = {
             "kobra_state": "", "printer_name": "", "model": model, "firmware": "", "filename": "", "progress": 0,
             "layer": 0, "total_layers": 0, "elapsed_s": 0, "remaining_s": 0, "task_id": "", "nozzle_temp": 0,
             "nozzle_target": 0, "bed_temp": 0, "bed_target": 0, "chamber_temp": None, "chamber_target": None, "fan_pct": 0, "light_on": False,
-            "light_brightness": 80, "speed_mode": 0, "multi_color_box": [], "head_tools_model": None, "files": [],
+            "light_brightness": 80, "speed_mode": 0, "multi_color_box": [], "boxes_reported": False, "head_tools_model": None, "files": [],
             "file_details": {}, "upload_url": "", "camera_url": "", "camera_urls": {}, "camera_active": False,
             "storage": {}, "skipped_objects": [], "pause_reason": None, "last_error": None, "updated_at": 0.0,
             "box_set_failed": False, "camera_url_rev": 0, "last_job": None,
@@ -1146,6 +1149,12 @@ class State:
             return
         if isinstance(d.get("multi_color_box"), list):
             boxes = [_box(b) for b in d["multi_color_box"] if isinstance(b, dict)]
+            # The printer has said what feeds it. An empty list counts only from the third one in a row: firmware
+            # 1.1.5.1 answered some polls without its ACE, and a first empty answer then showed one spool, not four.
+            # ponytail: 3 polls (about 15 s) before a printer without any box (Kobra S1 Max) shows its one spool.
+            self._empty_boxes = 0 if boxes else self._empty_boxes + 1
+            if boxes or self._empty_boxes >= EMPTY_BOX_REPORTS:
+                self._v["boxes_reported"] = True
             if boxes:
                 self._v["multi_color_box"] = _merge_boxes(self._v["multi_color_box"], boxes)
         if "head_tools_model" in d:

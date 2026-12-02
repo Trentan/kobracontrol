@@ -49,7 +49,7 @@ else {
 }
 if (SCN === 'needs') CONFIG.ffmpeg = '';
 // printers: three saved printers (Settings > Printers and the header's select)
-if (SCN === 'saved-printers') Object.assign(CONFIG.settings, {active_printer: 'aa1', printers: [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''},
+if (SCN.startsWith('saved-printers')) Object.assign(CONFIG.settings, {active_printer: 'aa1', printers: [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''},
   {id: 'bb2', name: 'Workshop KX', host: '192.168.1.61', cloud: ''}, {id: 'cc3', name: 'Garage K2', host: '', cloud: '42'}]});   // one requirement missing, with how to install it
 __t.handler(CONFIG);
 await settle();
@@ -71,7 +71,7 @@ if (SCENE === 'store-status') { document.querySelector('[data-test="camera"]').c
 if (SCN === 'camera') { document.querySelector('[data-test="camera"]').click(); await sleep(100); __t.handler({type: 'camera_error', error: 'x', reason: 'no_ffmpeg'}); }
 // videos, videos-empty, videos-error, videos-delete: the Files tab's Time-lapses list in each of its states.
 // files-multi: three files selected (the bar's count and Delete). stock: the Stock tab.
-const TAB = SCN.startsWith('videos') || SCN === 'files-multi' ? 'files' : SCN === 'needs' || SCN === 'saved-printers' ? 'settings' : SCN;
+const TAB = SCN.startsWith('videos') || SCN === 'files-multi' ? 'files' : SCN === 'needs' || SCN.startsWith('saved-printers') ? 'settings' : SCN;
 if (TAB === 'settings' || TAB === 'files' || TAB === 'stock') { document.querySelector('[data-tab="' + TAB + '"]').click(); await sleep(300); }
 if (TAB === 'files') {
   ans('files', {files: [{name: 'desk_organiser_plate_1.gcode', size: 4200000, timestamp: Date.now()/1000 - 3600}, {name: 'benchy.gcode', size: 900000, timestamp: Date.now()/1000 - 86400},
@@ -88,8 +88,8 @@ if (SCN.startsWith('videos')) {
     video('cable_clips_x12', '20261114181500', 6, 2 * 86400, 0, 156), video('vase_spiral_tall', '20261110090000', 5, 6 * 86400, 3725, 1310000000)]});
   await sleep(200);
 }
-if (SCN === 'videos-delete') { document.querySelector('[data-file^="cable_clips"]').click(); await sleep(100);
-  [...document.querySelectorAll('.oui-files-bar button')].pop().click(); await until(() => document.querySelector('.p-dialog')); }
+if (SCN === 'videos-delete') { document.querySelector('[data-file^="cable_clips"] input[type=checkbox]').click(); await sleep(100);
+  document.querySelector('.oui-files-bar .p-button-danger').click(); await until(() => document.querySelector('.p-dialog')); }
 if (SCN === 'files-multi') { document.querySelector('.oui-files-table thead input').click(); await sleep(100); }
 if (SCN === 'files') {
   document.querySelector('[data-file]').click(); await sleep(100);
@@ -104,7 +104,11 @@ if (SCN === 'assist') { document.querySelector('#assist-remain').scrollIntoView(
 if (SCN === 'toasts') { __t.handler({type: 'notice', text: 'Kobra Control found the printer at 192.168.1.50.'}); __t.handler({type: 'reply', id: 987654, error: 'Spoolman timed out'});
   document.querySelector('[data-test="pause"]')?.click(); await sleep(50); }
 if (SCN === 'needs') { document.querySelector('.oui-settings-link[data-section="needs-h"]').click(); await sleep(200); }
-if (SCN === 'saved-printers') { document.querySelector('.oui-settings-link[data-section="printers-h"]').click(); await sleep(200); }
+if (SCN.startsWith('saved-printers')) { document.querySelector('.oui-settings-link[data-section="printers-h"]').click(); await sleep(200); }
+// Edit a saved printer: its address too, and a taken address said under the field.
+if (SCN === 'saved-printers-edit') { document.querySelectorAll('[data-test="printer-edit"]')[1].click(); await sleep(150);
+  const a = document.querySelector('[data-test="printer-edit-address"]'); a.value = '192.168.1.50'; a.dispatchEvent(new Event('input', {bubbles: true}));
+  await sleep(50); document.querySelector('[data-test="printer-edit-save"]').click(); await sleep(150); }
 // The dashboard in edit mode: grid dots, frames and handles, the camera's settings open.
 if (SCN === 'edit') { document.querySelector('[data-test="dash-edit"]').click(); await sleep(100); document.querySelector('[data-settings="camera"]')?.click(); await sleep(100); }
 if (SCN === 'dialog') { document.querySelector('[data-test="stop"]').focus(); document.querySelector('[data-test="stop"]').click(); await until(() => document.querySelector('.p-dialog')); }
@@ -162,13 +166,14 @@ const SCENES = (process.env.SCENES ? JSON.parse(process.env.SCENES) : [
   ['videos-error', 'dark', 'en', 1280, 900], ['videos-delete', 'dark', 'pt_BR', 1280, 900],
   ['idle', 'light', 'en', 1280, 2200], ['idle', 'dark', 'en', 1900, 1400], ['idle', 'dark', 'pt_BR', 1280, 2200], ['idle', 'light', 'en', 720, 3600],
   ['idle', 'dark', 'en', 400, 4400], ['dash', 'dark', 'en', 1280, 2200], ['assist', 'dark', 'en', 1280, 900], ['assist', 'light', 'pt_BR', 1280, 900],
-  ['toasts', 'light', 'en', 1280, 720], ['toasts', 'dark', 'en', 1280, 720], ['toasts', 'dark', 'en', 380, 900], ['needs', 'light', 'en', 1280, 720], ['needs', 'dark', 'pt_BR', 720, 1000], ['saved-printers', 'light', 'en', 1280, 720], ['saved-printers', 'dark', 'en', 720, 1000], ['print-printers', 'light', 'en', 720, 900],
+  ['toasts', 'light', 'en', 1280, 720], ['toasts', 'dark', 'en', 1280, 720], ['toasts', 'dark', 'en', 380, 900], ['needs', 'light', 'en', 1280, 720], ['needs', 'dark', 'pt_BR', 720, 1000], ['saved-printers', 'light', 'en', 1280, 720], ['saved-printers', 'dark', 'en', 720, 1000], ['saved-printers-edit', 'light', 'en', 1280, 720], ['saved-printers-edit', 'dark', 'en', 420, 800], ['print-printers', 'light', 'en', 720, 900],
   ['edit', 'light', 'en', 1280, 1800], ['edit', 'dark', 'en', 1280, 1800],
   ['camera', 'light', 'en', 1280, 720], ['usage', 'light', 'en', 1280, 720], ['usage', 'dark', 'pt_BR', 1280, 720], ['dialog', 'dark', 'pt_BR', 1280, 720],
 ]);
 const dir = await mkdtemp(join(tmpdir(), 'kobra-shots-'));
 const browser = await launch();
 const metrics = [];
+const problems = [];   // scroll inside a scroll (SCROLL.md)
 try {
   for (const [scn, theme, lang, width, height, scale = 1] of SCENES) {
     const file = join(dir, `${scn}.html`);
@@ -197,18 +202,33 @@ try {
         if (!b) return [c.dataset.widget, 0, 0, false]; const pr = p.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingBottom);
         const bottom = Math.max(...[...b.children].map(k => k.getBoundingClientRect().bottom), b.getBoundingClientRect().top + pad);
         return [c.dataset.widget, Math.round(c.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height), Math.round(bottom - pr.top + pad), b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1]; });
+      // One scroll owner per view (SCROLL.md): every element that scrolls (overflow auto/scroll and more content than
+      // room), and those with a scrolling ancestor, which is a scroll inside a scroll. ALLOWED_INNER are the bounded,
+      // intended ones: the Stock list (sticky header), the file browser list, popovers, menus and dialogs.
+      const scrolls = e => { const cs = getComputedStyle(e); return /(auto|scroll)/.test(cs.overflowY + cs.overflowX)
+        && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1); };
+      const ALLOWED_INNER = '.sc-wrap, .oui-fb-list, .oui-fb-scroll, .p-popover, .p-select-overlay, .p-dialog, .oui-match-list, .oui-spick, .p-menu';
+      const label = e => e.tagName + (e.id ? '#' + e.id : '') + '.' + String(e.className).split(' ').filter(Boolean).slice(0, 2).join('.');
+      const scrollers = [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && scrolls(e));
+      const nested = scrollers.filter(e => !e.closest(ALLOWED_INNER) && scrollers.some(a => a !== e && a.contains(e)))
+        .map(e => label(e) + ' in ' + scrollers.filter(a => a !== e && a.contains(e)).map(label).join(' < '));
+      const docScroll = document.documentElement.scrollHeight > innerHeight + 1;
+      const shellScroll = scrollers.filter(e => !e.closest(ALLOWED_INNER)).map(label);
       const b = document.querySelector('.p-button'); const cs = b ? getComputedStyle(b) : null;
       return { overflowX: document.documentElement.scrollWidth > innerWidth, clipped, scrollWidth: document.documentElement.scrollWidth, innerWidth, overflowing: over,
         dom: document.getElementsByTagName('*').length, lang: document.documentElement.lang, dark: document.documentElement.classList.contains('orca-dark'),
         bodyFont: getComputedStyle(document.body).fontSize, buttonRadius: cs && cs.borderRadius, buttonFont: cs && cs.fontSize,
-        natural, violations: __t.violations, errors: __t.errors, rejections: __t.rejections }; })()`);
+        natural, nested, doubleScroll: docScroll && shellScroll.length ? shellScroll : [], violations: __t.violations, errors: __t.errors, rejections: __t.rejections }; })()`);
     const name = `kobra-${scn}-${theme}-${lang}-${width}x${height}.png`;
     await writeFile(join(OUT, name), await p.screenshot());
     metrics.push({ name, ...m });
-    console.log(name, JSON.stringify({ overflowX: m.overflowX, overflowing: m.overflowing, clipped: m.clipped, dom: m.dom, lang: m.lang, dark: m.dark }));
+    console.log(name, JSON.stringify({ overflowX: m.overflowX, overflowing: m.overflowing, clipped: m.clipped, nested: m.nested, doubleScroll: m.doubleScroll,
+      dom: m.dom, lang: m.lang, dark: m.dark }));
+    if (m.nested.length || m.doubleScroll.length) problems.push(`${name}: scroll inside a scroll ${JSON.stringify([...m.nested, ...m.doubleScroll])}`);
     await p.close();
   }
 } finally { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 await writeFile(join(OUT, 'metrics-kobracontrol.json'), JSON.stringify(metrics, null, 2));
-if (metrics.some(m => m.overflowX || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
+for (const p of problems) console.log(p);
+if (problems.length || metrics.some(m => m.overflowX || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
 console.log('OK');

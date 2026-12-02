@@ -73,6 +73,98 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((st.effective()["active_printer"], st.effective()["host"]), ("a", "127.0.0.1"))
 
 
+class CrudTests(unittest.TestCase):
+    """PRINTERS-CRUD.md: add, edit and remove saved printers, one case each. The page saves the whole list."""
+
+    def store(self, printers=(A, B), active="a"):
+        st = settings.Store()
+        st.update({"printers": list(printers), "active_printer": active})
+        return st
+
+    def test_add_a_lan_printer(self):
+        st = self.store([A])
+        st.update({"printers": [A, B]})
+        self.assertEqual(st.effective()["printers"], [A, B])
+        self.assertEqual(st.effective()["active_printer"], "a")   # adding leaves the printer in use alone
+
+    def test_add_a_duplicate_name_gets_a_unique_one(self):
+        st = self.store([A])
+        st.update({"printers": [A, dict(B, name="shop")]})
+        self.assertEqual([p["name"] for p in st.effective()["printers"]], ["Shop", "shop 2"])
+
+    def test_add_a_duplicate_address_is_saved_once(self):
+        st = self.store([A])
+        st.update({"printers": [A, dict(B, host="HTTP://127.0.0.1:80/")]})
+        self.assertEqual(st.effective()["printers"], [A])
+
+    def test_add_an_invalid_address_is_refused(self):
+        self.assertEqual(settings.invalid({"printers": [A, dict(B, host="10.0.0.5 x")]}), ["printers"])
+        self.assertEqual(settings.invalid({"printers": [A, dict(B, host="h" * 254)]}), ["printers"])
+
+    def test_edit_name_only(self):
+        st = self.store()
+        st.update({"printers": [A, dict(B, name="Desk 2")]})
+        self.assertEqual(st.effective()["printers"][1], dict(B, name="Desk 2"))
+
+    def test_edit_address_only_of_the_printer_in_use(self):
+        st = self.store()
+        st.update({"printers": [dict(A, host="192.0.2.50"), B]})
+        cfg = st.effective()
+        self.assertEqual((cfg["active_printer"], cfg["host"], cfg["printer_name"]), ("a", "192.0.2.50", "Shop"))
+
+    def test_edit_name_and_address_of_a_printer_not_in_use(self):
+        st = self.store()
+        st.update({"printers": [A, dict(B, name="Far", host="192.0.2.60")]})
+        cfg = st.effective()
+        self.assertEqual(cfg["printers"][1], dict(B, name="Far", host="192.0.2.60"))
+        self.assertEqual((cfg["active_printer"], cfg["host"]), ("a", "127.0.0.1"))
+
+    def test_edit_keeps_the_cloud_printer_id(self):
+        cloudy = dict(B, host="", cloud="42")
+        st = self.store([A, cloudy], "b")
+        st.update({"printers": [A, dict(cloudy, name="Garage")]})
+        self.assertEqual(st.effective()["printers"][1], {"id": "b", "name": "Garage", "host": "", "cloud": "42"})
+        st.update({"printers": [A, dict(cloudy, name="Garage", host="192.0.2.70")]})   # an address added: the id stays
+        self.assertEqual((st.effective()["printers"][1]["cloud"], st.effective()["cloud_printer"]), ("42", "42"))
+
+    def test_renames_lists_old_and_new_names(self):
+        before = self.store().effective()
+        st = self.store()
+        st.update({"printers": [dict(A, name="Big"), dict(B, host="192.0.2.80")]})
+        self.assertEqual(settings.renames(before, st.effective()), {"Shop": "Big"})
+        one = settings.Store()
+        one.update({"host": "192.0.2.5", "printer_name": "Mine"})
+        old = one.effective()
+        one.update({"printer_name": "Yours"})
+        self.assertEqual(settings.renames(old, one.effective()), {"Mine": "Yours"})
+        self.assertEqual(settings.renames(before, self.store(active="b").effective()), {})   # a switch is no rename
+
+    def test_remove_a_printer_not_in_use(self):
+        st = self.store()
+        st.update({"printers": [A]})
+        self.assertEqual((st.effective()["printers"], st.effective()["active_printer"]), ([A], "a"))
+
+    def test_remove_the_printer_in_use_hands_over(self):
+        st = self.store()
+        st.update({"printers": [B], "active_printer": "b"})
+        self.assertEqual((st.effective()["host"], st.effective()["printer_name"]), ("localhost", "Desk"))
+
+    def test_remove_the_last_printer_is_the_one_printer_again(self):
+        st = self.store()
+        st.update({"host": "192.0.2.5"})   # stored on printer a, not the one printer
+        st.update({"printers": [], "active_printer": ""})
+        cfg = st.effective()
+        self.assertEqual((cfg["printers"], settings.active(cfg)), ([], None))
+
+    def test_edits_and_removals_survive_a_restart(self):
+        path = os.path.join(self.enterContext(__import__("tempfile").TemporaryDirectory()), "settings.json")
+        st = settings.Store(path)
+        st.update({"printers": [A, B], "active_printer": "b"})
+        st.update({"printers": [dict(B, name="Desk 2", host="192.0.2.90")], "active_printer": "b"})
+        cfg = settings.Store(path).effective()
+        self.assertEqual((cfg["printers"], cfg["host"], cfg["printer_name"]), ([dict(B, name="Desk 2", host="192.0.2.90")], "192.0.2.90", "Desk 2"))
+
+
 class Printers(Base):
     def save(self, page, n, **changes):
         page.on_message({"type": "save_settings", "id": n, "settings": changes})
@@ -96,6 +188,30 @@ class Printers(Base):
         self.assertGreater(svc.generation, gen)   # a command for the old printer is refused as stale
         wait(lambda: "127.0.0.1" not in svc.connections)   # its MQTT session was closed, not leaked
         wait(lambda: svc.view_for("localhost") and svc.view_for("localhost")["connected"])
+
+    def test_editing_the_address_of_the_printer_in_use_moves_the_connection_at_once(self):
+        page, svc = self.page(), plugin._service
+        self.save(page, 1, printers=[A, B], active_printer="a")
+        wait(lambda: svc.view_for("127.0.0.1") and svc.view_for("127.0.0.1")["connected"])
+        self.save(page, 2, printers=[dict(A, host="localhost"), dict(B, host="192.0.2.99")])
+        self.assertEqual((svc.target.host, svc.target.name), ("localhost", "Shop"))
+        wait(lambda: svc.view_for("localhost") and svc.view_for("localhost")["connected"])
+
+    def test_editing_a_printer_not_in_use_leaves_the_connection_alone(self):
+        page, svc = self.page(), plugin._service
+        self.save(page, 1, printers=[A, B], active_printer="a")
+        gen = svc.generation
+        self.save(page, 2, printers=[A, dict(B, name="Far", host="192.0.2.98")])
+        self.assertEqual(svc.target.host, "127.0.0.1")
+        self.assertEqual(svc.generation, gen)
+
+    def test_renaming_a_printer_moves_its_spoolman_links(self):
+        page, svc = self.page(), plugin._service
+        self.save(page, 1, printers=[A, B], active_printer="a")
+        with mock.patch.object(svc, "relink_renamed") as relink:
+            self.save(page, 2, printers=[dict(A, name="Big"), B])
+            wait(lambda: relink.called)
+        self.assertEqual(relink.call_args[0][1], {"Shop": "Big"})
 
     def test_agent_and_send_follow_the_printer_in_use(self):
         plugin.get_store().update({"printers": [A, B], "active_printer": "b"})

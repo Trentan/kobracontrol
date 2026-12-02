@@ -10,7 +10,7 @@ import FilesView from './components/FilesView.vue';
 import SettingsView from './components/SettingsView.vue';
 import { s, start, link, stockVisible, type Link } from './app/store';
 import { installSettings } from './app/settings';
-import { activeId, printers, usePrinter } from './app/printers';
+import { activeId, printerChoices, usePrinter } from './app/printers';
 import { t } from './core/i18n';
 
 const stop = start();
@@ -36,13 +36,13 @@ const tabs = computed(() => [
     </template>
     <template #status><OuiStatus :state="STATE[link]" data-test="link">{{ t(`link.${link}`) }}</OuiStatus></template>
     <!-- Two or more saved printers (Settings > Printers): the one the whole tab drives, remembered. -->
-    <template v-if="printers.length > 1" #actions>
-      <OuiPrinterSelect :model-value="activeId" :printers="printers" size="small" :label="t('pd.printerLabel')" data-test="printer-pick" @update:model-value="usePrinter(String($event))" />
+    <template v-if="printerChoices.length > 1" #actions>
+      <OuiPrinterSelect :model-value="activeId" :printers="printerChoices" size="small" :label="t('pd.printerLabel')" data-test="printer-pick" @update:model-value="usePrinter(String($event))" />
     </template>
   </OuiAppBar>
 
   <!-- One main landmark; each view inside it is the tab panel of its tab: page header, the page's messages, content. -->
-  <main class="kc-main">
+  <main class="kc-main" :data-fill="s.tab === 'files' || undefined">
     <div v-show="s.tab === 'dash'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-dash" data-view="dash"><Dashboard /></div>
     <div v-show="s.tab === 'stock'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-stock" data-view="stock"><StockView /></div>
     <!-- Files is there while its tab is open: the printer is asked for its files when the tab is opened. -->

@@ -124,7 +124,7 @@ class StockMixin:
             raise ValueError(tr(STOCK_CHANGED))
         row = next((r for r in stock["rows"] if r["id"] == spool_id), None)
         if row is None:
-            raise ValueError(tr("Spool #%d is no longer in Spooler's stock list; nothing was written.") % spool_id)
+            raise ValueError(tr("The spool is no longer in Spooler's stock list; nothing was written."))
         return spooler, row
 
     def cmd_stock_assign(self, slot, spool_id, key):
@@ -146,10 +146,10 @@ class StockMixin:
         with self.lock:
             mine = next((s for s in self.spools if s["id"] == spool_id), None)
         if mine is None:
-            raise ValueError(tr("Spool #%d isn't in the Spoolman Kobra Control reaches; nothing was written. "
-                             "Do both plugins use the same Spoolman?") % spool_id)
+            raise ValueError(tr("The spool isn't in the Spoolman Kobra Control reaches; nothing was written. "
+                             "Do both plugins use the same Spoolman?"))
         if row["filament_id"] is not None and mine.get("filament_id") != row["filament_id"]:
-            raise ValueError(tr("Spool #%d holds another filament in the Spoolman Kobra Control reaches than in "
-                             "Spooler's list; nothing was written. Do both plugins use the same Spoolman?") % spool_id)
+            raise ValueError(tr("The spool holds another filament in the Spoolman Kobra Control reaches than in "
+                             "Spooler's list; nothing was written. Do both plugins use the same Spoolman?"))
         self._current_row(key, spool_id)   # Spooler didn't restart or change source during the read
         return self.cmd_bind_spool(slot, spool_id)
