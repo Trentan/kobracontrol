@@ -8,7 +8,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - **Switching printers mid-print still books the print.** The old printer keeps its connection until its print ends, so the finish is seen, Spoolman is charged and ACE feeds are acknowledged; then it is closed. A print is booked under the printer it was sent to, with the Spoolman settings at the start, even when you switch during the upload.
 - **A saved cloud printer while Anycubic Cloud is off** is no longer looked for on the network under its name: the tab says to turn the cloud on, the Device tab stays on its printer and Save does not fail. A saved printer with an address and a cloud id uses the address while the cloud is off.
 - OrcaSlicer's Device tab follows a printer picked in Print setup as soon as OrcaSlicer is free, not at its next connect, and a pick of a printer that does not answer yet is saved once instead of on every refresh.
-- Filament use notices name the printer.
+- Filament use notices name the printer when several are saved.
 
 ### Added
 - Kobra Control's presence lists each saved printer's address and Spoolman link name (`locations`), so Spooler can tell several Kobras apart.

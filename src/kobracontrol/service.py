@@ -317,8 +317,9 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         _background(conn.stop, "release")
 
     def _tracking(self, host):
-        ident = usage.printer_ident(host)
-        return any(j.host == ident and j.retry_at is None for j in self.ledger.pending())
+        """A print sent to host is still awaited: younger than JOB_TTL (one whose printer stayed offline never ends)."""
+        ident, now = usage.printer_ident(host), time.time()
+        return any(j.host == ident and j.retry_at is None and now - j.created <= usage.JOB_TTL for j in self.ledger.pending())
 
     def _on_change(self, conn):   # a connection's reader or loop thread: no I/O here
         self._changed.set()

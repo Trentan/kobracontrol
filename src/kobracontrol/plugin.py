@@ -723,7 +723,7 @@ def presence_locations():
     svc = _service
     target = svc.target if svc is not None else None
     host = cfg["host"] or (target.host if target is not None and not cloud.printer_id(target.host) else "")
-    return [{"host": host, "name": cfg["printer_name"]}] if host else []
+    return [{"host": host, "name": settings.printer_label(cfg["printer_name"])}] if host else []
 
 
 def cloud_hosts():

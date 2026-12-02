@@ -27,6 +27,7 @@ import jobs  # noqa: E402
 import kobra  # noqa: E402
 import locate  # noqa: E402
 import service  # noqa: E402
+import usage  # noqa: E402
 from fake_kobra import HOLDER_BOX, FakeKobra, make_tls_files  # noqa: E402
 
 ACE0 = {"id": 0, "loaded_slot": -1, "auto_feed": 1, "slots": [
@@ -708,6 +709,18 @@ class Jobs(Base):
         self.assertIs(self.svc.connections.get(self.fake.host), self.conn)
         self.set_state("finished")
         wait(lambda: FakeSpoolman.used == [(7, 3.5)])
+        wait(lambda: self.fake.host not in self.svc.connections)
+
+    def test_a_printer_switched_away_from_is_released_once_its_job_is_too_old(self):
+        """A kept connection is not kept forever: a job past JOB_TTL (the printer stayed offline) no longer holds it."""
+        self.svc.print_job(self.fake.host, make_3mf(self.tmp), 1, "a", [0], [{"colour": "#FF0000", "type": "PLA"}])
+        self.svc.set_target(service.Target("localhost", spoolman_url="http://spoolman.invalid"))
+        self.assertIn(self.fake.host, self.svc.connections)
+        self.fake.stop()   # offline from now on: the ledger never sees the job again
+        wait(lambda: not self.conn.connected, 15)
+        for job in self.svc.ledger.pending():
+            job.created -= usage.JOB_TTL + 1
+        self.svc._changed.set()
         wait(lambda: self.fake.host not in self.svc.connections)
 
     def test_the_job_keeps_the_printer_it_was_sent_to(self):

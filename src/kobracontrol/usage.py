@@ -402,7 +402,7 @@ class UsageMixin:
             target = self.target
         ident = printer_ident(host)
         saved = list(getattr(target, "saved", ()) or ())
-        mine = next((p for p in saved if (p["host"] and settings.host_key(p["host"]) == ident)
+        mine = next((p for p in saved if (p["host"] and settings.host_key(p["host"]) == settings.host_key(host))
                      or (p["cloud"] and printer_ident(CLOUD_PREFIX + p["cloud"]) == ident)), None)
         name = mine["name"] if mine else target.name if target is not None and target.ident == ident \
             else settings.DEFAULT_PRINTER_NAME
@@ -435,8 +435,8 @@ class UsageMixin:
             self._settle(job, "book")
 
     def _job_notice(self, job, text):
-        """A notice about a job, naming its printer (several saved printers)."""
-        self._notice("%s: %s" % (job.printer_name or settings.DEFAULT_PRINTER_NAME, text))
+        """A notice about a job, naming its printer when several are saved."""
+        self._notice("%s: %s" % (job.printer_name or settings.DEFAULT_PRINTER_NAME, text) if job.others else text)
 
     def _settle(self, job, outcome):
         if outcome == "book":

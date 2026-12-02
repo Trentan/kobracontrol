@@ -60,9 +60,17 @@ class StoreTests(unittest.TestCase):
             dict(A, id="f", name="Dup", host="HTTP://127.0.0.1:80/"), dict(A, id="g", name="Cloud", host="", cloud="42"),
             dict(A, id="h", name="Cloud again", host="", cloud="42"), dict(A, id="i", name="Both", host="192.0.2.12", cloud="7")])
         self.assertEqual([(p["id"], p["name"], p["host"], p["cloud"]) for p in got], [
-            ("a", "Anycubic Kobra X", "127.0.0.1", ""), ("b", "Anycubic Kobra X 2", "192.0.2.11", ""),
-            ("c", "anycubic kobra x 2 2", "192.0.2.12", ""), ("d", long, "192.0.2.13", ""),
+            ("a", "Anycubic Kobra X", "127.0.0.1", ""), ("b", "Anycubic Kobra X 3", "192.0.2.11", ""),   # "2" is c's
+            ("c", "anycubic kobra x 2", "192.0.2.12", ""), ("d", long, "192.0.2.13", ""),
             ("e", "X" * 54 + " 2", "192.0.2.14", ""), ("g", "Cloud", "", "42"), ("i", "Both", "", "7")])
+        got = settings.clean_printers([dict(A, id="a", name="Shop"), dict(A, id="b", name="shop", host="192.0.2.11"),
+                                       dict(A, id="c", name="Shop 2", host="192.0.2.12")])
+        self.assertEqual([p["name"] for p in got], ["Shop", "shop 3", "Shop 2"])   # a later name already taken is left alone
+
+    def test_a_dropped_duplicate_in_use_hands_over_to_the_kept_one(self):
+        st = settings.Store()
+        st.update({"printers": [A, dict(B, id="c", name="Again", host="HTTP://127.0.0.1")], "active_printer": "c"})
+        self.assertEqual((st.effective()["active_printer"], st.effective()["host"]), ("a", "127.0.0.1"))
 
 
 class Printers(Base):
@@ -146,6 +154,8 @@ class Printers(Base):
         self.assertEqual(plugin.presence_locations(), [{"host": "http://127.0.0.1", "name": "Shop"}, {"host": "localhost", "name": "Desk"}])
         plugin.get_store().update({"printers": [], "host": "192.0.2.5", "printer_name": "Mine"})
         self.assertEqual(plugin.presence_locations(), [{"host": "192.0.2.5", "name": "Mine"}])
+        plugin.get_store().update({"printer_name": "  My   Kobra "})
+        self.assertEqual(plugin.presence_locations(), [{"host": "192.0.2.5", "name": "My Kobra"}])
         plugin.get_store().update({"host": ""})
         plugin._service.target = None
         self.assertEqual(plugin.presence_locations(), [])
