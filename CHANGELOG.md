@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **The smaller page changes nothing else.** 0.17.1's style compaction also rewrote a few characters of PrimeVue's own code; it now only compacts PrimeVue's styles, and the page built with it differs from one built without it only in spaces and line breaks. Shared UI 5.15.2.
+
 ## [0.17.2] - 2026-12-01
 ### Fixed
 
