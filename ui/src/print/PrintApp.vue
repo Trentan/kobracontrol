@@ -8,9 +8,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
-import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiAppBar, OuiBanner, OuiHint, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { OuiAppBar, OuiBanner, OuiHint, OuiIcon, OuiPrinterSelect, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { ace as aceIcon, clock, play, plate as plateIcon, refresh, settings as settingsIcon, spool } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
 import { boot } from '../core/boot';
@@ -225,8 +224,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
       <Button link size="small" class="pd-settings" :label="t('pd.settings')" data-test="settings" @click="openSettings">
         <template #icon><OuiIcon :icon="settingsIcon" :size="14" /></template></Button>
       <span class="pd-actions">
-        <Select v-if="choices.length > 1" :model-value="printerId" :options="choices" option-label="name" option-value="id" :disabled="sent"
-                :loading="switching" :aria-label="t('pd.printerLabel')" class="pd-printer-pick" data-test="printer-pick" @update:model-value="pickPrinter($event)" />
+        <OuiPrinterSelect :model-value="printerId" :printers="choices" :disabled="sent" :loading="switching" :label="t('pd.printerLabel')"
+                          data-test="printer-pick" @update:model-value="pickPrinter(String($event))" />
         <Button severity="secondary" :label="t('pd.cancel')" :disabled="sent" data-test="cancel" @click="cancel" />
         <Button :severity="choice.warnings.length ? 'warn' : undefined" :disabled="!canPrint" :aria-describedby="why ? 'pd-why' : undefined" data-test="print"
                 :label="choice.warnings.length ? t('pd.printAnyway') : t('pd.print')" @click="print"><template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
@@ -278,7 +277,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 .pd-bar-in > .pd-note { flex: 1 1 100%; }
 .pd-settings.p-button { padding-inline: 0; }
 .pd-actions { display: flex; gap: var(--oui-s2); margin-inline-start: auto; }
-.pd-printer-pick { max-width: 200px; }
 @container oui-page (max-width: 460px) {
   .pd-opts { grid-template-columns: minmax(0, 1fr); }
   .pd-thumb { width: 96px; height: 96px; }

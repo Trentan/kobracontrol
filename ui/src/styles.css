@@ -49,5 +49,3 @@
 .kc-disclose summary { cursor: pointer; font-size: var(--oui-text-sm); font-weight: 600; color: var(--oui-primary-text); }
 .kc-disclose > :not(summary) { margin-top: var(--oui-s2); }
 
-/* The header's printer select (two or more saved printers): as narrow as its longest name allows. */
-.kc-printer-pick { max-width: 220px; }

@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings > Printers and the printer selects use the shared Orca UI parts** (foundation 5.15.0), the same as U1 Control. **Rename** now edits the name in place (Enter saves, Escape cancels) instead of in a dialog; everything else works as before.
+- **The page is about 12 kB smaller,** back under the size OrcaSlicer's Windows WebView still shows with room to spare: PrimeVue's built-in styles are stored without their indentation.
+
 ## [0.17.0] - 2026-12-01
 ### Added
 - **Several printers.** Settings > Printers saves each Kobra you use (name and address, or an Anycubic Cloud printer), with rename, remove and quick adds from a network search or your cloud account. A select in the top bar and one next to **Start print** in the print setup pick the printer in use; the Dashboard, camera, slots, controls, Files, OrcaSlicer's Device tab, Print and Send follow it, and the pick is remembered. Switching closes the old printer's connection. With no printers saved, nothing changes: one printer, found by itself or set under Connection.
