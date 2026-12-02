@@ -156,9 +156,24 @@ class OtherSavedPrinters(Base):
     def test_the_slot_follower_leaves_another_printers_spool(self):
         FakeSpoolman.locations = {7: "Anycubic Kobra X S1"}
         with self.svc.lock:
-            self.svc._last_slots = {}   # every loaded slot reads as changed
+            self.svc._last_slots = {self.fake.host: {}}   # every loaded slot reads as changed
         self.svc._follow_slots()
         self.assertEqual(FakeSpoolman.locations[7], "Anycubic Kobra X S1")
+
+    def test_the_slot_follower_links_on_a_printer_that_is_not_selected(self):
+        """K9: a printer kept open (a tracked print) while another is selected is followed under its own name."""
+        FakeSpoolman.locations = {}
+        conn = wait(lambda: self.svc.connections.get(self.fake.host))
+        wait(lambda: conn.connected)
+        with self.svc.lock:
+            self.svc._last_slots = {self.fake.host: {}}
+            gen, target = self.svc.generation, self.svc.target
+        self.svc._follow_one(gen, conn, target, False)
+        self.assertRegex(FakeSpoolman.locations.get(7, ""), r"^Desk S\d+$")
+        self.assertEqual(self.svc.bindings, {})   # the tab's own links are the selected printer's only
+        notice = next(m["text"] for m in self.published if m.get("type") == "notice")
+        self.assertTrue(notice.startswith("Desk: "), notice)
+        self.assertNotIn("#", notice)
 
 
 class Connect(Base):

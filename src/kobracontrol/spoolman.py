@@ -14,7 +14,7 @@ import urllib.request
 
 from filmatch import colour_distance, norm_colour  # noqa: F401  (shared with Spooler and U1 Control)
 from filmatch import material_base as material_family  # noqa: F401
-from i18n import tr
+from i18n import lazy, tr
 
 MAX_SLOTS = 32                  # slot numbers above this in a location are not ours
 MODEL_NAME = "Anycubic Kobra X"  # the printer model: the name Spooler links with when it doesn't know a renamed one
@@ -24,7 +24,27 @@ PRESET_FIELD = "orca_filament_preset"   # extra field (spool, else filament): an
 
 
 class SpoolmanError(RuntimeError):
-    pass
+    """kind: "unreachable", "not_found", "rejected", "answer" or "setup"; user_reason() turns it into page text."""
+
+    def __init__(self, text, kind="setup"):
+        super().__init__(text)
+        self.kind = kind
+
+
+REASONS = {
+    "unreachable": lazy("Spoolman did not answer"),
+    "not_found": lazy("Spoolman no longer has that spool"),
+    "rejected": lazy("Spoolman refused the change"),
+    "answer": lazy("Spoolman's answer could not be read"),
+    "setup": lazy("Spoolman is not set up in Kobra Control"),
+}
+
+
+def user_reason(error):
+    """A short sentence for the page about why a Spoolman call failed: never the address, status code or raw error
+    (those go to the log)."""
+    kind = getattr(error, "kind", "unreachable" if isinstance(error, OSError) else "answer")
+    return tr(REASONS.get(kind, REASONS["answer"]))
 
 
 def clean_url(url, strict=True):
@@ -92,15 +112,17 @@ class Spoolman:
                 raw = resp.read(MAX_BODY + 1)
         except urllib.error.HTTPError as e:
             e.close()
-            raise SpoolmanError(tr("Spoolman said HTTP %d") % e.code) from None
+            raise SpoolmanError(tr("Spoolman said HTTP %d") % e.code,
+                                "not_found" if e.code == 404 else "rejected") from None
         except (OSError, ValueError) as e:
-            raise SpoolmanError(tr("can't reach Spoolman at %s (%s)") % (self.url, getattr(e, "reason", e))) from None
+            raise SpoolmanError(tr("can't reach Spoolman at %s (%s)") % (self.url, getattr(e, "reason", e)),
+                                "unreachable") from None
         if len(raw) > MAX_BODY:
-            raise SpoolmanError(tr("Spoolman's answer is too large"))
+            raise SpoolmanError(tr("Spoolman's answer is too large"), "answer")
         try:
             return json.loads(raw.decode("utf-8")) if raw else None
         except ValueError:
-            raise SpoolmanError(tr("Spoolman sent an answer that is not JSON")) from None
+            raise SpoolmanError(tr("Spoolman sent an answer that is not JSON"), "answer") from None
 
     # ------------------------------------------------------------------ api
 

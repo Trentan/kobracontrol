@@ -171,13 +171,13 @@ async function link(r: Spool) {
         <label class="kc-inline" for="stock-fit"><Checkbox v-model="fit" input-id="stock-fit" binary />{{ t('stock.sameMaterial') }}</label>
       </OuiToolbar>
       <div class="sc-wrap">
-        <table class="kc-table sc-table">
+        <table class="oui-table kc-table sc-table" data-dense>
           <thead><tr><th scope="col">{{ t('stock.col.spool') }}</th><th scope="col" class="sc-mat">{{ t('stock.col.material') }}</th>
             <th scope="col" class="sc-in">{{ t('stock.col.loaded') }}</th><th scope="col" class="sc-left oui-num">{{ t('stock.col.left') }}</th>
             <th scope="col" class="sc-act oui-end"><span class="oui-sr">{{ t('stock.col.action') }}</span></th></tr></thead>
           <tbody>
             <template v-for="b in blocks" :key="b.key">
-              <tr v-if="b.head" class="sc-grow" :data-group="b.key"><td colspan="5">
+              <tr v-if="b.head" class="sc-grow" :data-group="b.key"><td colspan="5" data-row>
                 <button type="button" class="sc-ghead" :aria-expanded="b.open" @click="toggle(b.key)">
                   <OuiIcon :icon="b.open ? chevronDown : chevronRight" :size="14" />
                   <span class="sc-gname"><strong>{{ b.label }}</strong> <span class="oui-meta">{{ tn('stock.groupCount', b.items.length) }}</span></span>
@@ -185,7 +185,7 @@ async function link(r: Spool) {
                 </button></td></tr>
               <template v-if="b.open">
             <tr v-for="r in b.items" :key="r.id" :data-spool="r.id">
-              <td><div class="sc-nm"><OuiSpool :color="r.colour" :colors="r.colours" :fraction="spoolFraction(r.remaining, r.initial)" :size="36" />
+              <td data-row><div class="sc-nm"><OuiSpool :color="r.colour" :colors="r.colours" :fraction="spoolFraction(r.remaining, r.initial)" :size="36" />
                 <div class="sc-id"><p class="oui-truncate" :title="`${r.vendor} ${r.name}`"><span class="oui-strong">{{ r.name }}</span> <span class="oui-muted oui-num">#{{ r.id }}</span></p>
                   <p class="oui-meta sc-meta"><span v-if="r.use_first" class="oui-chip">{{ t('stock.useFirst') }}</span><span class="oui-truncate">{{ [r.vendor, r.location].filter(Boolean).join(' · ') }}</span></p></div></div></td>
               <td class="sc-mat"><span class="oui-chip">{{ r.material || '—' }}</span></td>
@@ -200,7 +200,7 @@ async function link(r: Spool) {
             </tr>
               </template>
             </template>
-            <tr v-if="!shown.length"><td colspan="5" class="oui-muted">
+            <tr v-if="!shown.length"><td colspan="5" class="oui-muted" data-row>
               <template v-if="rows.length">{{ t('stock.noMatch') }} <Button text size="small" severity="secondary" :label="t('stock.clearFilters')" @click="clear" /></template>
               <template v-else>{{ t('stock.empty') }}</template></td></tr>
           </tbody>
@@ -249,4 +249,12 @@ async function link(r: Spool) {
 .sc-ghead { display: flex; align-items: center; gap: var(--oui-s2); width: 100%; padding: 2px 0; border: 0; background: none; color: var(--oui-text); font: inherit; text-align: start; cursor: pointer; }
 .sc-gname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sc-gbar { display: grid; gap: 4px; min-width: 90px; white-space: nowrap; text-align: end; }
+/* Narrow: name on its own line, then material, slot, amount and Link (styles.css .kc-table). */
+@media (max-width: 600px) {
+  .sc-table { table-layout: auto; min-width: 0; }
+  .sc-table :is(.sc-mat, .sc-in, .sc-left, .sc-act) { width: auto; }
+  .sc-table td.sc-in:has(> .oui-muted) { display: none; }
+  .sc-table tbody td.sc-left { flex: 1 1 96px; }
+  .sc-table .sc-amount { justify-items: stretch; }
+}
 </style>

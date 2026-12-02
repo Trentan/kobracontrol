@@ -3,7 +3,7 @@
   "version": "0.19.0",
   "private": true,
   "type": "module",
-  "description": "Kobra Control pages (Vue 3 + PrimeVue 5, shared Orca UI foundation 5.15.2), built into one offline HTML file",
+  "description": "Kobra Control pages (Vue 3 + PrimeVue 5 on the shared Orca UI foundation), built into one offline HTML file",
   "scripts": {
     "typecheck": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit",
     "build": "node node_modules/@orca-plugins/ui-foundation/scripts/vue-tsc.mjs --noEmit && vite build && node scripts/emit.mjs",

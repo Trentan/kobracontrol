@@ -158,7 +158,7 @@ class JobsMixin:
         data = self._data(conn)
         if data["state"] in ("printing", "paused") and data.get("filename") == filename:
             raise kobra.KobraError(tr("%s is the file being printed; nothing was sent") % filename)
-        self._forget_pending(filename)   # a waiting bridge print of that name would start this file instead
+        self._forget_pending(host, filename)   # a waiting bridge print of that name would start this file instead
         with plate_source(path, plate_index) as (source, size, _):
             self._upload(conn, filename, source, size, progress, cancelled)
         return filename, size
@@ -175,7 +175,7 @@ class JobsMixin:
         mapping, used = self._job_mapping(conn, tray_ids, filaments)
         booking = self.job_options(host)   # the printer's name and Spoolman now: a switch during the upload changes neither
         filename = remote_name(name or os.path.basename(path))
-        self._forget_pending(filename)
+        self._forget_pending(host, filename)
         with plate_source(path, plate_index) as (source, size, weights):
             stage and stage("upload")
             self._upload(conn, filename, source, size, progress, cancelled)
@@ -231,11 +231,11 @@ class JobsMixin:
 
     # Upload-and-Print bridge (bridge.py): the upload is stored on the printer at once; a print waits for Start in
     # the tab, so nothing starts without the user at the plugin. -----------------------------------------------------
-    bridge_pending = None   # {"id", "name", "host", "task", "at"}
+    bridge_pending = {}   # host -> {"id", "name", "host", "size", "task", "at"}: one waiting print per printer
 
     def bridge_upload(self, path, filename, plate_index, start, task):
         """bridge.Bridge's on_upload: the file to the selected printer through Send's own path; with `start`, refused
-        unless the printer is idle, then kept as the one pending print. Returns OrcaSlicer's answer."""
+        unless the printer is idle, then kept as that printer's pending print. Returns OrcaSlicer's answer."""
         with self.lock:
             target = self.target
         if target is None or not target.host:
@@ -255,45 +255,48 @@ class JobsMixin:
         pending = {"id": secrets.token_hex(8), "name": name, "size": size, "host": target.host,
                    "task": {k: bool((task or {}).get(k)) for k in PRINT_OPTIONS}, "at": time.time()}
         with self.lock:
-            self.bridge_pending = pending
+            self.bridge_pending = {**self.bridge_pending, target.host: pending}
         text = tr("%s is on the printer. Start the print in Kobra Control.") % name
         self._notice(text)
         return {"name": name, "pending": True, "message": text}
 
-    def _forget_pending(self, name):
+    def _drop_pending(self, host, keep=lambda p: False):
+        """Remove `host`'s pending print unless keep(it); the caller holds self.lock."""
+        p = self.bridge_pending.get(host)
+        if p is not None and not keep(p):
+            self.bridge_pending = {h: v for h, v in self.bridge_pending.items() if h != host}
+
+    def _forget_pending(self, host, name):
         with self.lock:
-            if self.bridge_pending and self.bridge_pending["name"] == name:
-                self.bridge_pending = None
+            self._drop_pending(host, lambda p: p["name"] != name)
 
     def bridge_pending_for(self, host):
         """The pending print for `host` as the page sees it, None when there is none (or it waited too long)."""
         with self.lock:
-            p = self.bridge_pending
-            if p and time.time() - p["at"] > PENDING_TTL:
-                self.bridge_pending = p = None
-        return {"id": p["id"], "name": p["name"], "at": p["at"]} if p and p["host"] == host else None
+            self._drop_pending(host, lambda p: time.time() - p["at"] <= PENDING_TTL)
+            p = self.bridge_pending.get(host)
+        return {"id": p["id"], "name": p["name"], "at": p["at"]} if p else None
 
     def cmd_bridge_start(self, id):
         """The tab's Start: the pending file through the Files tab's print path (idle check and print/start)."""
         conn = self._conn()
-        pending = self.bridge_pending
+        pending = self.bridge_pending.get(conn.host)
         if not pending or pending["id"] != id or self.bridge_pending_for(conn.host) is None:
             raise kobra.KobraError(tr(GONE))
         listed = next((f for f in self._printer().list_files() if f.get("filename") == pending["name"]), None)
         # listLocal "size" is the file's bytes (tests/kobra_captures.py FILE_LISTLOCAL); 0 means not reported
         reported = int(round(listed.get("size") or 0)) if listed else -1
         if listed is None or (reported and reported != pending["size"]):   # deleted or replaced meanwhile
-            self._forget_pending(pending["name"])
+            self._forget_pending(conn.host, pending["name"])
             raise kobra.KobraError(tr("%s on the printer is not the file OrcaSlicer sent; nothing was started") % pending["name"])
         result = self.cmd_file_print(pending["name"], **pending["task"])
         with self.lock:
-            if self.bridge_pending is pending:
-                self.bridge_pending = None
+            self._drop_pending(conn.host, lambda p: p is not pending)
         return result
 
     def cmd_bridge_cancel(self, id):
         """The tab's Cancel: forget the pending print; the file stays on the printer."""
         with self.lock:
-            if self.bridge_pending and self.bridge_pending["id"] == id:
-                self.bridge_pending = None
+            for host in [h for h, p in self.bridge_pending.items() if p["id"] == id]:
+                self._drop_pending(host)
         return {"cancelled": True}

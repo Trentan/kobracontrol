@@ -555,7 +555,7 @@ export const de: Record<MessageKey, string> = {
   'stock.count': "{shown} von {n} Spulen",
   'usage.banner_one': "1 Verbrauchseintrag ist in Spoolman nicht bestätigt.",
   'usage.banner_other': "{n} Verbrauchseinträge sind in Spoolman nicht bestätigt.",
-  'usage.spool': "Spule #{id}",
+  'usage.spool': "verknüpfte Spule",
   'usage.more': "{n} weitere",
   'usage.review': "Prüfen",
   'usage.hide': "Ausblenden",

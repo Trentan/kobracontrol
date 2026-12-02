@@ -581,7 +581,7 @@ export const es: Record<MessageKey, string> = {
   'stock.count': "{shown} de {n} carretes",
   'usage.banner_one': "1 consumo de filamento no está confirmado en Spoolman.",
   'usage.banner_other': "{n} consumos de filamento no están confirmados en Spoolman.",
-  'usage.spool': "carrete #{id}",
+  'usage.spool': "carrete vinculado",
   'usage.more': "{n} más",
   'usage.review': "Revisar",
   'usage.hide': "Ocultar",

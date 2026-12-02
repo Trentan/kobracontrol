@@ -87,7 +87,12 @@ onBeforeUnmount(() => {
 .kc-alert .oui-banner-actions { flex-wrap: nowrap; flex: none; }
 .kc-alert-more { min-height: 24px; border: 0; background: none; padding: 2px 6px; border-radius: var(--oui-radius); color: var(--oui-link, var(--oui-text)); font: inherit; font-size: 12px;
   cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-/* Narrow: the actions go under the line instead of pushing the page wider. */
-@media (max-width: 640px) { .kc-alert, .kc-alert .oui-banner-actions { flex-wrap: wrap; } }
+/* Narrow: the title may wrap and takes the whole line, its text is cut off on the line under it, and the actions go
+   under both, so nothing is drawn over the title. */
+@media (max-width: 640px) {
+  .kc-alert, .kc-alert .oui-banner-actions { flex-wrap: wrap; }
+  .kc-alert:not([data-open]) .oui-banner-text { flex: 1 1 calc(100% - 26px); display: grid; }   /* beside the 16 px mark and its gap */
+  .kc-alert:not([data-open]) .oui-banner-text > strong { white-space: normal; }
+}
 .kc-alert-more:hover { background: color-mix(in srgb, var(--oui-tone) 14%, transparent); }
 </style>

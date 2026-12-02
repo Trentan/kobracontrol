@@ -591,7 +591,7 @@ export const pl: Record<PolishKey, string> = {
   'usage.banner_few': '{n} zużycia filamentu nie są potwierdzone w Spoolmanie.',
   'usage.banner_many': '{n} zużyć filamentu nie jest potwierdzonych w Spoolmanie.',
   'usage.banner_other': '{n} zużycia filamentu nie jest potwierdzone w Spoolmanie.',
-  'usage.spool': 'szpula #{id}',
+  'usage.spool': 'przypisana szpula',
   'usage.more': 'i jeszcze {n}',
   'usage.review': 'Przejrzyj',
   'usage.hide': 'Ukryj',

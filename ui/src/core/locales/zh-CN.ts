@@ -555,7 +555,7 @@ export const zhCN: Record<MessageKey, string> = {
   'stock.count': "{shown} / {n} 个料盘",
   'usage.banner_one': "有 1 条耗材丝用量未在 Spoolman 中确认。",
   'usage.banner_other': "有 {n} 条耗材丝用量未在 Spoolman 中确认。",
-  'usage.spool': "料盘 #{id}",
+  'usage.spool': "已关联料盘",
   'usage.more': "还有 {n} 条",
   'usage.review': "查看",
   'usage.hide': "隐藏",

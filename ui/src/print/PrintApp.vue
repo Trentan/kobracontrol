@@ -186,7 +186,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
           <template #icon><OuiIcon :icon="refresh" :size="15" /></template></Button>
       </div>
       <div class="pd-printer">
-        <span class="pd-printer-id"><span class="oui-strong oui-truncate">{{ D.printer.name }} · {{ D.printer.host }}</span>
+        <!-- Several saved printers: the card's name is the choice itself (the plugin makes the picked one the printer in use). -->
+        <span class="pd-printer-id"><OuiPrinterSelect v-if="choices.length > 1" :model-value="printerId" :printers="choices" :disabled="sent" :loading="switching"
+                                                      :label="t('pd.printerLabel')" data-test="printer-pick" @update:model-value="pickPrinter(String($event))" />
+          <span v-if="choices.length > 1" class="oui-meta oui-truncate">{{ D.printer.host }}</span>
+          <span v-else class="oui-strong oui-truncate">{{ D.printer.name }} · {{ D.printer.host }}</span>
           <OuiStatus :state="busy ? 'busy' : 'ok'" variant="plain" data-test="state">{{ stateText }}</OuiStatus></span>
         <span class="pd-ace" role="img" :aria-label="t('pd.slots') + ': ' + slots.map(s => slotName(s) + ' ' + (s.usable ? s.type : t('slot.empty'))).join(', ')">
           <OuiIcon :icon="aceIcon" :size="18" />
@@ -224,8 +228,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
       <Button link size="small" class="pd-settings" :label="t('pd.settings')" data-test="settings" @click="openSettings">
         <template #icon><OuiIcon :icon="settingsIcon" :size="14" /></template></Button>
       <span class="pd-actions">
-        <OuiPrinterSelect :model-value="printerId" :printers="choices" :disabled="sent" :loading="switching" :label="t('pd.printerLabel')"
-                          data-test="printer-pick" @update:model-value="pickPrinter(String($event))" />
         <Button severity="secondary" :label="t('pd.cancel')" :disabled="sent" data-test="cancel" @click="cancel" />
         <Button :severity="choice.warnings.length ? 'warn' : undefined" :disabled="!canPrint" :aria-describedby="why ? 'pd-why' : undefined" data-test="print"
                 :label="choice.warnings.length ? t('pd.printAnyway') : t('pd.print')" @click="print"><template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
@@ -275,7 +277,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
 .pd-bar { position: fixed; inset: auto 0 0 0; z-index: 5; background: var(--oui-surface); border-top: 1px solid var(--oui-border); box-shadow: 0 -6px 16px rgb(0 0 0 / .12); }
 .pd-bar-in { display: flex; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; max-width: 720px; margin: 0 auto; padding: var(--oui-s2) var(--oui-s4); }
 .pd-bar-in > .pd-note { flex: 1 1 100%; }
-.pd-settings.p-button { padding-inline: 0; }
+.pd-settings.p-button { padding-inline: 0; color: var(--oui-primary-text); }   /* the link colour reads on the bar in both themes */
 .pd-actions { display: flex; gap: var(--oui-s2); margin-inline-start: auto; }
 @container oui-page (max-width: 460px) {
   .pd-opts { grid-template-columns: minmax(0, 1fr); }
