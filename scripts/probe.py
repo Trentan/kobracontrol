@@ -1,4 +1,4 @@
-"""Read-only smoke test against a real Kobra X: python3 scripts/probe.py <printer-ip> [--slicer PATH].
+"""Read-only smoke test against a real Anycubic printer on the LAN (Kobra X, Kobra 3, Kobra S1 and the other LAN models): python3 scripts/probe.py <printer-ip> [--slicer PATH].
 
 Finds the Anycubic Slicer client certificate, recovers the LAN credentials, connects MQTT and sends only
 info/query and multiColorBox/getInfo (nothing that moves, heats or changes the printer). Secrets are never
