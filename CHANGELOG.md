@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-02
+
 ### Fixed
 
 - **Upload-and-Print to two printers keeps both waiting prints.** Each saved printer has its own print waiting for Start; sending to one no longer drops the other's.
