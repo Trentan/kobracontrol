@@ -43,7 +43,7 @@ export function removePrinter(list: SavedPrinter[], active: string, id: string):
 
 export type EditError = 'name' | 'address' | 'empty';
 /** The list with printer id's name and address changed (Settings > Printers > Edit). The id, the cloud printer id and
- *  the printer in use stay. cloudLabel: what the list shows as a cloud printer's address; kept as is, it changes nothing.
+ *  the printer in use stay. cloudLabel: what the list shows as a cloud printer's address; left as is, it changes nothing.
  *  An error instead when the address is empty (a printer with no cloud id), or another printer has the name or address. */
 export function editPrinter(list: SavedPrinter[], id: string, edit: { name: string; address: string }, cloudLabel = '')
   : { list: SavedPrinter[] } | { error: EditError } {

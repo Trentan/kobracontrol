@@ -10,12 +10,13 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - **All ACE slots in the sync, not one.** Until the printer has reported its ACE the Device tab gets no filament list instead of a single spool-holder slot, so a sync right after connecting no longer sees one colour where four spools are loaded. A printer without any ACE still shows its one spool.
 - **One scroll on the Files tab.** The file browser fills the window under the header and any banner; the page no longer scrolls together with the file details pane. The screenshot harness now fails on a scroll inside a scroll.
 - The printer select lists each printer's address under its name.
+- **Settings > Printers edits the address, not only the name.** Edit changes a saved printer's name and address (a cloud printer keeps its cloud link); the printer in use moves to the new address at once. A name or address another printer has is said under the field.
 - **Renaming a saved printer keeps its spools.** Its Spoolman links ("<name> S<n>") move to the new name, so the slots stay linked.
 - **No Spoolman numbers on the page.** Slot cards, the Stock list, link messages and errors name the spool, never "#57".
 
 ### Changed
 
-- Shared Orca UI foundation 5.17.0.
+- Shared Orca UI foundation 5.17.1: Settings > Printers edits a printer's name and address (not only its name), and the Files tab sizes its browser with the foundation's `fill`.
 
 ## [0.19.1] - 2026-12-02
 
