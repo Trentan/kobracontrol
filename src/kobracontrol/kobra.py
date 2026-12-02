@@ -97,7 +97,7 @@ from dataclasses import dataclass
 import aes
 import mqtt
 import profiles
-from i18n import tr
+from i18n import lazy, tr
 
 log = logging.getLogger(__name__)
 UPLOAD_CHUNK = 256 * 1024
@@ -251,8 +251,20 @@ def _http_json(ip, port, path, timeout, what, post=False):
     return result
 
 
+CLOUD_MODE = lazy("the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode "
+                  "(Settings > Network > LAN mode)")
+
+
+def check_lan_mode(ip, info):
+    """KobraError(code="cloud_mode") when /info says the printer is in Anycubic Cloud mode: its /info still answers
+    then, with ctrlType "cloud" (anycubic_ha_local handshake.py), but nothing on the LAN takes a login."""
+    if isinstance(info, dict) and str(info.get("ctrlType") or "").lower() == "cloud":
+        raise KobraError(tr(CLOUD_MODE) % ip, code="cloud_mode")
+
+
 def fetch_credentials(ip, port=18910, timeout=10):
     info = _http_json(ip, port, "/info", timeout, "/info")
+    check_lan_mode(ip, info)
     token = info.get("token") if isinstance(info, dict) else None
     if not isinstance(token, str) or len(token) < 32:
         raise KobraError(tr("/info gave no token: is LAN mode enabled on the printer?"))

@@ -1,8 +1,10 @@
-"""Read-only smoke test against a real Anycubic printer on the LAN (Kobra X, Kobra 3, Kobra S1 and the other LAN models): python3 scripts/probe.py <printer-ip> [--slicer PATH].
+"""Read-only smoke test against a real Anycubic printer on the LAN (Kobra X, Kobra 3, Kobra S1 and the other LAN models): python3 scripts/probe.py <printer-ip> [--slicer PATH] [--out FILE].
 
 Finds the Anycubic Slicer client certificate, recovers the LAN credentials, connects MQTT and sends only
 info/query and multiColorBox/getInfo (nothing that moves, heats or changes the printer). Secrets are never
-printed. Exit 0 on success, 1 with a one-line reason at the first step that failed.
+printed. Exit 0 on success, 1 with a one-line reason at the first step that failed. --out FILE also writes the
+report to FILE (UTF-8, addresses and identifiers masked as in the plugin's Save diagnostics), for shells whose
+redirection garbles it. Testers without Python: Kobra Control's Settings > General > Save diagnostics reports more.
 """
 
 import argparse
@@ -14,6 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "kobracontrol"))
 
 import certs  # noqa: E402
+import diagnostics  # noqa: E402
 import kobra  # noqa: E402
 
 
@@ -69,13 +72,25 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ip")
     parser.add_argument("--slicer", help="Anycubic Slicer Next install folder or library file")
+    parser.add_argument("--out", metavar="FILE", help="also write the report to FILE (masked)")
     args = parser.parse_args(argv)
+    lines = []
+
+    def out(line):
+        print(line)
+        lines.append(line)
+    code = 0
     try:
-        run(args.ip, args.slicer)
+        run(args.ip, args.slicer, out=out)
     except StepFailed as e:
         print("FAILED %s" % e, file=sys.stderr)
-        return 1
-    return 0
+        lines.append("FAILED %s" % e)
+        code = 1
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(diagnostics.mask("\n".join(lines) + "\n"))
+        print("report written to %s" % args.out, file=sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

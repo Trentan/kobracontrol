@@ -201,6 +201,9 @@ What the bridge does and does not do:
 | Symptom | Cause and fix |
 |---|---|
 | Nothing connects, the printer does not answer on port 18910 or 9883 | LAN mode is off. Turn it on at the printer. |
+| "Found an Anycubic printer, but … is in Anycubic Cloud mode" | The printer answers on the network but keeps to Anycubic Cloud. Turn on LAN mode on its screen (Settings > Network > LAN mode), or use it over Anycubic Cloud (Settings > Anycubic Cloud): status, filament and printing only. |
+| OrcaSlicer's Send print job says "No available printers" | The printer preset with the `kobracontrol` agent has no printer address, and OrcaSlicer lists an agent's printer only with one. Kobra Control fills it in the first time the tab opens with a printer in use (a notification says so): save the preset. Otherwise type the printer's IP into the preset's print host. |
+| Something else is wrong | Settings > General > **Save diagnostics** writes a text report (versions, model, firmware, how the printer is reached, what the network search found, the latest log lines) with passwords, tokens, serial numbers and addresses hidden. Send that file with the issue. |
 | The check reports the certificate is rejected by the printer | The bundled certificate no longer matches this firmware. Install Anycubic Slicer Next and press **Find certificate** to use your own copy (see section 3). |
 | The preset has no `kobracontrol` Printer Agent, or Print and Device tab do not use the plugin | **Use printer agents instead of print hosts** is off. Turn it on under Preferences > Developer > Experimental Features and restart OrcaSlicer. |
 | "Something answers at … but it is not an Anycubic printer in LAN mode" | The address is another device, often a bridge such as Kobralink, or LAN mode is off. Leave Settings > Printer address blank so the tab searches, or enter the printer's own IP there. |
@@ -208,5 +211,5 @@ What the bridge does and does not do:
 | Connection check fails with a timeout or connection refused | The address is wrong, or the printer is on another network. Use the printer's current IP. |
 | The printer's screen shows no filament or no picture for a file sent from OrcaSlicer | Likely the printer preset skips the G-code settings block or writes no PNG preview. See section 7. |
 
-Not supported: Anycubic Cloud and access from outside the LAN, a G-code console (the printer's LAN
+Not supported: access from outside the LAN except through the opt-in Anycubic Cloud (Settings > Anycubic Cloud), a G-code console (the printer's LAN
 protocol has none), and other Kobra models.

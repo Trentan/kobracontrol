@@ -111,10 +111,15 @@ Anycubic's cloud. Turning it on changes what leaves your computer:
   you to allow these hosts when you turn the cloud on. Nothing else is contacted.
 - **What:** your Anycubic sign-in token, the account's printer list, the print files you send (as sliced,
   never changed; uploaded as temporary files) and the print, pause, resume and stop orders you give. Over the
-  cloud nothing heats, moves or feeds: those commands are refused in the plugin before anything is sent.
+  cloud nothing heats, moves or feeds: those commands are refused in the plugin before anything is sent. The
+  Files tab lists, prints and deletes files in the account's cloud storage.
+- **Save diagnostics** (Settings > General) writes a text file into the plugin's own storage folder and sends it
+  nowhere. Tokens, keys, e-mail and MAC addresses, serial numbers, cloud printer ids, IP addresses and the user
+  name in folder paths are replaced before it is written.
 - **Your sign-in:** the plugin never asks for your password. **Use my Anycubic Slicer Next sign-in** reads
-  Anycubic Slicer Next's log folder (read only, after OrcaSlicer asks you) for the sign-in token it left
-  there; or you paste a token. The token is exchanged once for a session token. Both are kept in
+  Anycubic Slicer Next's own folders (read only, after OrcaSlicer asks you; at most 4000 files of up to 64 MB,
+  8 levels deep, 15 seconds, pictures and models skipped) for the newest sign-in token it left there; or you paste
+  a token. The token is exchanged once for a session token. Both are kept in
   `cloud.json` in the plugin's storage folder, readable only by you on macOS and Linux (mode 0600; on Windows
   protected by your user profile's permissions), and are never sent to the page or written to logs.
   **Sign out** deletes the file.

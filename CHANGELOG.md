@@ -4,6 +4,23 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Save diagnostics** (Settings > General): writes a text report to send with a bug report: the plugin, OrcaSlicer and system versions, the printer's model, firmware and connection, what the network search found at each address and why it was not used, and the latest log lines. Passwords, tokens, serial numbers and addresses are hidden. The page shows where it was saved and opens the folder. `scripts/probe.py --out FILE` writes its report to a file too.
+- **Files over Anycubic Cloud** lists your Anycubic Cloud storage, prints a file from it and deletes from it.
+
+### Fixed
+
+- **A printer with LAN mode off is named as such.** A Kobra 3 or Kobra S1 in Anycubic Cloud mode answers the network search; Kobra Control now says it found the printer, that LAN mode is off and where to turn it on, instead of "no printer answered".
+- **The ACE over Anycubic Cloud.** The ACE units (an ACE 2 Pro included) are read from the printer's cloud details, so the slots show instead of "Spool holder only"; a cloud print sends the slot mapping.
+- **The Anycubic Slicer Next sign-in is found on Windows.** It is searched in all of Anycubic Slicer Next's folders (under AppData Roaming and Local on Windows), newest first, within size and time limits, not only in its log folder.
+- **Over Anycubic Cloud the page offers only what works.** The Dashboard leaves out the temperature, fan, light and move controls, the camera, Rename, Print Assist and the ACE drying and auto-feed switches, shows the temperatures instead and says in one line what the cloud gives and how to get the rest. The experimental-model notice fits the cloud case.
+- **OrcaSlicer's Send print job lists the printer.** A printer preset with the kobracontrol agent and no printer address made OrcaSlicer show "No available printers"; Kobra Control fills the address in (the cloud printer or the printer in use) and says so: save the preset to keep it.
+
+### Changed
+
+- **A smaller download.** The plugin file leaves out the source comments (line numbers kept) and is packed at the highest compression: about 758 kB instead of 777 kB, with Save diagnostics added.
+
 ## [0.19.1] - 2026-12-02
 
 ### Fixed

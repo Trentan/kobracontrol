@@ -28,6 +28,10 @@ const n = (v: number) => ({ value: v, label: String(v) });
 // A widget that is not `fill` is at least as tall as its content: its rows grow to fit it at any window width, so its
 // least height only keeps it from being dragged to nothing. The camera keeps its picture's shape (OuiCamera's own box),
 // so its card hugs the picture; only the activity log fills what it gets.
+// Over Anycubic Cloud the printer takes no heat, move, light or camera commands (cloud.py): those widgets are left out,
+// and the temperatures it reports take the controls' place.
+const onCloud = computed(() => s.status?.transport === 'cloud');
+const NOT_ON_CLOUD = new Set(['controls', 'camera', 'motion']);
 const widgets = computed<OuiWidget[]>(() => [
   { id: 'job', title: t('status.title'), icon: printer, component: markRaw(JobCard), w: 6, h: 2, minW: 4, minH: 2 },
   { id: 'ace', title: t('ace.title'), icon: ace, component: markRaw(AceCard), w: 6, h: 16, minW: 5, minH: 4 },
@@ -41,7 +45,7 @@ const widgets = computed<OuiWidget[]>(() => [
   { id: 'console', title: t('console.title'), icon: terminal, component: markRaw(ConsoleCard), w: 12, h: 6, minW: 3, minH: 4, fill: true,
     settings: [{ key: 'lines', label: t('widget.lines'), default: 400, options: [100, 400, LOG_MAX].map(n) }] },
   { id: 'files', title: t('nav.files'), icon: files, component: markRaw(FilesCard), w: 4, h: 3, minW: 3, minH: 3 },
-]);
+].filter(w => !(onCloud.value && NOT_ON_CLOUD.has(w.id))));
 // The default: the print over the filament on the left; on the right the camera first, so the picture is above the
 // fold, then the controls, the moves and the printer's facts. Rows grow to fit content. Temperatures (the controls
 // already show them), the activity log and Files are in the catalogue. A widget a printer does not offer is left out.
@@ -49,8 +53,9 @@ const DEFAULT_ITEMS = [
   { id: 'job', x: 0, y: 0, w: 7, h: 2 }, { id: 'ace', x: 0, y: 2, w: 7, h: 8 },
   { id: 'camera', x: 7, y: 0, w: 5, h: 9 }, { id: 'controls', x: 7, y: 9, w: 5, h: 4 },
   { id: 'motion', x: 7, y: 13, w: 5, h: 4 }, { id: 'printer', x: 7, y: 17, w: 5, h: 8 }];
+const CLOUD_ITEMS = [{ id: 'temps', x: 7, y: 0, w: 5, h: 4 }];
 const defaults = computed(() => { const ids = new Set(widgets.value.map(w => w.id));
-  return { name: t('layout.default'), items: DEFAULT_ITEMS.filter(i => ids.has(i.id)) }; });
+  return { name: t('layout.default'), items: [...DEFAULT_ITEMS, ...(onCloud.value ? CLOUD_ITEMS : [])].filter(i => ids.has(i.id)) }; });
 // Earlier defaults: a layout still exactly as one of them is given today's.
 const RETIRED = [[{ id: 'job', x: 0, y: 0, w: 6, h: 2 }, { id: 'ace', x: 0, y: 2, w: 6, h: 8 },
   { id: 'controls', x: 6, y: 0, w: 6, h: 4 }, { id: 'temps', x: 6, y: 4, w: 3, h: 4 }, { id: 'printer', x: 6, y: 8, w: 3, h: 4 },
