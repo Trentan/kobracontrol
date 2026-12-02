@@ -1,6 +1,7 @@
 import { computed } from 'vue';
 import * as bridge from '../core/bridge';
 import { t } from '../core/i18n';
+import type { OuiPrinterLabels } from '@orca-plugins/ui-foundation/src/components';
 import type { SavedPrinter } from '../core/printers';
 import { message } from '../core/tracker';
 import { config } from './settings';
@@ -33,3 +34,9 @@ export async function savePrinters(list: SavedPrinter[], active: string, okText?
 export function usePrinter(id: string): void {
   if (id && id !== activeId.value) void savePrinters(printers.value, id);
 }
+
+/** OuiPrinterList's and OuiPrinterSelect's strings in the page language. */
+export const printerLabels = computed<OuiPrinterLabels>(() => ({ printer: t('pd.printerLabel'), inUse: t('printers.active'), use: t('printers.use'),
+  rename: t('layout.apply'), remove: t('printers.remove'), removeTitle: t('printers.removeTitle'), cancel: t('common.cancel'),
+  none: t('printers.none'), name: t('files.col.name'), namePlaceholder: t('app.printer'), address: t('conn.host'), addressPlaceholder: '192.168.1.60',
+  add: t('printers.add') }));
