@@ -165,7 +165,7 @@ async function link(r: Spool) {
 
     <OuiPanel flush class="sc-list">
       <OuiToolbar :summary="summary" :label="t('stock.searchLabel')" data-test="stock-bar">
-        <InputText v-model="q" type="search" size="small" :placeholder="t('stock.search')" :aria-label="t('stock.searchLabel')" class="sc-q" />
+        <InputText v-model="q" type="search" size="small" :placeholder="t('stock.search')" :aria-label="t('stock.searchLabel')" class="sc-q" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" />
         <Select v-model="mat" :options="materials" option-label="label" option-value="value" show-clear size="small" :placeholder="t('stock.allMaterials')" :aria-label="t('stock.material')" />
         <Select v-model="group" :options="groupOptions" option-label="label" option-value="value" size="small" :aria-label="t('stock.group')" data-test="stock-group" />
         <label class="kc-inline" for="stock-fit"><Checkbox v-model="fit" input-id="stock-fit" binary />{{ t('stock.sameMaterial') }}</label>

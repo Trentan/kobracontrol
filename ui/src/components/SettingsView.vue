@@ -85,7 +85,7 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
           <form class="oui-formsection-rows" @submit.prevent="save" @keydown.enter="onEnter">
             <OuiFormRow :label="t('conn.name')" for="c-name" :hint="t('conn.nameHelp')"><InputText id="c-name" v-model="form.name" /></OuiFormRow>
             <OuiFormRow :label="t('conn.host')" for="c-host" :hint="t('conn.hostHelp')">
-              <InputText id="c-host" v-model="form.host" class="oui-mono" :placeholder="t('conn.hostPh')" />
+              <InputText id="c-host" v-model="form.host" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('conn.hostPh')" />
             </OuiFormRow>
             <OuiFormRow :label="t('conn.inUseLabel')">
               <span v-if="inUse" class="oui-meta sv-inuse" data-test="in-use" role="status">{{ inUse }}</span><span v-else class="oui-muted">—</span>
@@ -128,14 +128,14 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
           <template v-if="s.camReason === 'no_ffmpeg' || noFfmpeg" #status><OuiStatus state="warn">{{ t('camset.noFfmpeg') }}</OuiStatus></template>
           <OuiFormRow :label="t('camset.default')" for="c-cam"><ToggleSwitch v-model="form.camera" input-id="c-cam" data-test="cam-default" /></OuiFormRow>
           <OuiFormRow :label="t('camset.ffmpeg')" for="c-ffmpeg" :hint="t('camset.ffmpegHelp')">
-            <InputText id="c-ffmpeg" v-model="form.ffmpeg" class="oui-mono" :placeholder="t('camset.ffmpegPh')" @keydown.enter="onEnter" />
+            <InputText id="c-ffmpeg" v-model="form.ffmpeg" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('camset.ffmpegPh')" @keydown.enter="onEnter" />
           </OuiFormRow>
         </OuiFormSection>
       </div>
 
       <OuiFormSection id="sm-s-h" :icon="spoolman" tone="magenta" :title="t('sm.title')" :description="t('sm.sectionHelp')">
         <OuiFormRow :label="t('conn.sm')" for="c-sm">
-          <InputText id="c-sm" v-model="form.spoolman" class="oui-mono" :placeholder="t('conn.smPh')" aria-describedby="c-sm-help" @keydown.enter="onEnter" />
+          <InputText id="c-sm" v-model="form.spoolman" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('conn.smPh')" aria-describedby="c-sm-help" @keydown.enter="onEnter" />
           <p id="c-sm-help" class="oui-meta sv-hint" data-test="sm-from">{{ smFrom || t('conn.smHelp') }}</p>
         </OuiFormRow>
         <OuiFormRow :label="t('sm.auto')" for="c-sm-auto"><ToggleSwitch v-model="form.spoolmanAuto" input-id="c-sm-auto" /></OuiFormRow>

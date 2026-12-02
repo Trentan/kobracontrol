@@ -51,7 +51,7 @@ async function connect() {
       <div><OuiEmpty :image="art" :title="title">{{ t('fr.target.body') }}</OuiEmpty></div>
       <form class="kc-first-form kc-first-address" @submit.prevent="connect">
         <label class="oui-sr" for="fr-host">{{ t('conn.host') }}</label>
-        <InputText id="fr-host" v-model="address" :placeholder="t('conn.host')" autocomplete="off" spellcheck="false" data-test="fr-host" />
+        <InputText id="fr-host" v-model="address" :placeholder="t('conn.host')" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" data-test="fr-host" />
         <Button type="submit" :label="t('fr.target.connect')" :disabled="!address.trim() || !config" :loading="saving" data-test="fr-connect"><template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
         <Button severity="secondary" :label="t('settings.searchAgain')" :loading="tracker.isBusy('search')" data-test="search-again" @click="searchAgain()"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
       </form>

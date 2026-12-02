@@ -213,7 +213,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
   </OuiPanel>
 
   <!-- The rows are this page's (search, language, the opened file's picture and facts); the rest is the storage's. -->
-  <OuiFileBrowser v-else v-bind="files.props" :files="rows" :ranked="!!needle" :labels="labels" :sort="NEWEST" :readonly="!!controlsOff" :describedby="whyId(false)" :data-place="place" view-key="kobracontrol"
+  <OuiFileBrowser v-else fill v-bind="files.props" :files="rows" :ranked="!!needle" :labels="labels" :sort="NEWEST" :readonly="!!controlsOff" :describedby="whyId(false)" :data-place="place" view-key="kobracontrol"
                   v-on="files.on" @open="onOpen">
     <template #toolbar>
       <span v-if="hasVideos" class="kc-seg" role="group" :aria-label="t('files.places')" data-test="files-lists">
@@ -221,7 +221,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
                 :label="p.name" :data-list="p.id" @click="openList(p.id)" />
       </span>
       <span class="oui-spacer" />
-      <InputText v-model="query" type="search" size="small" :placeholder="t('files.searchPh')" :aria-label="t('files.search')" class="fv-q" data-test="files-q" />
+      <InputText v-model="query" type="search" size="small" :placeholder="t('files.searchPh')" :aria-label="t('files.search')" class="fv-q" data-test="files-q" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" />
     </template>
     <template v-if="place === 'local'" #actions="{ file }">
       <div class="fv-print" role="region" :aria-label="t('files.panel', { name: file.name })" data-test="print-panel">

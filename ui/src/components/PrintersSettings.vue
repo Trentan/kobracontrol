@@ -14,11 +14,7 @@ const found = ref<FoundPrinter[] | null>(null);
 const shown = (p: { host: string; cloud: string }) => (p.cloud ? t('cloud.title') : p.host);
 const offers = computed(() => quickAdds(found.value ?? [], printers.value));
 const full = computed(() => printers.value.length >= MAX_PRINTERS);
-// ponytail: the list says "address taken" for two rows with the same address, so with two cloud printers each one's
-// row reads "Anycubic Cloud · <name>" (names are unique); a foundation flag for address-less rows would replace this.
-const clouds = computed(() => printers.value.filter(p => p.cloud && !p.host).length);
-const rowAddress = (p: { name: string; host: string; cloud: string }) => (p.cloud && !p.host && clouds.value > 1 ? `${shown(p)} · ${p.name}` : shown(p));
-const rows = computed(() => printers.value.map(p => ({ ...p, address: rowAddress(p) })));
+const rows = computed(() => printers.value.map(p => ({ ...p, address: shown(p) })));
 
 function add(entry: { name: string; host: string; cloud: string }): void {
   const { list, active } = addPrinter(printers.value, entry, current.value);
@@ -31,8 +27,7 @@ function addTyped(e: { name: string; address: string }): void {
 /** Edit: name and address (the list checks empty and taken ones first). A cloud printer keeps its cloud id; its shown
  *  address left as is changes nothing. */
 function edit(e: OuiPrinterEdit): void {
-  const me = printers.value.find(p => p.id === e.id);
-  const r = editPrinter(printers.value, e.id, e, me ? rowAddress(me) : '');
+  const r = editPrinter(printers.value, e.id, e, t('cloud.title'));
   const said = { name: 'nameTaken', address: 'addressTaken', empty: 'addressEmpty' } as const;
   if ('list' in r) void savePrinters(r.list, activeId.value, t('ok.settings'));
   else tracker.notify('error', ouiText().printers[said[r.error]]);
