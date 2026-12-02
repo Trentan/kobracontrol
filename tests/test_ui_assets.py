@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "kobracontrol" / "ui"
-MAX_BUILT_BYTES = 775_000   # the wheel measures ~771 kB: six languages, the Kobra X photo, the photo spool layers (foundation 4.1.0+), the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud and saved printers
+MAX_BUILT_BYTES = 780_000   # the wheel measures ~777 kB: six languages (and the foundation 5.16 texts in seven), the Kobra X photo, the photo spool layers (foundation 4.1.0+), the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud and saved printers
 
 
 class UiAssets(unittest.TestCase):
