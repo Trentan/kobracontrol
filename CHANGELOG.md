@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-02
+
 ### Added
 
 - **Print and Send without OrcaSlicer's printer agent mode.** "Use printer agents instead of print hosts" is no longer needed. Press Print: Kobra Control's print setup window opens (slots, options, printer), and Upload and Print starts the print at once with that choice, checks the printer again right before the start and books the filament in Spoolman. Cancel sends nothing; Export G-code is never touched. It runs as the new **Kobra print setup** slicing pipeline step.
