@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Verifiable release wheels.** Each release wheel now carries a GitHub build provenance attestation, so you can check that a downloaded `kobracontrol_any.whl` was built by this repository's release workflow: `gh attestation verify kobracontrol_any.whl -R bloodf/kobracontrol`.
+
 ## [0.17.2] - 2026-12-01
 ### Fixed
 

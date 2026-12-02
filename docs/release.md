@@ -15,6 +15,8 @@ HTTP 201 is success), so a tag push or a manual run does not publish. No secret 
   `src/kobracontrol/ui/app.html` or `ui/build.json` differ from the commit.
 - The whole suite runs with `WORKERS=1`: `python -m unittest discover -s tests`, with Node 24 and Chrome.
 - `dist/SHA256SUMS` matches the wheel, and the wheel's metadata and `VERSION` equal the version.
+- The wheel gets a GitHub build provenance attestation before it is uploaded; check a downloaded copy with
+  `gh attestation verify kobracontrol_any.whl -R bloodf/kobracontrol`.
 - `CHANGELOG.md` has a non-empty section for the version. It becomes the GitHub release notes (when they are empty)
   and the Orca Cloud changelog; `scripts/release_notes.py` cuts the copy sent to Orca Cloud and adds a link to the
   release page.
