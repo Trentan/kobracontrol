@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-02
+
 ### Fixed
 
 - **Sync from AMS picks the right filament.** OrcaSlicer's "Synchronize AMS Filament Information" now gets each slot's real material and the preset the slot card shows (the linked Spoolman spool's material and preset, a preset picked with Change, Spooler's, else Generic of that material). Before, every slot of an ACE without tagged spools came over as Generic PLA, only the colours were right.
