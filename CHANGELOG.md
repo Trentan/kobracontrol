@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Icon-only buttons have their full height again.** 0.17.1's smaller page also turned the no-break space that gives an icon-only button its line into a plain space. Shared UI 5.15.1.
+
 ## [0.17.1] - 2026-12-01
 ### Changed
 
