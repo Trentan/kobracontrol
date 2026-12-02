@@ -121,14 +121,17 @@ async function openPick() {
   pickFam.value = fam.value;
   picking.value = true;
   await nextTick();
-  // Under its trigger when that fits, else over it; measured against the card, which the panel is as wide as.
+  placePick();
+  panel.value?.querySelector<HTMLElement>('.oui-spick-q, [data-colour][tabindex="0"]')?.focus();
+}
+// Under its trigger when that fits, else over it; measured against the card, which the panel is as wide as. Measured
+// again on every scroll or resize while it is open.
+function placePick() {
   const box = panel.value, r = trigger()?.getBoundingClientRect(), c = card.value?.$el.getBoundingClientRect();
-  if (box && r && c) {
-    const up = innerHeight - r.bottom < box.offsetHeight + GAP && r.top > innerHeight - r.bottom;
-    box.toggleAttribute('data-up', up);
-    Object.assign(box.style, up ? { top: 'auto', bottom: `${c.bottom - r.top + 2}px` } : { top: `${r.bottom - c.top + 2}px`, bottom: 'auto' });
-  }
-  box?.querySelector<HTMLElement>('.oui-spick-q, [data-colour][tabindex="0"]')?.focus();
+  if (!box || !r || !c) return;
+  const up = innerHeight - r.bottom < box.offsetHeight + GAP && r.top > innerHeight - r.bottom;
+  box.toggleAttribute('data-up', up);
+  Object.assign(box.style, up ? { top: 'auto', bottom: `${c.bottom - r.top + 2}px` } : { top: `${r.bottom - c.top + 2}px`, bottom: 'auto' });
 }
 function closePick() {
   picking.value = false;
@@ -140,8 +143,13 @@ function outside(e: Event) {
   if (!at || panel.value?.contains(at) || trigger()?.contains(at) || at.closest?.('.p-dialog-mask')) return;
   picking.value = false;
 }
-watch(picking, on => document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true));
-onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true));
+function follow(on: boolean, place: () => void) {
+  const how = on ? 'addEventListener' : 'removeEventListener';
+  window[how]('resize', place);
+  document[how]('scroll', place, true);
+}
+watch(picking, on => { document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true); follow(on, placePick); });
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, true); follow(false, placePick); follow(false, fitList); });
 function picked(id: number | string | null) {
   closePick();
   const next = id == null ? null : Number(id);
@@ -150,14 +158,20 @@ function picked(id: number | string | null) {
 
 // Change's candidate list floats over the card (see .sl-match CSS). Once it opens, give it the room the viewport has: below the
 // preset line when that fits, else above it, and never taller than the side it sits on, so no option is cut off at the edge.
-// ponytail: measured on open only; a scroll or resize while it is open keeps that placement, close and reopen to re-measure.
+// Measured again on every scroll or resize while it is open.
 const GAP = 8, MAX = 260;
+let listHost: HTMLElement | null = null;
 async function placeList(e: MouseEvent) {
   const host = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.oui-match');
   if (!host || !(e.target as HTMLElement).closest('.oui-match-change')) return;
   await nextTick();
-  const list = host.querySelector<HTMLElement>('.oui-match-list');
-  if (!list) { host.removeAttribute('data-up'); return; }
+  listHost = host;
+  follow(true, fitList);
+  fitList();
+}
+function fitList() {
+  const host = listHost, list = host?.querySelector<HTMLElement>('.oui-match-list');
+  if (!host || !list) { host?.removeAttribute('data-up'); listHost = null; follow(false, fitList); return; }
   const r = host.getBoundingClientRect(), below = innerHeight - r.bottom - GAP, above = r.top - GAP, want = Math.min(MAX, list.scrollHeight);
   const up = below < want && above > below;
   host.toggleAttribute('data-up', up);

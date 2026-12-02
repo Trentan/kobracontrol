@@ -1066,8 +1066,9 @@ test('filament use: a failed booking lists its identity and reason; marking it c
   assert(!q('[data-ack]'), 'the list is behind Review');
   await click(byTest('usage-review'));
   const t = text(card);
-  for (const s of ['1 unconfirmed use', 'benchy.gcode', 'Bench Kobra', 'ACE 1 · Slot 2', '12.5', '#7', 'time unknown', 'Spoolman timeout', 'never sends them again', 'unreadable'])
+  for (const s of ['1 unconfirmed use', 'benchy.gcode', 'Bench Kobra', 'ACE 1 · Slot 2', '12.5', 'time unknown', 'Spoolman timeout', 'never sends them again', 'unreadable'])
     assert(t.includes(s), 'shows ' + s + ': ' + t);
+  assert(!t.includes('#7') && (t.includes('Matte Black') || t.includes('linked spool')), 'the spool by name, never its number: ' + t);
   const before = sent().length;
   await click(btn('Mark the use on ACE 1 · Slot 2 of benchy.gcode as checked'));
   assert(dialogText().includes('nothing is sent to Spoolman'), 'says nothing is booked: ' + dialogText());
@@ -2292,15 +2293,15 @@ test('alerts: one line each, Details opens the rest, Close hides it for good; a 
   await ready(VIEW(TLS));
   const alert = () => byTest('tls-changed');
   await until(alert, 'an alert');
-  const line = q('.kc-alert-body', alert());
+  const line = q('.oui-banner-body', alert());
   eq(getComputedStyle(line).whiteSpace, 'nowrap', 'one line');
   assert(alert().getBoundingClientRect().height <= 44, 'compact: ' + alert().getBoundingClientRect().height);
-  const more = q('[data-test="alert-more"]', alert());
+  const more = q('[data-test="banner-more"]', alert());
   assert(more, 'its text does not fit: Details is offered ' + line.scrollWidth + '/' + line.clientWidth + ' ' + text(alert()));
   eq(more.getAttribute('aria-expanded'), 'false', 'closed');
   await click(more);
-  eq(getComputedStyle(q('.kc-alert-body', alert())).whiteSpace, 'normal', 'Details shows all of it');
-  eq(q('[data-test="alert-more"]', alert()).getAttribute('aria-expanded'), 'true', 'and says so');
+  eq(getComputedStyle(q('.oui-banner-body', alert())).whiteSpace, 'normal', 'Details shows all of it');
+  eq(q('[data-test="banner-more"]', alert()).getAttribute('aria-expanded'), 'true', 'and says so');
   assert(text(alert()).includes('another device on your network'), 'all of it: ' + text(alert()));
   await click(q('.oui-banner-close', alert()));
   assert(!alert(), 'one click closes it');
@@ -3023,10 +3024,10 @@ test('print setup: busy printer locks the settings; refresh and live change; Esc
   eq(submits(), [{cancelled: true}], 'cancelled');
 `, { boot: PD });
 
-test('print setup: a printer select next to Start print switches the job to another saved printer', PD_HELP + `
+test('print setup: the printer card\'s select switches the job to another saved printer', PD_HELP + `
   await until(() => sent().some(m => m.ready), 'ready posted');
   const pickEl = byTest('printer-pick');
-  assert(pickEl && pickEl.closest('.pd-actions'), 'next to the buttons');
+  assert(pickEl && pickEl.closest('.pd-printer') && !q('.pd-actions [data-test="printer-pick"]'), 'in the Printer card, not the footer');
   await pick(pickEl, 'Desk');
   eq(sent().filter(m => m.printer).map(m => m.printer), ['b'], 'the pick is sent');
   assert(byTest('print').disabled, 'Start print waits for the other printer');
@@ -3035,7 +3036,7 @@ test('print setup: a printer select next to Start print switches the job to anot
   await post({page: {...B, printer: {...B.printer, name: 'Desk', host: '192.168.1.60', id: 'b'}, slots, trays: {'0': 4, '2': 5},
     options: B.options.map(o => ({...o, on: false, lock: o.lock}))}});
   await until(() => !byTest('print').disabled, 'Start print on again');
-  assert(text(q('.pd-printer')).includes('Desk · 192.168.1.60'), 'printer: ' + text(q('.pd-printer')));
+  assert(text(q('.pd-printer')).includes('Desk') && text(q('.pd-printer')).includes('192.168.1.60'), 'printer: ' + text(q('.pd-printer')));
   eq(q('#pd-o-auto_leveling').checked, false, 'the new printer\\'s options');
   await click(byTest('print'));
   eq(submits()[0].options.auto_leveling, false, 'sent with them');

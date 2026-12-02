@@ -4,6 +4,22 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Upload-and-Print to two printers keeps both waiting prints.** Each saved printer has its own print waiting for Start; sending to one no longer drops the other's.
+- **Spools follow filament changes on every connected printer.** A printer kept open for a print still running there links the closest Spoolman spool when its filament changes, under its own name, not only the printer shown in the tab.
+- **Filament-use problems in plain words.** The unconfirmed-use banner, its list and the notices say why in a short sentence (Spoolman did not answer, no longer has that spool, refused the change) and name the spool, never its Spoolman number or the raw error. With several saved printers the banner names the printer.
+- **Narrow windows.** The Spoolman banner no longer draws its Review button over the title; the Stock list and the filament-use list show each spool or print as a small card instead of cutting columns off to the side.
+- The heater rows keep "Target 220 °C · at target" on one line beside the field.
+- Print setup with several saved printers: the printer is picked in the Printer card, not in a second select by the buttons; the Plugin settings link is readable in dark mode.
+- The spool picker and Change's preset list follow the page when it scrolls or the window is resized while they are open.
+- Settings on a narrow window reads as a menu of pages instead of a highlighted item over an empty screen.
+- README and Orca Cloud pictures re-rendered from the current page, the Portuguese ones included.
+
+### Changed
+
+- Shared Orca UI foundation 5.16.0: alerts use its one-line banner, "More options"-style sections use its disclosure, and the layout bar and Settings > Printers use its own texts in the page language.
+
 ## [0.19.0] - 2026-12-02
 
 ### Fixed

@@ -34,8 +34,8 @@ LANDSCAPE, SQUARE, SOCIAL = (0.74, 0.47), (0.74, 0.56), (0.77, 0.47)   # a point
 # the camera on, wide enough for the whole picture). The square and the social preview are narrower: one column.
 DASH, LAN, STATUS, ACE, FILES = ("store-dash", 1100), ("store-lan", 800), ("store-status", 1280), ("store-ace", 800), ("store-files", 800)
 
-# (source in assets/marketing/source, point in panel, (scene, width), theme, language, export, size). English only; the
-# Portuguese images README.pt-BR.md shows are the last ones made.
+# (source in assets/marketing/source, point in panel, (scene, width), theme, language, export, size). The Portuguese
+# listing and README pictures are made from their own sources the same way (PT_BR below).
 JOBS = [
     ("cover-en", LANDSCAPE, DASH, "dark", "en", "orca-cloud/kobracontrol-main-en.png", (1600, 900)),
     ("main-square-en", SQUARE, ("store-dash", 520), "dark", "en", "orca-cloud/kobracontrol-main-square-en.png", (900, 900)),
@@ -47,7 +47,11 @@ JOBS = [
     ("hero-dark-en", LANDSCAPE, DASH, "dark", "en", "readme/kobracontrol-hero-dark-en.png", (1600, 900)),
     ("hero-light-en", LANDSCAPE, DASH, "light", "en", "readme/kobracontrol-hero-light-en.png", (1600, 900)),
 ]
-# Plain screenshots for the README body: (scene, export stem), each in light and dark, in English.
+PT_BR = [(name.replace("-en", "-pt-BR"), seed, what, theme, "pt_BR", rel.replace("-en.png", "-pt-BR.png"), size)
+         for name, seed, what, theme, _lang, rel, size in JOBS if name.startswith(("feature-", "hero-"))]
+JOBS += PT_BR
+# Plain screenshots for the README body: (scene, export stem), each in light and dark, in English and Portuguese.
+LANGS = ("en", "pt_BR")
 # Tall enough for the whole page: every slot, the controls and the printer panel; the file's details down to its print options.
 PLAIN = [("store-status", "readme/kobracontrol-dashboard", (1440, 1600)), ("store-files", "readme/kobracontrol-files", (1280, 940))]
 TILE = ("tile", "orca-cloud/kobracontrol-tile.png", 512)
@@ -131,7 +135,7 @@ def main():
         height = round(width * (box[3] - box[1]) / (box[2] - box[0]))
         panels[name] = (box, radius, (scene, theme, lang, width, height))
         scenes.add((scene, theme, lang, width, height))
-    plain = [(scene, theme, lang, *size) for scene, _stem, size in PLAIN for theme in ("light", "dark") for lang in ("en",)]
+    plain = [(scene, theme, lang, *size) for scene, _stem, size in PLAIN for theme in ("light", "dark") for lang in LANGS]
     exports = []
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
@@ -149,7 +153,7 @@ def main():
                                      art.width, art.height, size[0], size[1], note), path))
         for scene, stem, size in PLAIN:
             for theme in ("light", "dark"):
-                for lang in ("en",):
+                for lang in LANGS:
                     rel = "%s-%s-%s.png" % (stem, theme, lang.replace("_", "-"))
                     path, note = save(Image.open(out / shot_name(scene, theme, lang, *size)).convert("RGB"), rel)
                     exports.append(record(rel, "ui/tests/page/shots.mjs", "screenshot %s (%s, %s, %dx%d CSS px at %dx) of the built page with the mock printer%s"

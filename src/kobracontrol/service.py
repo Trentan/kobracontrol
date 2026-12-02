@@ -245,7 +245,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         return t
 
     def _reset_printer_state(self):   # caller holds self.lock (or is __init__): a printer switch
-        self.spools, self.bindings, self._last_slots = [], {}, None
+        self.spools, self.bindings, self._last_slots = [], {}, {}
         self._stock_missing_since = None
         self._units, self._feed_acks, self._capture = {}, {}, None
         if hasattr(self, "_details"):   # FilesMixin's per-printer file details
@@ -776,36 +776,67 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 printer.feed_filament(bid, slot, 3)
 
     def _follow_slots(self):
-        """spoolman_auto: when a slot's filament changes, bind the closest Spoolman spool (location only; the
-        printer is never written)."""
-        gen, conn, target = self._snapshot()
-        if not (conn and target and target.spoolman_url and target.spoolman_auto and conn.connected):
+        """spoolman_auto: when a slot's filament changes on a connected printer, bind the closest Spoolman spool
+        (location only; the printer is never written). Every open connection, not only the selected printer's: one
+        kept for a tracked print is followed under its own saved name."""
+        gen, current, target = self._snapshot()
+        if not (target and target.spoolman_url and target.spoolman_auto):
             return
+        for conn in list(self.connections.values()):
+            if conn.connected:
+                self._guard("spoolman", lambda c=conn: self._follow_one(gen, c, target, c is current))
+
+    def _changed_slots(self, conn):
+        """(slots, changed global indexes) of conn since its last sample; nothing changed on the first one."""
         slots = {s["global_index"]: s for s in self._data(conn)["slots"]}
         with self.lock:
-            previous, self._last_slots = self._last_slots, slots
+            previous = self._last_slots.get(conn.host)
+            self._last_slots = {**self._last_slots, conn.host: slots}
         if previous is None:
-            return
-        changed = [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+            return slots, []
+        return slots, [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+
+    def _follow_one(self, gen, conn, target, selected):
+        slots, changed = self._changed_slots(conn)
         if not changed:
             return
+        if selected:
+            name, others, prefix = target.name, target.others, ""
+        else:
+            opts = self.job_options(conn.host)
+            name, others, prefix = opts["printer_name"], opts["others"], opts["printer_name"] + ": "
         try:
-            self.cmd_spools()
-            for g in changed:
+            if selected:   # the tab's own spools and links, so the page shows the new link at once
+                self.cmd_spools()
                 with self.lock:
-                    bound = next((s for s in self.spools if s["id"] == self.bindings.get(g)), None)
-                    taken, spools = set(self.bindings.values()), list(self.spools)
-                taken |= {s["id"] for s in spools if sm.on_other_printer(s.get("location"), target.others)}
+                    spools, bindings = list(self.spools), dict(self.bindings)
+
+                def bind(g, sid, old):
+                    self.cmd_bind(g, sid)
+            else:
+                smc = self._spoolman(target)
+                spools = [sm.spool_view(s) for s in smc.spools()]
+                bindings = sm.bindings_from_locations(spools, name, others)
+
+                def bind(g, sid, old):
+                    smc.set_location(sid, sm.location_for(name, g))
+                    if old and old != sid:
+                        smc.set_location(old, "")
+            for g in changed:
+                bound = next((s for s in spools if s["id"] == bindings.get(g)), None)
+                taken = set(bindings.values()) | {s["id"] for s in spools if sm.on_other_printer(s.get("location"), others)}
                 score = sm.match_score(slots[g], bound) if bound else None
                 if score is not None and score < 60:
                     continue
                 pick = sm.best_spool(slots[g], spools, exclude=taken)
                 if pick:
-                    self.cmd_bind(g, pick["id"])
-                    self._notice(tr("S%d now uses Spoolman spool #%d (%s %s)") % (g + 1, pick["id"], pick["vendor"],
-                                                                                pick["name"]), gen)
+                    bind(g, pick["id"], bindings.get(g))
+                    bindings = {**{k: v for k, v in bindings.items() if v != pick["id"] and k != g}, g: pick["id"]}
+                    self._notice(prefix + tr("S%d now uses the Spoolman spool %s %s") % (g + 1, pick["vendor"],
+                                                                                         pick["name"]), gen)
         except (kobra.KobraError, sm.SpoolmanError, ValueError) as e:
-            self._notice(tr("Spoolman: %s") % e, gen)
+            self.log("kobracontrol: Spoolman auto-link on %s failed: %r" % (conn.host, e))
+            self._notice(prefix + tr("Spoolman: %s") % (sm.user_reason(e) if isinstance(e, sm.SpoolmanError) else e), gen)
 
     # ------------------------------------------------------------------ commands
 

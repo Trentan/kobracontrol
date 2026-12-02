@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
-import { OuiEmpty, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiEmpty, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { link as linkIcon, printer, refresh, settings } from '@orca-plugins/ui-foundation/src/icons';
 import CertFinder from './CertFinder.vue';
 import { s, openSettings, searchAgain, choosePrinter, tracker } from '../app/store';
@@ -56,7 +56,7 @@ async function connect() {
         <Button severity="secondary" :label="t('settings.searchAgain')" :loading="tracker.isBusy('search')" data-test="search-again" @click="searchAgain()"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
       </form>
       <!-- What the search said, word for word: for the odd case (a preset pointing at another device), not for every first run. -->
-      <details v-if="s.error" class="kc-disclose kc-first-why"><summary>{{ t('alert.more') }}</summary><p class="oui-meta" data-test="fr-target-why">{{ s.error }}</p></details>
+      <OuiDisclosure v-if="s.error" class="kc-first-why" :title="t('alert.more')"><p class="oui-meta" data-test="fr-target-why">{{ s.error }}</p></OuiDisclosure>
     </template>
   </OuiPanel>
 </template>

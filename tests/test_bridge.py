@@ -328,6 +328,20 @@ class PrintFlow(Base):
         self.fake.reply("file", "listLocal", {"records": [{"filename": "cube.gcode", "size": 0, "timestamp": 2}]}, code=200)
         self.assertEqual(self.run_cmd("bridge_start", id=pending["id"])["result"], {"started": "cube.gcode"})
 
+    def test_one_waiting_print_per_printer(self):
+        other = {"id": "b" * 16, "name": "b.gcode", "size": 1, "host": "10.0.0.99", "task": {}, "at": time.time()}
+        self.svc.bridge_pending = {"10.0.0.99": other}   # printer B's waiting print, sent while B was selected
+        self.upload(True)
+        mine = self.svc.bridge_pending_for(self.fake.host)
+        self.assertEqual(mine["name"], "cube.gcode")
+        self.assertEqual(self.svc.bridge_pending_for("10.0.0.99")["id"], other["id"])   # not replaced
+        self.svc.send_file(self.fake.host, self.path, "b")   # same name, other printer: B's print stays
+        self.assertIsNotNone(self.svc.bridge_pending_for("10.0.0.99"))
+        self.assertIn("error", self.run_cmd("bridge_start", id=other["id"]))   # B's print never starts on A
+        self.assertEqual(self.run_cmd("bridge_cancel", id=mine["id"])["result"], {"cancelled": True})
+        self.assertIsNone(self.svc.bridge_pending_for(self.fake.host))
+        self.assertIsNotNone(self.svc.bridge_pending_for("10.0.0.99"))
+
     def test_no_printer_selected(self):
         self.svc.target = None
         with self.assertRaises(bridge.Refused) as e:

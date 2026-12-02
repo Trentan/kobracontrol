@@ -86,6 +86,23 @@ class ClientTests(unittest.TestCase):
         with self.assertRaisesRegex(sm.SpoolmanError, "can't reach"):
             sm.Spoolman(url, timeout=1).connect()
 
+    def test_page_reasons_carry_no_address_or_code(self):
+        bad = FakeSpoolmanServer(fail=500)
+        self.addCleanup(bad.close)
+        try:
+            sm.Spoolman(bad.url).connect()
+        except sm.SpoolmanError as e:
+            self.assertEqual(sm.user_reason(e), "Spoolman refused the change")
+        dead = FakeSpoolmanServer()
+        url = dead.url
+        dead.close()
+        try:
+            sm.Spoolman(url, timeout=1).connect()
+        except sm.SpoolmanError as e:
+            self.assertEqual(sm.user_reason(e), "Spoolman did not answer")
+        self.assertEqual(sm.user_reason(sm.SpoolmanError("HTTP 404", "not_found")), "Spoolman no longer has that spool")
+        self.assertEqual(sm.user_reason(TimeoutError("timed out")), "Spoolman did not answer")
+
     def test_ids_are_integers(self):
         with self.assertRaises(ValueError):
             sm.Spoolman(self.srv.url).use_weight("1; drop", 1)

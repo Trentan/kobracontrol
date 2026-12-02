@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import KcAlert from './KcAlert.vue';
 import { check, eye, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker } from '../app/store';
+import { printers } from '../app/printers';
 import { ask } from '../core/dialog';
 import { t, tn, fmt } from '../core/i18n';
 import type { UsageEntry } from '../app/types';
@@ -24,12 +25,18 @@ const slotName = (g: number | string) => {
   const n = sl ? sl.index + 1 : Number(g) + 1;
   return sl && sl.box_id >= 0 ? `${t('ace.unit', { n: sl.box_id + 1 })} · ${t('slot.name', { n })}` : t('slot.name', { n });
 };
+// The spool by its name when the spool list knows it; a Spoolman number is never shown.
+const spoolName = (e: UsageEntry) => {
+  if (e.spool == null) return t('usage.noSpool');
+  const sp = s.spools.find(x => x.id === e.spool);
+  return sp ? `${sp.vendor} ${sp.name}`.trim() : t('usage.spool');
+};
 const open = ref(false);
 watch(() => failed.value.length, n => { if (!n) open.value = false; });
 const first = computed(() => {
   const e = failed.value[0];
   if (!e) return '';
-  return [fileName(e.file), `${fmt.number(e.grams ?? 0, 1)} g`, e.spool != null ? t('usage.spool', { id: e.spool }) : t('usage.noSpool'), e.error,
+  return [printers.value.length > 1 ? e.printer_name : '', fileName(e.file), `${fmt.number(e.grams ?? 0, 1)} g`, spoolName(e), e.error,
     failed.value.length > 1 ? t('usage.more', { n: failed.value.length - 1 }) : ''].filter(Boolean).join(' · ');
 });
 
@@ -64,18 +71,18 @@ async function ack(e: UsageEntry) {
       <template #title><span id="usage-h">{{ t('usage.title') }}</span></template>
       <template #meta><span class="oui-chip" data-tone="warn">{{ tn('usage.count', failed.length) }}</span></template>
       <div class="oui-table-wrap">
-        <table class="kc-table">
+        <table class="oui-table kc-table uc-table" data-dense>
           <thead><tr><th scope="col">{{ t('usage.col.file') }}</th><th scope="col">{{ t('usage.col.slot') }}</th><th scope="col" class="oui-num">{{ t('usage.col.grams') }}</th>
             <th scope="col">{{ t('usage.col.spool') }}</th><th scope="col">{{ t('usage.col.when') }}</th><th scope="col">{{ t('usage.col.why') }}</th>
             <th scope="col" class="oui-end"><span class="oui-sr">{{ t('usage.col.action') }}</span></th></tr></thead>
           <tbody>
             <tr v-for="e in failed" :key="e.id">
-              <td class="uc-file"><span class="oui-strong">{{ fileName(e.file) }}</span><div class="oui-meta">{{ e.printer_name || e.printer }}</div></td>
+              <td class="uc-file" data-row><span class="oui-strong">{{ fileName(e.file) }}</span><div class="oui-meta">{{ e.printer_name || e.printer }}</div></td>
               <td>{{ slotName(e.slot) }}</td>
               <td class="oui-num">{{ fmt.number(e.grams ?? 0, 1) }} g</td>
-              <td :class="{ 'oui-muted': e.spool == null }">{{ e.spool != null ? '#' + e.spool : t('usage.noSpool') }}</td>
+              <td :class="{ 'oui-muted': e.spool == null }">{{ spoolName(e) }}</td>
               <td>{{ when(e) }}</td>
-              <td class="oui-meta uc-why">{{ e.error }}</td>
+              <td class="oui-meta uc-why" data-row>{{ e.error }}</td>
               <td class="oui-end"><Button size="small" severity="secondary" :label="t('usage.ack')" :loading="tracker.isBusy(`ack:${e.id}`)"
                           :aria-label="t('usage.ackLabel', { slot: slotName(e.slot), file: fileName(e.file) })" :data-focus-key="`ack:${e.id}`" :data-ack="e.id" @click="ack(e)">
                 <template #icon><OuiIcon :icon="check" :size="14" /></template></Button></td>
@@ -86,14 +93,15 @@ async function ack(e: UsageEntry) {
     </OuiPanel>
 
     <!-- What was marked checked recently, whether or not anything is still unconfirmed. -->
-    <details v-if="u?.acknowledged.length" class="kc-disclose uc-history" data-test="usage-recent"><summary>{{ t('usage.recent', { total: u.acknowledged_total }) }}</summary>
+    <OuiDisclosure v-if="u?.acknowledged.length" class="uc-history" :title="t('usage.recent', { total: u.acknowledged_total })" data-test="usage-recent">
       <ul class="oui-meta uc-recent"><li v-for="e in u.acknowledged" :key="e.id">{{ fileName(e.file) }} · {{ slotName(e.slot) }} · {{ fmt.number(e.grams ?? 0, 1) }} g ·
-        {{ t('usage.checkedAt', { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') }) }}</li></ul></details>
+        {{ t('usage.checkedAt', { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') }) }}</li></ul></OuiDisclosure>
   </div>
 </template>
 
 <style>
 .uc-file, .uc-why { overflow-wrap: anywhere; max-width: 260px; }
+@media (max-width: 600px) { .uc-table :is(.uc-file, .uc-why) { max-width: none; } }
 .uc-alerts:empty { display: none; }   /* no stack gap for an empty live region; it comes back with its first message */
 .uc-history { padding-inline: var(--oui-s2); }
 .uc-recent { margin: 0; padding-inline-start: var(--oui-s4); }

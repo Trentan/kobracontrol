@@ -476,7 +476,8 @@ class UsageMixin:
                                                       job.others)
         except (sm.SpoolmanError, OSError, ValueError) as e:
             self.ledger.retry_later(job)
-            self._job_notice(job, tr("Spoolman usage for %s waits for a retry: %s") % (job.path, e))
+            self.log("kobracontrol: Spoolman not reachable for %s: %r" % (job.path, e))
+            self._job_notice(job, tr("Spoolman usage for %s waits for a retry: %s") % (job.path, sm.user_reason(e)))
             return
         job.bindings = bindings
         self._share_print(job, bindings)
@@ -495,9 +496,11 @@ class UsageMixin:
             try:
                 client.use_weight(sid, grams)
             except (sm.SpoolmanError, OSError, ValueError) as e:
-                self.ledger.end_use(job, slot, False, str(e))
-                self._job_notice(job, tr("Spoolman may not have recorded %s g on spool #%d (S%d): %s. Check spool #%d before "
-                             "adding it by hand; kobracontrol won't repeat it.") % (round(grams, 2), sid, slot + 1, e, sid))
+                self.log("kobracontrol: Spoolman use of spool %d for %s failed: %r" % (sid, job.path, e))
+                why = sm.user_reason(e)
+                self.ledger.end_use(job, slot, False, why)
+                self._job_notice(job, tr("Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman "
+                             "before adding it by hand; kobracontrol won't repeat it.") % (round(grams, 2), slot + 1, why))
                 if job.per_slot:
                     self.ledger.retry_later(job)
                 return
