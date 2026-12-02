@@ -42,7 +42,7 @@ const tabs = computed(() => [
   </OuiAppBar>
 
   <!-- One main landmark; each view inside it is the tab panel of its tab: page header, the page's messages, content. -->
-  <main class="kc-main" :data-fill="s.tab === 'files' || undefined">
+  <main class="kc-main">
     <div v-show="s.tab === 'dash'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-dash" data-view="dash"><Dashboard /></div>
     <div v-show="s.tab === 'stock'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-stock" data-view="stock"><StockView /></div>
     <!-- Files is there while its tab is open: the printer is asked for its files when the tab is opened. -->

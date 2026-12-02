@@ -4,6 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **The page is back inside its size budget.** 0.21.0 shipped a page 5 kB over Kobra Control's own limit (90% of what OrcaSlicer's Windows view takes). The translations now ship packed in the English key order, so the page is about 83 kB smaller.
+- **Two Anycubic Cloud printers can each be renamed** in Settings > Printers without "Another printer has this address".
+- Files tab: the file browser takes the window's height under the page; in a narrow window it grows with its content and the page is the only scroll.
+- Search and address fields no longer get spelling correction or auto-capitals.
+
+### Changed
+
+- Shared Orca UI foundation 5.17.2.
+
 ## [0.21.0] - 2026-12-02
 
 ### Fixed

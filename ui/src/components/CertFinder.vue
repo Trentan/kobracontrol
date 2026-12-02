@@ -30,7 +30,7 @@ async function find() {
 <template>
   <OuiFormRow :label="t('cert.path')" :for="`${props.idPrefix}-cert-path`" stacked>
     <div class="oui-row cf-row">
-      <InputText :id="`${props.idPrefix}-cert-path`" v-model="path" :placeholder="t('cert.pathPh')" class="cf-path oui-mono" :aria-describedby="`${props.idPrefix}-cert-why`" @keydown.enter="find" />
+      <InputText :id="`${props.idPrefix}-cert-path`" v-model="path" :placeholder="t('cert.pathPh')" class="cf-path oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :aria-describedby="`${props.idPrefix}-cert-why`" @keydown.enter="find" />
       <Button :label="t('cert.find')" :loading="tracker.isBusy('cert')" :disabled="blocked" :data-focus-key="`${props.idPrefix}-cert`" data-test="find-cert" @click="find">
         <template #icon><OuiIcon :icon="search" :size="14" /></template></Button>
     </div>

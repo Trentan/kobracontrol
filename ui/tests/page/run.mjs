@@ -1873,13 +1873,19 @@ for (const [width, height] of [[420, 900], [720, 560]]) {
   assert(d.top >= scroll.bottom - 0.5, 'the details are under the list: ' + d.top + ' / ' + scroll.bottom);
   const row = fileRow('f.gcode').getBoundingClientRect();
   assert(scroll.height >= 44 && row.top >= scroll.top - 0.5 && row.bottom <= scroll.bottom + 0.5, 'the selected file is still on screen in the list: list ' + scroll.height + ' px, row ' + row.top + '-' + row.bottom + ' in ' + scroll.top + '-' + scroll.bottom);
-  assert(d.bottom <= box.bottom + 0.5 && d.height <= box.height * 0.6, 'the details keep to their share of the browser: ' + d.height + ' of ' + box.height);
-  assert(detail.scrollHeight > detail.clientHeight, 'and scroll inside it');
+  // fill: a narrow or short window has no room for both panes, so the browser grows with its content and the page is
+  // the one scroller (foundation 5.17.2); else the details keep to their share and scroll inside it.
+  const grows = !!q('.oui-files[data-grow]', files);
+  if (grows) assert(detail.scrollHeight <= detail.clientHeight + 1, 'the details do not scroll inside the scrolling page');
+  else {
+    assert(d.bottom <= box.bottom + 0.5 && d.height <= box.height * 0.6, 'the details keep to their share of the browser: ' + d.height + ' of ' + box.height);
+    assert(detail.scrollHeight > detail.clientHeight, 'and scroll inside it');
+  }
   const q0 = byTest('files-q').getBoundingClientRect();
   assert(q0.height > 20 && q0.bottom <= scroll.top + 0.5, 'the search field is whole, above the table: ' + q0.bottom + ' / ' + scroll.top);
   byTest('print-start').scrollIntoView({block: 'nearest'}); await settle();
   const start = byTest('print-start').getBoundingClientRect(), now = detail.getBoundingClientRect();
-  assert(start.top >= now.top - 0.5 && start.bottom <= now.bottom + 0.5, 'Start printing can be reached by scrolling the details');
+  assert(grows ? start.top >= 0 && start.bottom <= innerHeight + 0.5 : start.top >= now.top - 0.5 && start.bottom <= now.bottom + 0.5, 'Start printing can be reached by scrolling');
 `, { size: [width, height] });
 }
 
