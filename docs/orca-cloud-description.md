@@ -37,7 +37,7 @@ The printer's files with time, layers and filament, a warning when a slot holds 
 
 1. Subscribe, open the plugin list (macOS: File > Plugins; Windows/Linux: ▾ next to File > Plugins) and tick Activate on Kobra Control.
 2. Turn on LAN mode on the printer. The Kobra Control tab finds it.
-3. To print from OrcaSlicer's Print dialog: tick Preferences > Developer > Experimental Features > Use printer agents, restart, set the preset's Printer Agent to `kobracontrol`.
+3. To print from OrcaSlicer: select your Kobra printer preset and save the printer and process presets Kobra Control fills in. Print then opens Kobra Control's print setup and starts the print. No OrcaSlicer setting to turn on; printer agent mode is optional (Device tab).
 4. Something not working? Settings > Requirements > Check again tests the printer, its login, Spoolman, Anycubic Cloud and OrcaSlicer's permissions in one go, with Allow for a missing permission.
 
 ## Privacy

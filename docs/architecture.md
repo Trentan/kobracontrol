@@ -110,9 +110,11 @@ Only `plugin.py` imports `orca`, so everything else is tested without OrcaSlicer
 
 | Name | OrcaSlicer type | Where it shows |
 |---|---|---|
-| Anycubic Kobra X (kobracontrol) | Printer agent, id `kobracontrol` | Printer preset > Printer Agent; then Print, Send and the Device tab |
+| Anycubic Kobra X (kobracontrol) | Printer agent, id `kobracontrol` (optional) | Printer preset > Printer Agent, with OrcaSlicer's printer agents on; then its Print dialog and the Device tab |
 | Kobra Control | Pages | a tab next to Prepare / Preview / Device |
+| Kobra print setup | Slicing pipeline, `psGCodePostProcess` | Process > Others > Slicing Pipeline Plugin (Automagic adds it). Print and Send to the upload bridge only: opens the print setup window, writes `; kobracontrol_setup = {"id": ...}` at the end of the G-code; the bridge prints with that choice. Export is untouched. |
 | Check Kobra X connection | Script | Plugins > Run |
+| Sync Kobra slots to project filaments | Script | Plugins > Run; the tab's Sync to project (`sync_project` message) does the same |
 | Find Anycubic certificate | Script | Plugins > Run |
 
 ## Connection

@@ -21,7 +21,7 @@
 
 ## ✨ O que faz
 
-O Kobra Control (`kobracontrol`) é um plugin do OrcaSlicer 2.5 para impressoras Anycubic com modo LAN: a Kobra X e, em caráter experimental, a Kobra 3, Kobra 3 V2, Kobra 3 Max, Kobra S1, Kobra S1 Max e Kobra 4. Ele fala direto com a impressora pela rede local e registra um agente de impressora no OrcaSlicer, então os diálogos Print e Send e a aba Device do próprio OrcaSlicer funcionam com a impressora. Ele também cria a aba **Kobra Control**, com painel, câmera, os slots de filamento do ACE, os arquivos da impressora e o Spoolman. Não precisa de conta na nuvem nem de pacotes Python extras; uma conexão opcional pela Anycubic Cloud atende impressoras sem modo LAN.
+O Kobra Control (`kobracontrol`) é um plugin do OrcaSlicer 2.5 para impressoras Anycubic com modo LAN: a Kobra X e, em caráter experimental, a Kobra 3, Kobra 3 V2, Kobra 3 Max, Kobra S1, Kobra S1 Max e Kobra 4. Ele fala direto com a impressora pela rede local, e o Imprimir e o Enviar do próprio OrcaSlicer chegam à impressora por ele sem mudar nenhuma configuração do OrcaSlicer: o Kobra Control abre a janela de preparação dele e inicia a impressão. O modo de agentes de impressora do OrcaSlicer é opcional; com ele ligado, a aba Device também funcionam com a impressora. Ele também cria a aba **Kobra Control**, com painel, câmera, os slots de filamento do ACE, os arquivos da impressora e o Spoolman. Não precisa de conta na nuvem nem de pacotes Python extras; uma conexão opcional pela Anycubic Cloud atende impressoras sem modo LAN.
 
 <p align="center">
   <picture>
@@ -127,7 +127,9 @@ O Kobra Control é um projeto independente. Não é feito nem mantido pela Anycu
 
 | Recurso | O que você tem |
 |---|---|
-| Agente de impressora | O id do agente é `kobracontrol`. Depois do diálogo Print do OrcaSlicer, abre a janela de preparação do próprio Kobra Control, então são dois diálogos: o OrcaSlicer não tem como substituir o dele. A janela parte da escolha do OrcaSlicer e mostra o slot de cada filamento (só o mesmo material, com a bobina do Spoolman) e as opções de impressão, e envia exatamente isso. O Send usa só o diálogo do OrcaSlicer. Antes de enviar, ele lê o G-code fatiado e avisa quando falta o bloco de configurações ou uma imagem de prévia em PNG. |
+| Imprimir e Enviar | Fatie e clique em **Imprimir**: abre a janela de preparação do Kobra Control (o slot de cada filamento, só o mesmo material, com a bobina do Spoolman, e as opções de impressão) e depois o pequeno diálogo de envio do próprio OrcaSlicer. **Enviar e imprimir** inicia a impressão na hora com essa escolha e registra o filamento no Spoolman; **Cancelar** não envia nada; **Exportar G-code** nunca é alterado. O Kobra Control configura isso sozinho: aponta o perfil da sua impressora Kobra para a ponte de envio dele e adiciona **Kobra print setup** ao perfil de processo (salve os dois). Antes de enviar, ele lê o G-code fatiado e avisa quando falta o bloco de configurações ou uma imagem de prévia em PNG. |
+| Sincronizar com o projeto | **Sincronizar com o projeto** no cartão Filamento (ou **Plugins > Run**) define os filamentos do projeto a partir de cada slot carregado dos ACEs e do suporte de carretel, na ordem de impressão, com o perfil que o cartão de cada slot mostra. Slots vazios são pulados e nenhum filamento do projeto é apagado. No OrcaSlicer 2.5 as cores e o número de filamentos são ajustados à mão (a mensagem avisa quando); um OrcaSlicer com ferramentas de plugin ajusta isso também. |
+| Agente de impressora (opcional) | Com **Use printer agents instead of print hosts** ligado no OrcaSlicer, o id do agente é `kobracontrol`. Depois do diálogo Print do OrcaSlicer, abre a janela de preparação do próprio Kobra Control, então são dois diálogos: o OrcaSlicer não tem como substituir o dele. A janela parte da escolha do OrcaSlicer e mostra o slot de cada filamento (só o mesmo material, com a bobina do Spoolman) e as opções de impressão, e envia exatamente isso. O Send usa só o diálogo do OrcaSlicer. Antes de enviar, ele lê o G-code fatiado e avisa quando falta o bloco de configurações ou uma imagem de prévia em PNG. |
 | Aba Device | Status, temperaturas, pausar, retomar, parar, luz, ventoinha, velocidade e câmera na aba Device do próprio OrcaSlicer. Os slots do ACE aparecem ali como slots de filamento, com sincronização e mapeamento no diálogo de impressão. |
 | Painel | A impressão com o progresso e as ações, os slots de filamento, um módulo Controles (temperaturas, ventilador, modo de velocidade, luz), a câmera (no alto à direita por padrão), movimentos e homing e o painel Impressora. Um controle desligado diz o motivo na dica dele. Os avisos ocupam uma linha cada (**Detalhes** mostra o resto) e fecham com um clique; um aviso fechado só volta para um problema novo ou diferente. |
 | Seu painel | **Editar layout** no Painel: arraste widgets para movê-los, arraste bordas ou cantos para redimensionar, remova, adicione da lista (também uma leitura de Temperaturas, um registro de Atividade com o que você pediu à impressora e o que ela respondeu, e um atalho para Arquivos) e ajuste os que têm configurações (formato da câmera, linhas do registro, leituras mostradas). Guarde vários layouts com nome e alterne entre eles. Os layouts ficam salvos nas configurações do Kobra Control. |
@@ -139,7 +141,7 @@ O Kobra Control é um projeto independente. Não é feito nem mantido pela Anycu
 | Funciona com o Spooler | O [Spooler](https://github.com/bloodf/spooler) transforma seus filamentos do Spoolman em perfis de filamento do OrcaSlicer. Com ele instalado, a aba Estoque mostra o estoque do Spooler. O Kobra Control também funciona ao lado do [Print Calculator](https://github.com/bloodf/orca_print_calculator). |
 | Várias impressoras | **Ajustes > Impressoras**: salve cada Kobra que você usa (nome e endereço, ou uma impressora da Anycubic Cloud), renomeie ou remova, ou adicione uma que **Procurar impressoras** encontrou na sua rede ou na sua conta da nuvem. Escolha a impressora em uso no seletor da barra superior ou ao lado de **Iniciar impressão** na configuração de impressão; o Painel, a câmera, os slots, os controles, Arquivos, Imprimir e Enviar seguem essa escolha, que fica lembrada. Sem impressoras salvas, o Kobra Control funciona com uma impressora, como antes. |
 | Ajustes | Seis páginas: Conexão (nome, endereço, certificado, Anycubic Cloud), Impressoras (as impressoras salvas), Impressão (padrões de impressão, câmera e caminho do `ffmpeg`), Spoolman, Ponte de envio e Geral. Uma chave salva na hora; o que você digita espera por **Salvar ajustes**. Em Geral ficam os Requisitos, uma lista só (a impressora na rede, o login nela, o certificado, os printer agents do OrcaSlicer, o Spoolman, a Anycubic Cloud, o ffmpeg, o Anycubic Slicer Next, o Spooler) que diz OK, Requer atenção ou Opcional para cada um, com o que fazer e **Permitir** para uma permissão do OrcaSlicer que falte; **Verificar de novo** faz uma passada só de leitura por tudo. O idioma também fica ali. Se a impressora apresentar um certificado TLS diferente do anterior, todas as abas mostram um aviso. |
-| Plugins > Run | **Check printer connection** informa certificado, credenciais, MQTT e versão do firmware. **Find Anycubic certificate** procura o certificado de cliente e informa o resultado. |
+| Plugins > Run | **Check printer connection** informa certificado, credenciais, MQTT e versão do firmware. **Sync Kobra slots to project filaments** faz o mesmo que Sincronizar com o projeto. **Find Anycubic certificate** procura o certificado de cliente e informa o resultado. |
 
 Não há suporte para: console de G-code (o protocolo LAN da impressora não tem), a câmera pela Anycubic Cloud e modelos Kobra sem nenhuma rede (a Kobra original, Kobra Go e Neo).
 
@@ -150,8 +152,8 @@ Não há suporte para: console de G-code (o protocolo LAN da impressora não tem
 2. Abra a aba **Kobra Control**. Ela procura a impressora sozinha. Na primeira vez, o OrcaSlicer pergunta uma vez se o kobracontrol pode se conectar àquele endereço. Permita.
 3. Use o **Painel** para acompanhar a impressão, definir temperaturas, ligar a câmera com **Ligar** e alimentar, recolher ou secar filamento.
 4. Para imprimir um arquivo guardado na impressora, abra **Arquivos**, pressione **Imprimir** no arquivo, confira o painel e pressione **Iniciar impressão**.
-5. Para enviar impressões pelo próprio OrcaSlicer, abra **Preferences > Developer > Experimental Features**, marque **Use printer agents instead of print hosts** e reinicie o OrcaSlicer. Depois, em uma cópia do seu perfil de impressora da Kobra X, defina **Printer Agent** como `kobracontrol` e o endereço como o IP da impressora.
-6. Execute **Plugins > Check printer connection**. Depois, no diálogo de impressão do OrcaSlicer, sincronize os slots do ACE, associe cada filamento a um slot e envie a impressão.
+5. Para imprimir pelo próprio OrcaSlicer, selecione o perfil da sua impressora Kobra. O Kobra Control aponta esse perfil para a ponte de envio dele e adiciona **Kobra print setup** ao perfil de processo; salve os dois perfis quando o OrcaSlicer os marcar como alterados. Clique em **Sincronizar com o projeto** no cartão Filamento para trazer os filamentos da impressora para o projeto.
+6. Fatie e clique em **Imprimir**. Confira o slot de cada filamento na janela de preparação do Kobra Control e escolha **Enviar e imprimir** no diálogo de envio do OrcaSlicer: a impressão começa.
 
 <p align="center">
   <picture>
@@ -160,7 +162,7 @@ Não há suporte para: console de G-code (o protocolo LAN da impressora não tem
   </picture>
 </p>
 
-Os passos 5 e 6 são opcionais. Sem eles a aba funciona sozinha, por exemplo ao lado do Kobralink ou de outra ponte Moonraker que o seu perfil de impressora já usa, e Print, Send e a aba Device do OrcaSlicer continuam usando o agente do próprio perfil.
+O modo **Use printer agents instead of print hosts** do OrcaSlicer não é necessário. Ligue-o só se quiser o diálogo Print e a aba Device do próprio OrcaSlicer (veja [docs/setup.md](docs/setup.md), seção 9, em inglês). Um perfil de impressora que já envia para outro lugar, o Kobralink ou outra ponte Moonraker por exemplo, fica como está: a aba funciona sozinha e o OrcaSlicer continua usando o host desse perfil.
 
 A aba procura a impressora nesta ordem: o endereço em **Ajustes**, se você definiu um; o endereço que ela encontrou antes para o perfil de impressora selecionado; o endereço do próprio perfil, se uma impressora Anycubic em modo LAN responder ali; e por fim uma busca na rede local (SSDP, do jeito que o Anycubic Slicer Next encontra impressoras). Uma impressora encontrada pela busca só é usada depois que você a escolhe.
 
@@ -234,9 +236,9 @@ O endereço é de outro aparelho, muitas vezes uma ponte como o Kobralink, ou o 
 </details>
 
 <details>
-<summary>O perfil de impressora não tem o Printer Agent kobracontrol.</summary>
+<summary>Preciso ligar o "Use printer agents instead of print hosts" do OrcaSlicer?</summary>
 
-**Use printer agents instead of print hosts** está desligado. Ligue em **Preferences > Developer > Experimental Features** e reinicie o OrcaSlicer.
+Não. Imprimir e Enviar passam pela preparação de impressão Kobra e pela ponte de envio sem ele. Ligue só se quiser o diálogo Print e a aba Device do próprio OrcaSlicer para a impressora: marque em **Preferences > Developer > Experimental Features**, reinicie o OrcaSlicer e defina **Printer Agent** como `kobracontrol` numa cópia do seu perfil de impressora Anycubic.
 </details>
 
 <details>
@@ -244,8 +246,8 @@ O endereço é de outro aparelho, muitas vezes uma ponte como o Kobralink, ou o 
 
 A impressora não tem servidor OctoPrint, então uma impressora física do tipo OctoPrint apontada para o endereço da própria impressora não a alcança. Dois caminhos:
 
-- **Imprimir pelo agente de impressora do Kobra Control** (recomendado). Remova essa impressora física, marque **Use printer agents instead of print hosts** em **Preferences > Developer > Experimental Features**, reinicie o OrcaSlicer e defina **Printer Agent** como `kobracontrol` numa cópia do seu perfil de impressora da Kobra X. O endereço da impressora é opcional ali: o Kobra Control encontra a impressora na rede.
-- **Manter a impressora física OctoPrint, mas apontá-la para o Kobra Control.** Na aba Kobra Control abra **Ajustes > Ponte de envio**, ligue a ponte e copie os dois valores que ela mostra (cada um tem um botão **Copiar**) para a impressora física: **Hostname, IP or URL** `127.0.0.1:8765` (não o IP da impressora) e **API Key / Password** a chave da ponte. Clique em **Test**. Enviar e imprimir então espera na aba Kobra Control até você clicar em **Iniciar impressão**.
+- **Deixar o Kobra Control configurar** (recomendado). Apague **Hostname, IP or URL** nessa impressora física. O Kobra Control então aponta o perfil para a ponte de envio dele e adiciona Kobra print setup ao perfil de processo; salve os dois perfis.
+- **Apontar para o Kobra Control à mão.** Na aba Kobra Control abra **Ajustes > Ponte de envio** e copie os dois valores que ela mostra (cada um tem um botão **Copiar**) para a impressora física: **Hostname, IP or URL** `127.0.0.1:8765` (não o IP da impressora) e **API Key / Password** a chave da ponte. Clique em **Test**. Adicione **Kobra print setup** em Processo > Outros > **Slicing Pipeline Plugin** para que Enviar e imprimir comece com os seus slots; sem isso, Enviar e imprimir espera na aba Kobra Control até você clicar em **Iniciar impressão**.
 
 O Painel avisa, com um botão para a ponte de envio, quando o perfil de impressora Anycubic selecionado envia para o OctoPrint.
 </details>
