@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Changed
+- Shared Orca UI foundation 5.15.3 (dependency update; no visible change on the page).
 
 ### Added
 
