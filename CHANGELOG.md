@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-12-02
 ### Fixed
 - **The Prepare tab's printer sync keeps the Kobra Control preset.** The printer reports no nozzle, so OrcaSlicer read a 0.0 mm nozzle, found no preset for it and switched to a system preset without the kobracontrol agent; the Device tab then lost the printer. The status now carries the selected preset's nozzle diameter and the printer's model. Before the printer answers, the Device tab entry takes the preset's model instead of "Anycubic Kobra X", so a Kobra S1 is no longer offered a Kobra X preset.
 - **Saved printers no longer share each other's spools.** A printer no longer binds, books or moves spools linked to another saved printer through the model-name rule ("Anycubic Kobra X S<n>") when that is the other printer's name, and the automatic spool follower never takes a spool that sits on another saved printer. Saved printers get unique names ("Shop", "Shop 2") and an address or cloud printer is saved once.
