@@ -452,6 +452,15 @@ class IdleCommands(Base):
         self.assertEqual(self.run_cmd("unbind", slot=0)["result"]["bindings"], {})
         self.assertEqual(FakeSpoolman.locations[7], "")
 
+    def test_a_renamed_printer_keeps_its_spools(self):
+        """PRINTERS-CRUD: Settings > Printers renames "Anycubic Kobra X" to "Shop": its Spoolman links move with it."""
+        self.run_cmd("bind", slot=0, spool_id=7)
+        moved = self.svc.relink_renamed("http://spoolman.invalid", {"Anycubic Kobra X": "Shop"})
+        self.assertEqual((moved, FakeSpoolman.locations[7]), (1, "Shop S1"))
+        self.assertEqual(self.svc.relink_renamed("http://spoolman.invalid", {"Other": "Desk"}), 0)   # not its link
+        self.assertEqual(FakeSpoolman.locations[7], "Shop S1")
+        self.assertEqual(self.svc.relink_renamed("", {"Shop": "Desk"}), 0)   # no Spoolman: nothing to move
+
     def test_agent_call_for_host(self):
         self.svc.call(self.fake.host, "set_light", on=False)
         self.assertEqual(wait(lambda: self.sent("light", "control"))[0]["data"]["status"], 0)

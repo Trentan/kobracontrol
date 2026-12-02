@@ -88,8 +88,8 @@ if (SCN.startsWith('videos')) {
     video('cable_clips_x12', '20261114181500', 6, 2 * 86400, 0, 156), video('vase_spiral_tall', '20261110090000', 5, 6 * 86400, 3725, 1310000000)]});
   await sleep(200);
 }
-if (SCN === 'videos-delete') { document.querySelector('[data-file^="cable_clips"]').click(); await sleep(100);
-  [...document.querySelectorAll('.oui-files-bar button')].pop().click(); await until(() => document.querySelector('.p-dialog')); }
+if (SCN === 'videos-delete') { document.querySelector('[data-file^="cable_clips"] input[type=checkbox]').click(); await sleep(100);
+  document.querySelector('.oui-files-bar .p-button-danger').click(); await until(() => document.querySelector('.p-dialog')); }
 if (SCN === 'files-multi') { document.querySelector('.oui-files-table thead input').click(); await sleep(100); }
 if (SCN === 'files') {
   document.querySelector('[data-file]').click(); await sleep(100);
@@ -169,6 +169,7 @@ const SCENES = (process.env.SCENES ? JSON.parse(process.env.SCENES) : [
 const dir = await mkdtemp(join(tmpdir(), 'kobra-shots-'));
 const browser = await launch();
 const metrics = [];
+const problems = [];   // scroll inside a scroll (SCROLL.md)
 try {
   for (const [scn, theme, lang, width, height, scale = 1] of SCENES) {
     const file = join(dir, `${scn}.html`);
@@ -197,18 +198,33 @@ try {
         if (!b) return [c.dataset.widget, 0, 0, false]; const pr = p.getBoundingClientRect(), pad = parseFloat(getComputedStyle(b).paddingBottom);
         const bottom = Math.max(...[...b.children].map(k => k.getBoundingClientRect().bottom), b.getBoundingClientRect().top + pad);
         return [c.dataset.widget, Math.round(c.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height), Math.round(bottom - pr.top + pad), b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1]; });
+      // One scroll owner per view (SCROLL.md): every element that scrolls (overflow auto/scroll and more content than
+      // room), and those with a scrolling ancestor, which is a scroll inside a scroll. ALLOWED_INNER are the bounded,
+      // intended ones: the Stock list (sticky header), the file browser list, popovers, menus and dialogs.
+      const scrolls = e => { const cs = getComputedStyle(e); return /(auto|scroll)/.test(cs.overflowY + cs.overflowX)
+        && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1); };
+      const ALLOWED_INNER = '.sc-wrap, .oui-fb-list, .oui-fb-scroll, .p-popover, .p-select-overlay, .p-dialog, .oui-match-list, .oui-spick, .p-menu';
+      const label = e => e.tagName + (e.id ? '#' + e.id : '') + '.' + String(e.className).split(' ').filter(Boolean).slice(0, 2).join('.');
+      const scrollers = [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && scrolls(e));
+      const nested = scrollers.filter(e => !e.closest(ALLOWED_INNER) && scrollers.some(a => a !== e && a.contains(e)))
+        .map(e => label(e) + ' in ' + scrollers.filter(a => a !== e && a.contains(e)).map(label).join(' < '));
+      const docScroll = document.documentElement.scrollHeight > innerHeight + 1;
+      const shellScroll = scrollers.filter(e => !e.closest(ALLOWED_INNER)).map(label);
       const b = document.querySelector('.p-button'); const cs = b ? getComputedStyle(b) : null;
       return { overflowX: document.documentElement.scrollWidth > innerWidth, clipped, scrollWidth: document.documentElement.scrollWidth, innerWidth, overflowing: over,
         dom: document.getElementsByTagName('*').length, lang: document.documentElement.lang, dark: document.documentElement.classList.contains('orca-dark'),
         bodyFont: getComputedStyle(document.body).fontSize, buttonRadius: cs && cs.borderRadius, buttonFont: cs && cs.fontSize,
-        natural, violations: __t.violations, errors: __t.errors, rejections: __t.rejections }; })()`);
+        natural, nested, doubleScroll: docScroll && shellScroll.length ? shellScroll : [], violations: __t.violations, errors: __t.errors, rejections: __t.rejections }; })()`);
     const name = `kobra-${scn}-${theme}-${lang}-${width}x${height}.png`;
     await writeFile(join(OUT, name), await p.screenshot());
     metrics.push({ name, ...m });
-    console.log(name, JSON.stringify({ overflowX: m.overflowX, overflowing: m.overflowing, clipped: m.clipped, dom: m.dom, lang: m.lang, dark: m.dark }));
+    console.log(name, JSON.stringify({ overflowX: m.overflowX, overflowing: m.overflowing, clipped: m.clipped, nested: m.nested, doubleScroll: m.doubleScroll,
+      dom: m.dom, lang: m.lang, dark: m.dark }));
+    if (m.nested.length || m.doubleScroll.length) problems.push(`${name}: scroll inside a scroll ${JSON.stringify([...m.nested, ...m.doubleScroll])}`);
     await p.close();
   }
 } finally { await browser.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 await writeFile(join(OUT, 'metrics-kobracontrol.json'), JSON.stringify(metrics, null, 2));
-if (metrics.some(m => m.overflowX || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
+for (const p of problems) console.log(p);
+if (problems.length || metrics.some(m => m.overflowX || m.violations.length || m.errors.length || m.rejections.length)) { console.log('PROBLEMS'); process.exit(1); }
 console.log('OK');

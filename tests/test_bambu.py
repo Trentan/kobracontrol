@@ -152,6 +152,15 @@ class PushStatus(unittest.TestCase):
                          [("PLA", "OFDSrzZ8"), ("PETG", "OFYPdQJh"), ("ABS", "OFY9muEs"), ("TPU", "P1234567")])
         self.assertEqual([t["tray_color"] for t in trays], ["E10600FF", "7C4D3AFF", "D4B996FF", "658946FF"])
 
+    def test_four_loaded_ace_slots_are_four_trays(self):
+        """Owner: "kobra just knows 1 color and we have 4": the captured ACE with 4 spools gives 4 trays, 4 colours."""
+        import kobra_captures
+        boxes = kobra_captures.MULTICOLORBOX_GETINFO["data"]["multi_color_box"]
+        ams = self.push(boxes=boxes)["ams"]
+        self.assertEqual(len(ams["ams"]), 1)
+        self.assertEqual(ams["tray_exist_bits"], "F")
+        self.assertEqual(len({t["tray_color"] for t in ams["ams"][0]["tray"]}), 4)
+
     def test_no_ams_block_while_the_feeders_are_unknown(self):
         self.assertNotIn("ams", bambu.push_status(view(), None, "toolhead")["print"])
 

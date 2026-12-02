@@ -1326,6 +1326,14 @@ class StateTests(unittest.TestCase):
         # an empty answer (firmware 1.1.5.1 sent some without its ACE) keeps the slots, as both references do
         self.assertEqual(self.apply("multiColorBox/report", {"multi_color_box": []})["multi_color_box"], boxes)
 
+    def test_boxes_reported_after_the_first_box_list(self):
+        """The Device tab gets no "ams" until the printer has said what feeds it (no one-spool guess for an ACE)."""
+        self.assertIs(self.apply("fan/report", {"fan_speed_pct": 1})["boxes_reported"], False)
+        self.assertIs(self.apply("multiColorBox/report", {"multi_color_box": []}, state="failed")["boxes_reported"], False)
+        for _ in range(kobra.EMPTY_BOX_REPORTS - 1):   # an empty answer may be a firmware hiccup: not yet
+            self.assertIs(self.apply("multiColorBox/report", {"multi_color_box": []})["boxes_reported"], False)
+        self.assertIs(self.apply("multiColorBox/report", {"multi_color_box": []})["boxes_reported"], True)
+
     def test_multi_color_box_partial_reports(self):
         """A report naming one box, or one slot of a box, updates that much and keeps the rest."""
         slot = lambda i, t: {"index": i, "status": 5, "type": t, "color": [i, i, i]}   # noqa: E731

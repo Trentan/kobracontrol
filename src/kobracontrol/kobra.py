@@ -760,6 +760,7 @@ def print_file_payload(filename, size, mapping, task=None):
 
 
 # state reducer -------------------------------------------------------------------------------------
+EMPTY_BOX_REPORTS = 3   # empty multiColorBox answers in a row that mean "no box at all"
 VIEW_KEYS = ("connected", "state", "preparing", "box_set_failed", "camera_url_rev", "kobra_state", "printer_name", "model", "firmware", "filename", "progress",
              "layer", "total_layers", "elapsed_s", "remaining_s", "task_id", "nozzle_temp", "nozzle_target",
              "bed_temp", "bed_target", "chamber_temp", "chamber_target", "fan_pct", "light_on", "light_brightness", "speed_mode", "multi_color_box", "boxes_reported",
@@ -944,6 +945,7 @@ class State:
         self.connected = False
         self._in_job = self._error_end = False
         self._lock = threading.Lock()
+        self._empty_boxes = 0   # empty box lists in a row (see _on_box)
         self._v = {
             "kobra_state": "", "printer_name": "", "model": model, "firmware": "", "filename": "", "progress": 0,
             "layer": 0, "total_layers": 0, "elapsed_s": 0, "remaining_s": 0, "task_id": "", "nozzle_temp": 0,
@@ -1134,8 +1136,13 @@ class State:
         if self._v["box_set_failed"]:
             return
         if isinstance(d.get("multi_color_box"), list):
-            self._v["boxes_reported"] = True   # the printer has said what feeds it (an empty list: no ACE)
             boxes = [_box(b) for b in d["multi_color_box"] if isinstance(b, dict)]
+            # The printer has said what feeds it. An empty list counts only from the third one in a row: firmware
+            # 1.1.5.1 answered some polls without its ACE, and a first empty answer then showed one spool, not four.
+            # ponytail: 3 polls (about 15 s) before a printer without any box (Kobra S1 Max) shows its one spool.
+            self._empty_boxes = 0 if boxes else self._empty_boxes + 1
+            if boxes or self._empty_boxes >= EMPTY_BOX_REPORTS:
+                self._v["boxes_reported"] = True
             if boxes:
                 self._v["multi_color_box"] = _merge_boxes(self._v["multi_color_box"], boxes)
         if "head_tools_model" in d:

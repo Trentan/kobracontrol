@@ -26,10 +26,10 @@ const linked = computed(() => (props.slot.spool_id != null ? s.spools.find(x => 
 const typeName = computed(() => [props.slot.brand, props.slot.material_name || props.slot.type].filter(Boolean).join(' ') || t('slot.noType'));
 // The name is the Spoolman spool when one is linked, else what the printer reports for the slot.
 const name = computed(() => (!ready.value ? null : linked.value ? `${linked.value.vendor} ${linked.value.name}`.trim() : typeName.value));
-// Under it: the linked spool's material and number (its name is the picker's trigger). An unlinked slot's name already is
+// Under it: the linked spool's material (never its Spoolman number) (its name is the picker's trigger). An unlinked slot's name already is
 // its material, so its line only says that no spool is linked, and nothing when there are no spools to link.
-const meta = computed(() => (!ready.value ? null : linked.value ? [linked.value.material, `#${linked.value.id}`].join(' · ')
-  : props.slot.spool_id != null ? t('pick.unknown', { id: props.slot.spool_id }) : s.spools.length ? t('slot.notLinked') : ''));
+const meta = computed(() => (!ready.value ? null : linked.value ? linked.value.material
+  : props.slot.spool_id != null ? t('pick.unknown') : s.spools.length ? t('slot.notLinked') : ''));
 /** The slot's name opens the picker: it has a spool, and there is a list to pick another from. */
 const metaPicks = computed(() => ready.value && props.slot.spool_id != null && s.spools.length > 0);
 // The level comes from the linked Spoolman spool, else from what the printer reports for the slot (percent), else unknown.

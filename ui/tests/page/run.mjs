@@ -59,7 +59,8 @@ async function pick(root, label) {
   const first = qa('.p-select-overlay [role=option]')[0];
   let at = '', steady = 0;
   await until(() => { const r = first.getBoundingClientRect(), now = r.top + ':' + r.left; steady = now === at ? steady + 1 : 0; at = now; return steady >= 5; }, 'overlay in place');
-  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label);
+  // a printer option has its address on a second line (foundation 5.16 OuiPrinterChoice address)
+  const opt = qa('.p-select-overlay [role=option]').find(o => text(o) === label || text(o.querySelector('.oui-printer-option > .oui-truncate') ?? o) === label);
   assert(opt, 'option ' + label + ' in ' + qa('.p-select-overlay [role=option]').map(text).join('|'));
   opt.click(); await settle(); await until(() => !q('.p-select-overlay'), 'overlay closed'); await settle();
 }
@@ -612,7 +613,7 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   await tab('dash');
   // the spool is written once on a linked card: its name is the picker, there is no second field repeating it
   eq(text(q('[data-pick="3"]')), 'Generic Matte Black', 'a linked slot’s name: ' + text(q('[data-pick="3"]')));
-  eq(text(q('[data-slot="3"] .oui-slot-id .oui-meta')), 'ABS · #7', 'its material and number under it');
+  eq(text(q('[data-slot="3"] .oui-slot-id .oui-meta')), 'ABS', 'its material under it, never its Spoolman number');
   eq((text(q('[data-slot="3"]')).match(/Matte Black/g) || []).length, 1, 'the spool’s name once: ' + text(q('[data-slot="3"]')));
   assert(!q('[data-edit="3"]') && q('[data-edit="4"]'), 'a linked spool says the material and colour: no pencil there');
   eq(text(q('[data-pick="4"]')), 'Choose a Spoolman spool…', 'an unlinked slot asks for one');
@@ -620,7 +621,7 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   assert(!dialogOpen(), 'linking asks nothing: it is undone in one click');
   eq(cmds('bind').map(m => m.args), [{slot: 4, spool_id: 11}], 'bind');
   await reply(last('cmd', 'bind'), {});
-  await until(() => toasts().includes('Spool #11 linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
+  await until(() => toasts().includes('Acme White linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
   eq(text(q('.oui-toast-action')), 'Undo', 'with Undo');
   await click(q('.oui-toast-action'));
   eq(cmds('unbind').map(m => m.args), [{slot: 4}], 'Undo puts back what was there: nothing');
@@ -825,12 +826,12 @@ test('stock tab: choose the slot once on the left, then one Link per row; the no
   eq(qa('[data-stock]').map(b => b.dataset.stock), ['7'], 'the ABS spool');
   eq(text(q('[data-stock="7"]')), 'Link', 'every row’s button reads the same');
   assert(text(byTest('stock-bar')).includes('Linking to ACE 1 · Slot 2'), 'the bar says once which slot it fills: ' + text(byTest('stock-bar')));
-  eq(q('[data-stock="7"]').getAttribute('aria-label'), 'Link spool #7 Generic Matte Black to ACE 1 · Slot 2', 'in full for a screen reader');
+  eq(q('[data-stock="7"]').getAttribute('aria-label'), 'Link Generic Matte Black to ACE 1 · Slot 2', 'in full for a screen reader');
   await click(q('[data-stock="7"]'));
   assert(!dialogOpen(), 'linking asks nothing: it is undone in one click');
   eq(cmds('stock_assign').map(m => m.args), [{slot: 4, spool_id: 7, key: 's1:3'}], 'stock_assign');
   await reply(last('cmd', 'stock_assign'), {});
-  await until(() => toasts().includes('Spool #7 linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
+  await until(() => toasts().includes('Generic Matte Black linked to ACE 1 · Slot 2.'), 'said: ' + toasts());
   await click(q('.oui-toast-action'));
   eq(cmds('unbind').map(m => m.args), [{slot: 4}], 'Undo puts the slot back as it was: unlinked');
 `);

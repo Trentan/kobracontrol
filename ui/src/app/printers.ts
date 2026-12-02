@@ -9,6 +9,8 @@ import { hello, s, tracker } from './store';
 // The saved printers (Settings > Printers) and the one in use. Every change is saved at once; the tab then says hello
 // again, so the dashboard, the camera, the slots and the controls are the new printer's.
 export const printers = computed<SavedPrinter[]>(() => (Array.isArray(config.value?.settings.printers) ? config.value!.settings.printers : []));
+/** The header select's rows: the address under each name (and after it when two share a name). */
+export const printerChoices = computed(() => printers.value.map(p => ({ ...p, address: p.host || (p.cloud ? 'Anycubic Cloud' : '') })));
 export const activeId = computed<string>(() => String(config.value?.settings.active_printer ?? ''));
 /** The printer used until now, kept as the first saved one when a second is added. */
 export const current = computed(() => {

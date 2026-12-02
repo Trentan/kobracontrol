@@ -259,8 +259,10 @@ async function loadCachedSpools(): Promise<void> {
 const pendingLinks = new Map<number, number | null>();
 /** What a link answered: said with Undo, which puts back what the slot was linked to before (`was`). A link is undone in
  *  one click, so it asks no question first. */
+/** A spool as the page names it: vendor and name, never its Spoolman number. */
+const spoolName = (id: number | null) => { const sp = s.spools.find(x => x.id === id); return sp ? `${sp.vendor} ${sp.name}`.trim() : t('pick.unknown'); };
 export function linkDone(slot: number, slotName: string, spoolId: number | null, was: number | null): void {
-  toast('success', spoolId ? t('ok.bind', { slot: slotName, id: spoolId }) : t('ok.unbind', { slot: slotName }), `bind:${slot}`,
+  toast('success', spoolId ? t('ok.bind', { slot: slotName, name: spoolName(spoolId) }) : t('ok.unbind', { slot: slotName }), `bind:${slot}`,
     was === spoolId ? undefined : { label: t('common.undo'), run: () => void linkSpool(slot, was, slotName) });
 }
 /** Link a spool to a slot (null: unlink) and show it now; the slot goes back when Spoolman refuses. */

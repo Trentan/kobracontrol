@@ -44,6 +44,24 @@ export function removePrinter(list: SavedPrinter[], active: string, id: string):
 export const renamePrinter = (list: SavedPrinter[], id: string, name: string): SavedPrinter[] =>
   list.map(p => (p.id === id ? { ...p, name: name.replace(/\s+/g, ' ').trim() || p.name } : p));
 
+export type EditError = 'name' | 'address' | 'empty';
+/** The list with printer id's name and address changed (Settings > Printers > Edit). The id, the cloud printer id and
+ *  the printer in use stay. cloudLabel: what the list shows as a cloud printer's address; kept as is, it changes nothing.
+ *  An error instead when the address is empty (a printer with no cloud id), or another printer has the name or address. */
+export function editPrinter(list: SavedPrinter[], id: string, edit: { name: string; address: string }, cloudLabel = '')
+  : { list: SavedPrinter[] } | { error: EditError } {
+  const me = list.find(p => p.id === id);
+  if (!me) return { list };
+  const name = edit.name.replace(/\s+/g, ' ').trim() || me.name;
+  const typed = edit.address.trim();
+  const host = typed === cloudLabel && me.cloud ? me.host : cleanHost(typed);
+  if (!host && !me.cloud) return { error: 'empty' };
+  const others = list.filter(p => p.id !== id);
+  if (others.some(p => p.name.toLowerCase() === name.toLowerCase())) return { error: 'name' };
+  if (host && others.some(p => samePrinter(p, { host, cloud: '' }))) return { error: 'address' };
+  return { list: list.map(p => (p.id === id ? { ...p, name, host } : p)) };
+}
+
 /** What the network and the cloud found that is not saved yet. */
 export const quickAdds = (found: FoundPrinter[], list: SavedPrinter[]): FoundPrinter[] =>
   found.filter(f => !list.some(p => samePrinter(p, f)));

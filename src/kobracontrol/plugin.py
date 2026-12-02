@@ -1028,7 +1028,9 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 bad = settings.invalid(changes)
                 if bad:
                     raise ValueError(tr("not a valid setting: %s; nothing was saved") % ", ".join(bad))
-                get_store(self).update(changes)
+                before = get_store(self).effective()
+                after = get_store(self).update(changes)
+                renames = settings.renames(before, after)
                 sync_bridge(lambda: self.post_message(self._config_message()))
                 sync_cloud(svc, ask=bool(changes.get("cloud_enabled")))
                 target = _target()
@@ -1040,6 +1042,9 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                     for p in get_store(self).effective()["printers"]:   # each one asked about once, while the user is here
                         grant_on_ui_thread(svc, host_of(p["host"]), user=True)
                 svc.set_target(target, retry=True)   # a new address connects at once; the same one now
+                if renames:   # a renamed printer keeps its spools; Spoolman may be slow: off the UI thread
+                    threading.Thread(target=svc.relink_renamed, args=(target.spoolman_url, renames),
+                                     name="kobracontrol-relink", daemon=True).start()
                 if picked:
                     follow_selection()
                 result = {"saved": True}
@@ -1210,7 +1215,8 @@ def ask_print(params, host, path, trays, filaments, task, cancel_fn):
         ctx.update(host=at, id=cfg["active_printer"], start=start, options=options, auto_feed=auto_feed)
         printer = {"name": settings.printer_label(cfg.get("printer_name")), "host": at, "state": data["state"],
                    "can_print": data["can"]["print"], "model": model_of(data), "id": cfg["active_printer"],
-                   "choices": [{"id": p["id"], "name": p["name"]} for p in cfg["printers"]] if settings.active(cfg) else []}
+                   "choices": [{"id": p["id"], "name": p["name"], "address": p["host"] or ("Anycubic Cloud" if p["cloud"] else "")}
+                               for p in cfg["printers"]] if settings.active(cfg) else []}
         return printsetup.page_data(printer, job, fils, data, names, start, options, auto_feed,
                                     cfg["remember_print_options"]), data
 

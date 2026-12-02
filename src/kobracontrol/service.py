@@ -22,6 +22,7 @@ import re
 import threading
 import time
 import traceback
+import types
 
 import ace
 import camera
@@ -1268,6 +1269,29 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         c = self._spool_cache
         return c["spools"] if c and c["url"] == url else None
 
+    def relink_renamed(self, spoolman_url, renames):
+        """A saved printer renamed (Settings > Printers): its Spoolman links "<old> S<n>" become "<new> S<n>", so its slots
+        keep their spools. renames: {old name: new name}. Returns the number of spools moved; never raises."""
+        renames = {sm._location_key(o): n for o, n in renames.items() if sm._location_key(o) != sm._location_key(n)}
+        if not (renames and spoolman_url):
+            return 0
+        try:
+            smc = self._spoolman(types.SimpleNamespace(spoolman_url=spoolman_url))
+            moved = {}
+            for sp in smc.spools():
+                found = sm._split(sp.get("location"))
+                if found and found[0] in renames and 1 <= found[1] <= sm.MAX_SLOTS:
+                    moved[sp["id"]] = sm.location_for(renames[found[0]], found[1] - 1)
+                    smc.set_location(sp["id"], moved[sp["id"]])
+        except Exception as e:   # Spoolman down: the old links stay; relinking a slot by hand still works
+            self.log("kobracontrol: Spoolman links not moved to the new printer name: %s" % e)
+            return 0
+        with self.lock:
+            self._set_locations(moved)
+            if moved and self.target and not self._binds:   # the tab's slots show the moved links at once
+                self.bindings = sm.bindings_from_locations(self.spools, self.target.name, self.target.others)
+        return len(moved)
+
     def _set_locations(self, changes):
         """{spool id: location} applied to the list held here and the remembered one, so what a bind wrote is not read back
         as the old links. Caller holds self.lock."""
@@ -1335,7 +1359,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             with self.lock:
                 known = any(s["id"] == spool_id for s in self.spools)
         if not known:
-            raise ValueError(tr("spool #%d not found in Spoolman") % spool_id)
+            raise ValueError(tr("the spool was not found in Spoolman"))
         smc = self._spoolman(target)
         with self.lock:   # every other spool on this slot, the model-name form Spooler may have written included
             previous = {s["id"] for s in self.spools if not s.get("archived") and sm.location_score(s.get("location"), target.name, slot,

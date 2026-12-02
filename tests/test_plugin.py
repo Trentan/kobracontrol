@@ -422,6 +422,12 @@ class Agent(Base):
                                       {"orca_preset": "Linked PLA"})
             self.assertEqual(trays[0]["tray_info_idx"], "P1234567")
 
+    def test_linked_spool_material_wins_over_the_aces_pla(self):
+        """The ACE reports PLA for a spool it has no tag for: a slot linked to a PETG spool goes out as PETG with the
+        Generic PETG id (OrcaSlicer's sync then loads Generic PETG, not Generic PLA)."""
+        trays = self.linked_trays([], {"filament_id": 99, "material": "PETG"})
+        self.assertEqual((trays[0]["tray_type"], trays[0]["tray_info_idx"]), ("PETG", "OFYPdQJh"))
+
     def test_slot_linked_to_a_standalone_user_preset_reports_its_id(self):
         """orca_filament_preset names a standalone user preset: its own filament_id, so sync from AMS loads it."""
         trays = self.linked_trays([self.user_preset("My PLA")], {"orca_preset": "my pla"})

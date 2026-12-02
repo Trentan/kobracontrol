@@ -186,7 +186,7 @@ async function link(r: Spool) {
               <template v-if="b.open">
             <tr v-for="r in b.items" :key="r.id" :data-spool="r.id">
               <td data-row><div class="sc-nm"><OuiSpool :color="r.colour" :colors="r.colours" :fraction="spoolFraction(r.remaining, r.initial)" :size="36" />
-                <div class="sc-id"><p class="oui-truncate" :title="`${r.vendor} ${r.name}`"><span class="oui-strong">{{ r.name }}</span> <span class="oui-muted oui-num">#{{ r.id }}</span></p>
+                <div class="sc-id"><p class="oui-truncate" :title="`${r.vendor} ${r.name}`"><span class="oui-strong">{{ r.name }}</span></p>
                   <p class="oui-meta sc-meta"><span v-if="r.use_first" class="oui-chip">{{ t('stock.useFirst') }}</span><span class="oui-truncate">{{ [r.vendor, r.location].filter(Boolean).join(' · ') }}</span></p></div></div></td>
               <td class="sc-mat"><span class="oui-chip">{{ r.material || '—' }}</span></td>
               <td class="sc-in"><span v-if="slotOf(r)" class="oui-chip" data-test="stock-in">{{ slotOf(r) }}</span><span v-else class="oui-muted">—</span></td>
@@ -195,7 +195,7 @@ async function link(r: Spool) {
               <td class="sc-act oui-end">
                 <OuiStatus v-if="r.bound_slot != null && r.bound_slot === chosen" state="ok" :data-linked="r.id">{{ t('stock.linked') }}</OuiStatus>
                 <Button v-else size="small" severity="secondary" :label="t('stock.col.action')" :disabled="!!why || tracker.isBusy(`bind:${chosen}`)" :aria-describedby="whyId"
-                        :data-focus-key="`stock:${r.id}`" :data-stock="r.id" :aria-label="t('stock.linkLabel', { id: r.id, name: `${r.vendor} ${r.name}`, slot: chosenLabel })" @click="link(r)">
+                        :data-focus-key="`stock:${r.id}`" :data-stock="r.id" :aria-label="t('stock.linkLabel', { name: `${r.vendor} ${r.name}`, slot: chosenLabel })" @click="link(r)">
                   <template #icon><OuiIcon :icon="linkIcon" :size="13" /></template></Button></td>
             </tr>
               </template>
