@@ -22,6 +22,13 @@
 .kc-live { display: grid; gap: var(--oui-s2); min-width: 0; }
 .kc-msgs .kc-live { gap: 0; }
 
+/* Files: the browser takes the window's height under the app bar, the page header and any banner, and its panes scroll
+   inside it; the page itself does not scroll as well (one scroll owner). A fixed "100vh - 124px" missed a banner. When
+   the window is too short for the browser's 360 px the main area scrolls, never the panes and the page together. */
+#app:has(> .kc-main[data-fill]) { display: flex; flex-direction: column; height: 100vh; }
+.kc-main[data-fill] { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.kc-main[data-fill] > .kc-files { flex: 1 0 auto; display: flex; flex-direction: column; }
+.kc-files > .oui-files { flex: 1 1 0; height: auto; }
 
 /* First run: one panel, one task. */
 .kc-first { justify-self: center; width: min(100%, 600px); margin-top: var(--oui-s8); }

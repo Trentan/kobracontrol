@@ -210,7 +210,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
   </OuiPanel>
 
   <!-- The rows are this page's (search, language, the opened file's picture and facts); the rest is the storage's. -->
-  <OuiFileBrowser v-else fill v-bind="files.props" :files="rows" :ranked="!!needle" :labels="labels" :sort="NEWEST" :readonly="!!controlsOff" :describedby="whyId(false)" :data-place="place" view-key="kobracontrol"
+  <OuiFileBrowser v-else v-bind="files.props" :files="rows" :ranked="!!needle" :labels="labels" :sort="NEWEST" :readonly="!!controlsOff" :describedby="whyId(false)" :data-place="place" view-key="kobracontrol"
                   v-on="files.on" @open="onOpen">
     <template #toolbar>
       <span v-if="hasVideos" class="kc-seg" role="group" :aria-label="t('files.places')" data-test="files-lists">

@@ -644,9 +644,9 @@ test('Spoolman: the last list is pickable at once; a link shows before Spoolman 
   eq(cmds('bind').length, 1, 'bind sent');
   assert(text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White') && !text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'linked at once, never its number: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await post({type: 'status', data: VIEW({slots: SLOTS()})});   // a status that predates the write
-  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'kept over an older status: ' + text(q('[data-slot="4"] .oui-slot-id')));
+  assert(text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White'), 'kept over an older status: ' + text(q('[data-slot="4"] .oui-slot-id')));
   await fail(last('cmd', 'bind'), 'Spoolman said HTTP 500');
-  assert(!text(q('[data-slot="4"] .oui-slot-id')).includes('#11'), 'undone when refused: ' + text(q('[data-slot="4"] .oui-slot-id')));
+  assert(!text(q('[data-slot="4"] .oui-slot-id')).includes('Acme White'), 'undone when refused: ' + text(q('[data-slot="4"] .oui-slot-id')));
 `);
 
 test('Spoolman: colour first; a colour with several spools opens a dialog fullest first; material chips start at the slot’s; unlink', `

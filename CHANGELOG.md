@@ -16,7 +16,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ### Changed
 
-- Shared Orca UI foundation 5.17.1: Settings > Printers edits a printer's name and address (not only its name), and the Files tab sizes its browser with the foundation's `fill`.
+- Shared Orca UI foundation 5.17.1: Settings > Printers edits a printer's name and address (not only its name).
 
 ## [0.19.1] - 2026-12-02
 
