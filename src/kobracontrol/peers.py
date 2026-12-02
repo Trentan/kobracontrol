@@ -18,6 +18,14 @@ Kobra Control's presence also lists every LAN printer it holds a connection to, 
 Kobra 3/S1 printers take one MQTT client only, so Spooler reads such a printer's slots from here and does not
 log in itself while it is listed (connected or still connecting).
 
+It also names, while active, the Spoolman link name of every printer it knows (each saved LAN printer, or with none
+saved the one printer in use, when it has an address):
+
+    "locations": [{"host": "<address as typed in Settings>", "name": "<name in its "<name> S<n>" links>"}]
+
+Spooler links a slot of the printer at that address with that name, and never binds another listed name by a
+fallback rule.
+
 A peer counts as running only when its file says "active", was refreshed within FRESH seconds and
 names this process: a file left on disk by an uninstalled, disabled, crashed or other OrcaSlicer
 never does. Spooler also writes <data folder>/spooler/stock.json (parse_stock).
@@ -247,16 +255,18 @@ class Presence:
         self.links = 0      # unix ms of this plugin's last spool link change: peers re-read Spoolman when it moves
         self.printer = {}   # {"host", "name"} of the printer the tab shows: Spooler writes and reads links with this name
         self.printers = lambda: []   # the LAN printers Kobra Control holds (Service.shared_printers), for Spooler
+        self.locations = lambda: []   # [{"host", "name"}] of every printer it knows (plugin.presence_locations)
 
     def doc(self, state="active"):
         return {"schema": SCHEMA, "version": VERSION, "plugin": self.plugin, "plugin_version": self.version,
                 "session": self.session, "pid": os.getpid(), "started": int(self.started), "ts": self.clock(),
                 "state": state, "links": self.links, **({"printer": self.printer} if self.printer else {}),
-                **({"wants": self.wants(), "printers": self._printers()} if state == "active" else {})}
+                **({"wants": self.wants(), "printers": self._listed(self.printers),
+                    "locations": self._listed(self.locations)} if state == "active" else {})}
 
-    def _printers(self):
+    def _listed(self, fn):
         try:
-            return self.printers()
+            return fn()
         except Exception as e:   # a broken list must not stop the heartbeat: Spooler then connects itself
             self.log("kobracontrol: can't list the printers for Spooler (%r)" % e)
             return []

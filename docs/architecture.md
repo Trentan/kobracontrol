@@ -52,6 +52,13 @@ which is Kobra Control's default printer name. A printer renamed in Kobra Contro
 links both ways: Kobra Control's presence names the printer it shows (`"printer": {"host", "name"}`),
 and Spooler then writes and reads `"<that name> S<n>"`; Kobra Control also reads `"<printer model> S<n>"`
 (a Spooler that didn't know the new name), its own name winning over the model name on the same slot.
+With saved printers (Settings > Printers), the model-name rule never applies when the model name is exactly another
+saved printer's name, and a location named after another saved printer never binds here, is never cleared by a
+link made here and is never picked by the automatic follower. Names of saved printers are unique (ignoring case:
+a later "Shop" is stored as "Shop 2") and an address or cloud printer id is saved once. While active, Kobra
+Control's presence also carries `"locations": [{"host", "name"}]`: every saved LAN printer's address, as typed,
+with the name its links use; with no saved printers, the one printer in use when it has an address. Spooler links a
+slot of the printer at that address with that name and treats the other listed names as other printers'.
 Linking clears the slot's location from every other spool, in either form. Spooler sends nothing to
 the printer.
 
@@ -143,7 +150,7 @@ Page to plugin:
 | `video_ack` | | the page took one fragment of the built-in player's stream (Relay drops to the next keyframe while 30 are unacknowledged) |
 | `video_reset` | | the page's player (re)attached or got a fragment without an init segment: Relay sends the current init again |
 | `video_error` | | the page's player can't play this stream: the plugin uses `ffmpeg` for it for 60 s, or until the camera is turned off |
-| `save_settings` | `id`, `settings` | validate and store settings; `printers` (`[{id, name, host, cloud}]`) and `active_printer` are Settings > Printers: the printer in use stands for `host`, `printer_name` and `cloud_printer` (`settings.Store.effective`, and an edit of those three goes to it), the tab switches to it (`set_target`: new generation, old connection released, camera stopped) and the printer agents re-attach (`plugin.follow_selection`); Print and Send go to it (`plugin.selected_host`). An empty list is one printer, as before |
+| `save_settings` | `id`, `settings` | validate and store settings; `printers` (`[{id, name, host, cloud}]`, names made unique, a repeated address or cloud id dropped) and `active_printer` are Settings > Printers: the printer in use stands for `host`, `printer_name` and `cloud_printer` (`settings.Store.effective`, and an edit of those three goes to it), the tab switches to it (`set_target`: new generation, old connection released once no print sent there is still tracked, camera stopped) and the printer agents re-attach (`plugin.follow_selection`); Print and Send go to it (`plugin.selected_host`). An empty list is one printer, as before |
 | `ui_language` | `value` | store the page's language choice |
 | `bridge_new_key` | `id` | replace the upload bridge's API key; answers `{renewed}` and a new `config` |
 | `check_requirements` | | look for ffmpeg and Anycubic Slicer Next again (Settings > Requirements > Check again); answered with `requirements` |

@@ -41,6 +41,21 @@ class SpoolerWrittenLocations(unittest.TestCase):
     def test_another_printers_name_never_binds(self):
         self.assertEqual(sm.bindings_from_locations([sp(7, "Garage S1")], "Workshop"), {})
 
+    def test_model_name_is_no_fallback_when_another_saved_printer_has_it(self):
+        """Two saved printers, "Anycubic Kobra X" and "Workshop": the first one's links are its own, never the
+        second's by the model-name rule."""
+        others = ["anycubic  KOBRA x"]
+        self.assertEqual(sm.bindings_from_locations([sp(7, "Anycubic Kobra X S6")], "Workshop", others), {})
+        self.assertEqual(sm.location_score("Anycubic Kobra X S6", "Workshop", 5, others), 0)
+        self.assertEqual(sm.bindings_from_locations([sp(7, "Anycubic Kobra X S6")], "Workshop", ["Garage"]), {5: 7})
+        self.assertEqual(sm.bindings_from_locations([sp(7, "Anycubic Kobra X S6")], "Anycubic Kobra X", ["Workshop"]), {5: 7})
+
+    def test_on_another_printer(self):
+        self.assertTrue(sm.on_other_printer("garage  s3", ["Garage"]))
+        self.assertFalse(sm.on_other_printer("Garage S3", ["Shop"]))
+        self.assertFalse(sm.on_other_printer("Garage", ["Garage"]))
+        self.assertFalse(sm.on_other_printer("", ["Garage"]))
+
 
 class RefreshSetting(unittest.TestCase):
     def test_default_range_and_off(self):

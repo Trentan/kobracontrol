@@ -1,6 +1,6 @@
 """OrcaSlicer's Print and Send for the printer agent: the plate's G-code out of the sliced .3mf, the upload,
 and print/start with the trays the user chose. Mixed into service.Service, which provides connection(),
-_data(conn), log and remember_job (usage.UsageMixin). Free of the `orca` module."""
+_data(conn), log, job_options and remember_job (usage.UsageMixin). Free of the `orca` module."""
 
 import contextlib
 import os
@@ -173,6 +173,7 @@ class JobsMixin:
         notice(text) says so."""
         conn = self.ready(host)
         mapping, used = self._job_mapping(conn, tray_ids, filaments)
+        booking = self.job_options(host)   # the printer's name and Spoolman now: a switch during the upload changes neither
         filename = remote_name(name or os.path.basename(path))
         self._forget_pending(filename)
         with plate_source(path, plate_index) as (source, size, weights):
@@ -188,7 +189,7 @@ class JobsMixin:
                 self._set_auto_feed(host, auto_feed, notice)
             # raises when the printer ends the task right after starting it (kobra.start_print watches)
             conn.printer.start_print(kobra.print_file_payload(filename, size, mapping, task))
-        self._remember(host, filename, used, weights)
+        self._remember(host, filename, used, weights, booking)
         return filename
 
     def _set_auto_feed(self, host, on, notice=None):
@@ -219,12 +220,12 @@ class JobsMixin:
         used = {i: ace.slot_for_tray(t, data["slots"])["global_index"] for i, t in enumerate(trays) if t >= 0}
         return mapping, used
 
-    def _remember(self, host, filename, used, weights):
+    def _remember(self, host, filename, used, weights, options=None):
         filaments = [{"index": i, "weight": g} for i, g in weights.items() if g]
         if not filaments:
             return
         try:
-            self.remember_job(filename, used, filaments, host=host)
+            self.remember_job(filename, used, filaments, host=host, options=options)
         except Exception as e:   # usage tracking must never fail a print that started
             self.log("kobracontrol: usage not tracked for %s: %r" % (filename, e))
 

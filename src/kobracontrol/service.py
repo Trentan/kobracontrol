@@ -96,11 +96,12 @@ class Target:
 
     def __init__(self, host, name=settings.DEFAULT_PRINTER_NAME, spoolman_url="", spoolman_auto=True,
                  spoolman_report_usage=True, ffmpeg_path="", camera_enabled=True, preset_host="", preset_key="",
-                 preset_agent=""):
+                 preset_agent="", saved=()):
         self.host, self.override, self.name = host, host, name or settings.DEFAULT_PRINTER_NAME
         self.own_spoolman_url, self.spoolman_auto = spoolman_url, spoolman_auto
         self.own_report_usage, self.ffmpeg_path, self.camera_enabled = spoolman_report_usage, ffmpeg_path, camera_enabled
         self.preset_host, self.preset_key, self.preset_agent = preset_host, preset_key, preset_agent
+        self.saved = list(saved)           # Settings > Printers ([{id, name, host, cloud}]) when the target was made
         self.source = "override" if host else ""
         self.identity = ""                 # the located printer's /info identity
         self.spooler_origin = lambda: ""   # the service links this to Spooler's Spoolman address
@@ -124,6 +125,11 @@ class Target:
         url = self.spoolman_url
         same = bool(url) and peers_origin(url) == peers_origin(self.spooler_origin())
         return not (same and self.spooler_books())
+
+    @property
+    def others(self):
+        """The other saved printers' names: Spoolman links under them are theirs, never this printer's."""
+        return [p["name"] for p in self.saved if p["name"].lower() != self.name.lower()]
 
     def key(self):
         """What selects the printer. Name, Spoolman and camera options are not part of it: changing them applies
@@ -218,6 +224,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self._units, self._feed_acks, self._capture, self._busy = {}, {}, None, set()
         self._camera_refused = set()
         self._shared = None   # the printers last published for Spooler (_share_printers)
+        self._release_after = set()   # released while a print there was still tracked: closed once it is settled
         self._reset_printer_state()
         self.cloud = None   # cloud.Account when Settings turn Anycubic Cloud on (plugin.py); None = LAN only
         self.camera = camera_factory(self._camera_url, self._on_frame, "", self._on_camera_error, log=log)
@@ -295,13 +302,23 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         return conn
 
     def release(self, host):
-        """Close the connection to `host` unless the tab or a listener still uses it."""
+        """Close the connection to `host` unless the tab or a listener still uses it. While a print sent there is
+        still tracked, it stays open (its finish is booked, ACE feeds acknowledged) and the tracker closes it after."""
         with self.lock:
             conn = self.connections.get(host)
             if conn is None or (self.target and self.target.host == host) or conn.listeners != [self._on_change]:
+                self._release_after.discard(host)   # in use again: whoever lets go of it next releases it
                 return
+            if self._tracking(host):
+                self._release_after.add(host)
+                return
+            self._release_after.discard(host)
             del self.connections[host]
         _background(conn.stop, "release")
+
+    def _tracking(self, host):
+        ident = usage.printer_ident(host)
+        return any(j.host == ident and j.retry_at is None for j in self.ledger.pending())
 
     def _on_change(self, conn):   # a connection's reader or loop thread: no I/O here
         self._changed.set()
@@ -356,8 +373,12 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 self.locate_error = None
             self.target, gen = target, self.generation
         if target.host:
-            conn = self.connection(target.host, origin=ORIGIN_TEXT.get(target.source, ""))
-            if retry and not changed and not conn.connected:
+            try:
+                conn = self.connection(target.host, origin=ORIGIN_TEXT.get(target.source, ""))
+            except kobra.KobraError as e:   # a cloud printer while the cloud is off: the tab's connect says so
+                self.log("kobracontrol: %s: %s" % (target.host, e))
+                conn = None
+            if retry and not changed and conn is not None and not conn.connected:
                 conn.retry()
         elif changed or retry:
             self._start_locate(gen)
@@ -708,6 +729,9 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             for host, conn in list(self.connections.items()):
                 self._guard("tracker", lambda: self._track_one(host, conn))
             self._guard("spoolman", self._follow_slots)
+            for host in list(self._release_after):
+                if not self._tracking(host):
+                    self.release(host)
             if time.monotonic() >= retry_at:
                 retry_at = time.monotonic() + 60
                 self._guard("usage retry", self.retry_due)
@@ -770,6 +794,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 with self.lock:
                     bound = next((s for s in self.spools if s["id"] == self.bindings.get(g)), None)
                     taken, spools = set(self.bindings.values()), list(self.spools)
+                taken |= {s["id"] for s in spools if sm.on_other_printer(s.get("location"), target.others)}
                 score = sm.match_score(slots[g], bound) if bound else None
                 if score is not None and score < 60:
                     continue
@@ -1237,7 +1262,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 raise kobra.KobraError(tr(STALE))
             self.spools = spools
             if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes
-                self.bindings = sm.bindings_from_locations(spools, target.name)
+                self.bindings = sm.bindings_from_locations(spools, target.name, target.others)
             out = {"spools": spools, "bindings": {str(k): v for k, v in self.bindings.items()}}
         self._remember_spools(target.spoolman_url, spools)
         self.tell_printer(target)
@@ -1252,7 +1277,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             if cached is None:
                 return {"spools": [], "bindings": {}, "cached": False}
             if not self.spools:   # a fresh start or another printer: its links come from the list's locations
-                self.spools, self.bindings = list(cached), sm.bindings_from_locations(cached, target.name)
+                self.spools, self.bindings = list(cached), sm.bindings_from_locations(cached, target.name, target.others)
             return {"spools": list(self.spools), "bindings": {str(k): v for k, v in self.bindings.items()}, "cached": True}
 
     def links_for(self, target):
@@ -1262,7 +1287,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not target.spoolman_url:
             return [], {}
         spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
-        return spools, sm.bindings_from_locations(spools, target.name)
+        return spools, sm.bindings_from_locations(spools, target.name, target.others)
 
     def cmd_bind(self, slot, spool_id):
         """Link a spool to a slot: its Spoolman location becomes "<printer name> S<n>" (the printer is not written)."""
@@ -1281,7 +1306,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             raise ValueError(tr("spool #%d not found in Spoolman") % spool_id)
         smc = self._spoolman(target)
         with self.lock:   # every other spool on this slot, the model-name form Spooler may have written included
-            previous = {s["id"] for s in self.spools if not s.get("archived") and sm.location_score(s.get("location"), target.name, slot)}
+            previous = {s["id"] for s in self.spools if not s.get("archived") and sm.location_score(s.get("location"), target.name, slot,
+                                                                                                   target.others)}
             previous.add(self.bindings.get(slot))
             was, current = dict(self.bindings), gen is None or gen == self.generation
             if current:   # optimistic: the page's next status already shows the link; undone below when Spoolman refuses

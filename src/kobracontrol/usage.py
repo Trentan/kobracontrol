@@ -33,6 +33,7 @@ MAX_ACKNOWLEDGED = 50           # entries the user marked as checked in Spoolman
 MAX_JOBS = 200
 LEDGER_VERSION = 1
 ACTIVE = ("printing", "paused")
+CLOUD_PREFIX = "cloud:"         # cloud.HOST_PREFIX (not imported: cloud.py pulls in the connection stack)
 COMPLETE = "finished"
 FAILED = ("cancelled", "error")
 TERMINAL = (COMPLETE,) + FAILED
@@ -53,12 +54,13 @@ def printer_ident(host):
 
 class Job:
     def __init__(self, host, path, per_slot, bindings=None, printer_name="", spoolman_url="", report=True,
-                 now=None, job_id=None):
+                 now=None, job_id=None, others=()):
         self.id = job_id or uuid.uuid4().hex
         self.host, self.path = host, job_key(path)
         self.per_slot = dict(per_slot)             # slot -> grams still to book
         self.bindings = dict(bindings) if bindings else None   # slot -> spool id when sent, if known
         self.printer_name, self.spoolman_url, self.report = printer_name, spoolman_url, report
+        self.others = list(others)                 # the other saved printers' names: their links never bind here
         self.created = time.time() if now is None else now
         self.armed = False        # seen printing this file after it was registered
         self.saw_other = False    # seen any other state or file after it was registered
@@ -75,7 +77,7 @@ class Job:
         return {"id": self.id, "host": self.host, "path": self.path,
                 "per_slot": {str(h): g for h, g in self.per_slot.items()},
                 "bindings": None if self.bindings is None else {str(h): s for h, s in self.bindings.items()},
-                "printer_name": self.printer_name, "spoolman_url": self.spoolman_url, "report": self.report,
+                "printer_name": self.printer_name, "others": self.others, "spoolman_url": self.spoolman_url, "report": self.report,
                 "created": self.created, "armed": self.armed, "saw_other": self.saw_other, "retry_at": self.retry_at,
                 "sending": {str(h): g for h, g in self.sending.items()}, "booking": self.booking}
 
@@ -87,7 +89,7 @@ class Job:
         job = cls(str(d["host"]), str(d["path"]), slots(d["per_slot"]),
                   {int(h): int(s) for h, s in bindings.items()} if isinstance(bindings, dict) else None,
                   str(d.get("printer_name") or ""), str(d.get("spoolman_url") or ""), bool(d.get("report", True)),
-                  float(d["created"]), str(d["id"]))
+                  float(d["created"]), str(d["id"]), [str(o) for o in d.get("others") or ()])
         job.armed, job.saw_other = bool(d.get("armed")), bool(d.get("saw_other"))
         job.retry_at = float(d["retry_at"]) if d.get("retry_at") is not None else None
         job.sending = slots(d.get("sending"))
@@ -361,7 +363,7 @@ class UsageMixin:
         """Called when a print is sent, before the printer starts it: per-slot grams to book once this printer
         reports the file printed. mapping: {project filament index: slot (`ace` global_index)}; filaments:
         [{"index", "weight" (grams)}]; host: the printer it goes to (default: the selected one); options:
-        {"printer_name", "spoolman_url", "spoolman_report_usage"} (default: the selected target's)."""
+        {"printer_name", "others", "spoolman_url", "spoolman_report_usage"} (default: job_options(host))."""
         if not isinstance(mapping, dict):   # an ams_box_mapping list: ams_index back to the slot's global_index
             mapping = self._slots_of(mapping)
         per_slot = {}
@@ -375,16 +377,15 @@ class UsageMixin:
         if not ident or not per_slot:
             return None
         same = target is not None and target.ident == ident
-        opts = options or {}
-        name = opts.get("printer_name") or (target.name if target else settings.DEFAULT_PRINTER_NAME)
-        url = opts["spoolman_url"] if "spoolman_url" in opts else (target.spoolman_url if target else "")
-        report = opts.get("spoolman_report_usage", target.spoolman_report_usage if target else True)
-        if not report and getattr(target, "own_report_usage", False) and "spoolman_report_usage" not in opts:
+        opts = {**self.job_options(ident), **(options or {})}
+        name, url, report = opts["printer_name"], opts["spoolman_url"], opts["spoolman_report_usage"]
+        if not report and getattr(target, "own_report_usage", False):   # on here, off because Spooler books it
             self.log("kobracontrol: filament use for %s is not booked here: Spooler books it in the same Spoolman"
                      % filename)
         if not report:
             return None   # nothing to book: usage reporting is off
-        job = Job(ident, filename, per_slot, bindings if same and bindings else None, name, url, report)
+        job = Job(ident, filename, per_slot, bindings if same and bindings else None, name, url, report,
+                  others=opts["others"])
         if self.ledger.add(job):
             self.log("kobracontrol: %s was sent again before the earlier copy finished; only the new one is tracked"
                      % job.path)
@@ -392,6 +393,22 @@ class UsageMixin:
             self.log("kobracontrol: " + self.ledger.save_error)
             self._notice("Kobra Control " + self.ledger.save_error + ".")
         return job
+
+    def job_options(self, host):
+        """{"printer_name", "others", "spoolman_url", "spoolman_report_usage"} of a print to `host`, as they are now:
+        the saved printer at that address names it, else the selected printer when it is that one, else the default
+        name; "others" are the other saved printers' names."""
+        with self.lock:
+            target = self.target
+        ident = printer_ident(host)
+        saved = list(getattr(target, "saved", ()) or ())
+        mine = next((p for p in saved if (p["host"] and settings.host_key(p["host"]) == ident)
+                     or (p["cloud"] and printer_ident(CLOUD_PREFIX + p["cloud"]) == ident)), None)
+        name = mine["name"] if mine else target.name if target is not None and target.ident == ident \
+            else settings.DEFAULT_PRINTER_NAME
+        return {"printer_name": name, "others": [p["name"] for p in saved if p is not mine],
+                "spoolman_url": target.spoolman_url if target else "",
+                "spoolman_report_usage": target.spoolman_report_usage if target else True}
 
     def _slots_of(self, entries):
         """{paint_index: global_index} from `ace` ams_box_mapping entries, using the current slots and mode."""
@@ -417,13 +434,17 @@ class UsageMixin:
         for job in self.ledger.due():
             self._settle(job, "book")
 
+    def _job_notice(self, job, text):
+        """A notice about a job, naming its printer (several saved printers)."""
+        self._notice("%s: %s" % (job.printer_name or settings.DEFAULT_PRINTER_NAME, text))
+
     def _settle(self, job, outcome):
         if outcome == "book":
             try:
                 self._book(job)
             except Exception as e:  # keep the caller alive; the job was taken out, so say so
                 self.log("kobracontrol: booking %s failed: %r" % (job.path, e))
-                self._notice(tr("Spoolman usage for %s not recorded: %s") % (job.path, e))
+                self._job_notice(job, tr("Spoolman usage for %s not recorded: %s") % (job.path, e))
             finally:
                 self.ledger.end_booking(job)
         elif outcome in ("ambiguous", "restart"):
@@ -432,15 +453,15 @@ class UsageMixin:
             for slot, grams in sorted(job.per_slot.items()):
                 self.ledger.unconfirmed_use(_unconfirmed(job, slot, grams, why))
             if outcome == "restart":
-                self._notice(tr("%s was printing before OrcaSlicer closed and kobracontrol didn't see how it ended, so "
+                self._job_notice(job, tr("%s was printing before OrcaSlicer closed and kobracontrol didn't see how it ended, so "
                              "its filament use was not recorded. Check Spoolman.") % job.path)
             else:
-                self._notice(tr("%s finished, but kobracontrol never saw it printing, so its filament use was not "
+                self._job_notice(job, tr("%s finished, but kobracontrol never saw it printing, so its filament use was not "
                              "recorded. Check Spoolman.") % job.path)
         elif outcome == "failed":
-            self._notice(tr("%s was cancelled or failed; its filament use was not recorded.") % job.path)
+            self._job_notice(job, tr("%s was cancelled or failed; its filament use was not recorded.") % job.path)
         elif outcome == "expired":
-            self._notice(tr("kobracontrol stopped waiting for %s to finish; its filament use was not recorded.") % job.path)
+            self._job_notice(job, tr("kobracontrol stopped waiting for %s to finish; its filament use was not recorded.") % job.path)
 
     def _book(self, job):
         """Book one finished job, one Spoolman call per slot, each saved as "sending" first. A failed call may
@@ -451,10 +472,11 @@ class UsageMixin:
             client.connect()
             bindings = job.bindings
             if bindings is None:
-                bindings = sm.bindings_from_locations([sm.spool_view(s) for s in client.spools()], job.printer_name)
+                bindings = sm.bindings_from_locations([sm.spool_view(s) for s in client.spools()], job.printer_name,
+                                                      job.others)
         except (sm.SpoolmanError, OSError, ValueError) as e:
             self.ledger.retry_later(job)
-            self._notice(tr("Spoolman usage for %s waits for a retry: %s") % (job.path, e))
+            self._job_notice(job, tr("Spoolman usage for %s waits for a retry: %s") % (job.path, e))
             return
         job.bindings = bindings
         self._share_print(job, bindings)
@@ -467,14 +489,14 @@ class UsageMixin:
                 continue
             if not self.ledger.begin_use(job, slot, grams):
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
-                self._notice(tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
+                self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
                 return
             job.per_slot.pop(slot)
             try:
                 client.use_weight(sid, grams)
             except (sm.SpoolmanError, OSError, ValueError) as e:
                 self.ledger.end_use(job, slot, False, str(e))
-                self._notice(tr("Spoolman may not have recorded %s g on spool #%d (S%d): %s. Check spool #%d before "
+                self._job_notice(job, tr("Spoolman may not have recorded %s g on spool #%d (S%d): %s. Check spool #%d before "
                              "adding it by hand; kobracontrol won't repeat it.") % (round(grams, 2), sid, slot + 1, e, sid))
                 if job.per_slot:
                     self.ledger.retry_later(job)
@@ -482,9 +504,9 @@ class UsageMixin:
             self.ledger.end_use(job, slot, True)
             booked.append(slot)
         if booked:
-            self._notice(tr("Spoolman updated with this print's filament use"))
+            self._job_notice(job, tr("Spoolman updated with this print's filament use"))
         if unlinked:
-            self._notice(tr("No Spoolman spool was linked to %s; that filament use was not recorded.") % ", ".join(unlinked))
+            self._job_notice(job, tr("No Spoolman spool was linked to %s; that filament use was not recorded.") % ", ".join(unlinked))
 
     def _share_print(self, job, bindings):
         """Hand the finished print to Spooler's print history (peers.SpoolerLink.note_print). Called on the first
