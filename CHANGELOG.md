@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-02
+
 ### Fixed
 
 - **The page is back inside its size budget.** 0.21.0 shipped a page 5 kB over Kobra Control's own limit (90% of what OrcaSlicer's Windows view takes). The translations now ship packed in the English key order, so the page is about 83 kB smaller.
