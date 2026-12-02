@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-02
+
 ### Added
 
 - **Save diagnostics** (Settings > General): writes a text report to send with a bug report: the plugin, OrcaSlicer and system versions, the printer's model, firmware and connection, what the network search found at each address and why it was not used, and the latest log lines. Passwords, tokens, serial numbers and addresses are hidden. The page shows where it was saved and opens the folder. `scripts/probe.py --out FILE` writes its report to a file too.
