@@ -1,7 +1,7 @@
 // Settings > Printers: adding keeps the printer used until now, removing moves "in use", quick adds skip saved ones.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addPrinter, cleanHost, editPrinter, newId, quickAdds, removePrinter, renamePrinter, type SavedPrinter } from '../../src/core/printers.ts';
+import { addPrinter, cleanHost, editPrinter, newId, quickAdds, removePrinter, type SavedPrinter } from '../../src/core/printers.ts';
 
 const A: SavedPrinter = { id: 'a', name: 'Shop', host: '10.0.0.5', cloud: '' };
 const B: SavedPrinter = { id: 'b', name: 'Desk', host: '10.0.0.6', cloud: '' };
@@ -32,9 +32,7 @@ test('removing the printer in use moves it to the first one left', () => {
   assert.deepEqual(removePrinter([A], 'a', 'a'), { list: [], active: '' });
 });
 
-test('rename, address clean-up, ids and quick adds', () => {
-  assert.equal(renamePrinter([A], 'a', '  New   name ')[0].name, 'New name');
-  assert.equal(renamePrinter([A], 'a', '   ')[0].name, 'Shop');
+test('address clean-up, ids and quick adds', () => {
   assert.equal(cleanHost(' http://10.0.0.7:18910/info '), '10.0.0.7:18910');
   assert.match(newId([A]), /^[a-z0-9]+$/);
   let n = 0;

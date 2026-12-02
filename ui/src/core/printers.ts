@@ -41,9 +41,6 @@ export function removePrinter(list: SavedPrinter[], active: string, id: string):
   return { list: out, active: active === id || !out.some(p => p.id === active) ? out[0]?.id ?? '' : active };
 }
 
-export const renamePrinter = (list: SavedPrinter[], id: string, name: string): SavedPrinter[] =>
-  list.map(p => (p.id === id ? { ...p, name: name.replace(/\s+/g, ' ').trim() || p.name } : p));
-
 export type EditError = 'name' | 'address' | 'empty';
 /** The list with printer id's name and address changed (Settings > Printers > Edit). The id, the cloud printer id and
  *  the printer in use stay. cloudLabel: what the list shows as a cloud printer's address; kept as is, it changes nothing.
