@@ -4,6 +4,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-01
 ### Changed
 
 - **Settings > Printers and the printer selects use the shared Orca UI parts** (foundation 5.15.0), the same as U1 Control. **Rename** now edits the name in place (Enter saves, Escape cancels) instead of in a dialog; everything else works as before.
