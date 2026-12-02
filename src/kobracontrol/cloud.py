@@ -6,8 +6,10 @@ anyone who keeps LAN mode off. Free of the `orca` module.
   CloudConnection  one cloud printer, with the surface service.py uses on connection.Connection: status from the
                    account's MQTT reports and a slow REST poll, `printer` a CloudPrinter.
   CloudPrinter     what jobs.py and service.py call on kobra.Printer: upload, print, pause, resume and stop are REST
-                   orders, each after a fresh look at the printer and its job. Nothing else is sent: no heat, move,
-                   feed or printer setting goes over the cloud.
+                   orders, each after a fresh look at the printer and its job; the Files tab lists, prints and deletes
+                   the account's cloud files. Nothing else is sent: no heat, move, feed, light, camera or printer
+                   setting goes over the cloud (hass-anycubic_cloud has the light only as unused work in progress, and
+                   only during a print).
 
 Ported from two MIT-licensed projects; their copyright and permission notices are in NOTICE.md:
   OrcaSlicer plugin "OrcaCubic" (https://github.com/cathome1/OrcaCubic), Copyright (c) 2026 cathome1: the request
@@ -24,13 +26,13 @@ hosts are the only ones contacted."""
 
 import base64
 import dataclasses
-import glob
 import hashlib
 import http.client
 import json
 import os
 import re
 import ssl
+import sys
 import threading
 import time
 import urllib.parse
@@ -64,9 +66,9 @@ VERB = {"pause": "pausing", "resume": "resuming", "stop": "stopping"}
 NO_FILE_TRIES, NO_FILE_WAIT = 3, 3.0   # a fresh upload can answer "No file found" for a few seconds (Bob-41)
 REST_EVERY = 15.0               # s between REST status polls; MQTT reports arrive in between
 MAX_BODY = 4 << 20
-LOG_FILES = 5                   # newest Anycubic Slicer Next logs searched for a sign-in
+CLOUD_FILES = 100               # newest files of the account's cloud storage listed on the Files tab
 JWT = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
-LOG_TOKEN = re.compile(r"id_token=(eyJhbGciOiJSUzI1NiIs[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)")
+LOG_TOKEN = re.compile(rb"id_token=(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)")
 
 NOT_SIGNED_IN = lazy("not signed in to Anycubic Cloud: sign in under Settings > Anycubic Cloud")
 NOT_ON_CLOUD = lazy("this is not available over Anycubic Cloud; nothing was sent")
@@ -145,37 +147,108 @@ def extract_token(text):
     return match.group(0) if match else ""
 
 
-def slicer_log_dirs():
-    home, appdata = os.path.expanduser("~"), os.environ.get("APPDATA", "")
-    out = [os.path.join(home, "Library", "Application Support", name, "log") for name in ("AnycubicSlicerNext", "Anycubic Slicer Next")]
-    out += [os.path.join(home, ".config", name, "log") for name in ("AnycubicSlicerNext", "Anycubic Slicer Next")]
-    if appdata:
-        out += [os.path.join(appdata, name, "log") for name in ("AnycubicSlicerNext", "Anycubic Slicer Next")]
-    return out
+SLICER_NAMES = ("AnycubicSlicerNext", "Anycubic Slicer Next")
+# The sign-in search walks Anycubic Slicer Next's whole data folders (the token is not always in log/: an S1 tester
+# found it elsewhere under %APPDATA% / %LOCALAPPDATA%), within these bounds; the newest unexpired sign-in wins.
+TOKEN_MAX_FILES, TOKEN_SCAN, TOKEN_MAX_DEPTH, TOKEN_MAX_SIZE, TOKEN_SECONDS = 4000, 20000, 8, 64 << 20, 15.0
+TOKEN_SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".svg", ".webp", ".3mf", ".stl", ".step", ".stp",
+                  ".obj", ".gcode", ".zip", ".gz", ".7z", ".dll", ".exe", ".so", ".dylib", ".ttf", ".otf", ".mp4"}
+TOKEN_CHUNK, TOKEN_OVERLAP = 4 << 20, 8 << 10
 
 
-def find_slicer_token(dirs=None, now=None):
-    """The newest unexpired Anycubic account sign-in Anycubic Slicer Next wrote to its logs (the id_token of its sign-in
-    page), else "". Read only; the token is never logged. Slicer Next 2.0.0.3 logs it; newer builds may not."""
-    now = time.time() if now is None else now
-    best, best_exp = "", 0
-    for folder in dirs if dirs is not None else slicer_log_dirs():
+def slicer_dirs(platform=None, env=None):
+    """Anycubic Slicer Next's data folders on this computer (its logs, settings and caches below them)."""
+    env = os.environ if env is None else env
+    platform = platform or sys.platform
+    home = env.get("HOME") or env.get("USERPROFILE") or os.path.expanduser("~")
+    if platform.startswith("win"):
+        roots = [env.get(k) for k in ("APPDATA", "LOCALAPPDATA")]
+    elif platform == "darwin":
+        roots = [os.path.join(home, "Library", "Application Support"), os.path.join(home, "Library", "Caches")]
+    else:
+        roots = [env.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), os.path.join(home, ".local", "share")]
+    return [os.path.join(r, n) for r in roots if r for n in SLICER_NAMES]
+
+
+def _token_files(dirs, denied, deadline):
+    """Files under dirs worth reading, newest first: the newest TOKEN_MAX_FILES of at most TOKEN_SCAN looked at,
+    TOKEN_MAX_DEPTH levels, no symlinked folders; refused folders are added to `denied`."""
+    found = []
+    for root in dirs:
+        def refused(error):
+            if isinstance(error, PermissionError):
+                denied.append(error.filename or root)
         try:
-            files = sorted(glob.glob(os.path.join(folder, "*.log")), key=os.path.getmtime, reverse=True)[:LOG_FILES]
-        except OSError:
-            continue
-        for path in files:
-            try:
-                with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                    text = f.read()
-            except PermissionError:
-                raise   # OrcaSlicer refused the read: the caller says so instead of "nothing found"
-            except OSError:
-                continue
-            for token in LOG_TOKEN.findall(text):
+            for folder, subdirs, names in os.walk(root, onerror=refused):
+                if os.path.relpath(folder, root).count(os.sep) + 1 >= TOKEN_MAX_DEPTH:
+                    subdirs[:] = []
+                for name in names:
+                    if len(found) >= TOKEN_SCAN or time.monotonic() > deadline:
+                        break
+                    if os.path.splitext(name)[1].lower() in TOKEN_SKIP_EXT:
+                        continue
+                    path = os.path.join(folder, name)
+                    try:
+                        st = os.stat(path)
+                    except PermissionError:
+                        denied.append(path)
+                        continue
+                    except OSError:
+                        continue
+                    if 0 < st.st_size <= TOKEN_MAX_SIZE:
+                        found.append((st.st_mtime, path))
+                else:
+                    continue
+                break   # the scan or time bound: every root stops here
+        except PermissionError:   # OrcaSlicer's audit refuses the walk itself
+            denied.append(root)
+        if len(found) >= TOKEN_SCAN or time.monotonic() > deadline:
+            break
+    found.sort(reverse=True)
+    return [path for _, path in found[:TOKEN_MAX_FILES]]
+
+
+def _tokens_in(path):
+    """The sign-ins in a file, read in TOKEN_CHUNK pieces. A match that reaches into the last TOKEN_OVERLAP bytes of a
+    piece is only taken once the next piece is there, so a token across two pieces is never cut short."""
+    with open(path, "rb") as f:
+        buf = b""
+        while True:
+            data = f.read(TOKEN_CHUNK)
+            buf += data
+            limit = len(buf) if not data else len(buf) - TOKEN_OVERLAP
+            keep = max(limit, 0)
+            for m in LOG_TOKEN.finditer(buf):
+                if m.end() > limit:
+                    keep = min(keep, m.start())
+                    break
+                yield m.group(1).decode("ascii")
+            if not data:
+                return
+            buf = buf[keep:]
+
+
+def find_slicer_token(dirs=None, now=None, seconds=TOKEN_SECONDS):
+    """The newest unexpired Anycubic account sign-in Anycubic Slicer Next wrote anywhere under its data folders (the
+    id_token of its sign-in page), else "". Read only and bounded (TOKEN_*); the token is never logged. PermissionError
+    when nothing was found and OrcaSlicer refused some of the reads: the caller says to allow them."""
+    now = time.time() if now is None else now
+    deadline = time.monotonic() + seconds
+    best, best_exp, denied = "", 0, []
+    for path in _token_files(dirs if dirs is not None else slicer_dirs(), denied, deadline):
+        if time.monotonic() > deadline:
+            break
+        try:
+            for token in _tokens_in(path):
                 exp = int(jwt_claims(token).get("exp") or 0)
                 if exp > now and exp > best_exp:
                     best, best_exp = token, exp
+        except PermissionError:
+            denied.append(path)
+        except OSError:
+            continue
+    if not best and denied:
+        raise PermissionError(denied[0])
     return best
 
 
@@ -401,6 +474,11 @@ class Account:
     def printer(self, pid):
         return next((p for p in self.printers() if str(p.get("id")) == str(pid)), None)
 
+    def printer_info(self, pid):
+        """The printer's details (GET /v2/printer/info): its ACE units under `multi_color_box` (one object or a list),
+        `head_tools_model`, firmware (hass-anycubic_cloud's printer_info endpoint; S1 fixture there)."""
+        return _obj(self.call("GET", "/v2/printer/info?id=%d" % int(pid)).get("data"))
+
     def active_project(self, pid):
         """The newest job on this printer that has not ended, None when there is none."""
         data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
@@ -451,14 +529,35 @@ class Account:
             raise CloudError(tr(OFFLINE) % (entry.get("name") or pid))
         return entry
 
-    def start_print(self, pid, file_id):
+    def files(self):
+        """The account's G-code files in Anycubic Cloud storage (POST /work/index/files, hass-anycubic_cloud's
+        get_user_cloud_files), newest first: [{"id", "filename", "size", "timestamp"}]."""
+        data = self.call("POST", "/work/index/files", {"page": 1, "limit": CLOUD_FILES}).get("data")
+        out = []
+        for f in data if isinstance(data, list) else []:
+            name = f.get("old_filename") or f.get("filename") if isinstance(f, dict) else None
+            fid = _int(f.get("id")) if isinstance(f, dict) else None
+            if isinstance(name, str) and name.lower().endswith(".gcode") and fid:
+                out.append({"id": fid, "filename": name, "size": _int(f.get("size")) or 0,
+                            "timestamp": _int(f.get("time")) or _int(f.get("create_time")) or 0})
+        return sorted(out, key=lambda f: -f["timestamp"])
+
+    def delete_files(self, ids):
+        """Delete files from the account's cloud storage (POST /work/index/delFiles)."""
+        return self.call("POST", "/work/index/delFiles", {"idArr": [int(i) for i in ids]})
+
+    def start_print(self, pid, file_id, ams=None):
         """Order 1 for an uploaded file, after a fresh look: the printer is online and runs no job (one that started
-        while the file uploaded is never interrupted). Only "No file found" is retried."""
+        while the file uploaded is never interrupted). Only "No file found" is retried. ams: the print/start
+        ams_settings ({"use_ams", "ams_box_mapping"}): the cloud order takes the same entries as `ams_info`
+        (hass-anycubic_cloud AnycubicProjectCtrlOrderRequest); none for a printer without an ACE."""
         with self._order:
             entry = self._fresh(pid)
             if self.active_project(pid) is not None:
                 raise CloudError(tr(BUSY) % (entry.get("name") or pid))
-            body = {"order_id": ORDERS["print"], "printer_id": int(pid), "project_id": 0, "ams_info": None, "settings": None,
+            mapping = list((ams or {}).get("ams_box_mapping") or [])
+            ams_info = {"use_ams": True, "ams_box_mapping": mapping} if mapping and (ams or {}).get("use_ams") else None
+            body = {"order_id": ORDERS["print"], "printer_id": int(pid), "project_id": 0, "ams_info": ams_info, "settings": None,
                     "data": {"filetype": 0, "file_key": "", "file_name": "", "file_id": int(file_id), "hollow_param": None,
                              "task_settings": {"ai_detect": 0, "camera_timelapse": 0}, "is_delete_file": 0, "matrix": "",
                              "project_type": 1, "punching_param": None, "slice_param": None, "slice_size": None,
@@ -495,6 +594,20 @@ class Account:
         client_id, username, password = mqtt_login(self._data["token"], self.email)
         return kobra.Credentials(MQTT_HOST, username, password, str(entry.get("key") or ""),
                                  str(entry.get("machine_type") or ""), str(entry.get("name") or "")), client_id
+
+
+def box_report(info):
+    """The ACE units in a /v2/printer/info answer as the multiColorBox/report kobra.State folds, None without any. An
+    ACE 2 Pro is an ordinary unit there with model_id 40002 (an ACE Pro is 40001)."""
+    boxes = info.get("multi_color_box")
+    boxes = [boxes] if isinstance(boxes, dict) else boxes if isinstance(boxes, list) else []
+    boxes = [b for b in boxes if isinstance(b, dict) and _int(b.get("id")) is not None]
+    if not boxes:
+        return None
+    data = {"multi_color_box": boxes}
+    if "head_tools_model" in info:
+        data["head_tools_model"] = info["head_tools_model"]
+    return {"type": "multiColorBox", "action": "getInfo", "state": "success", "code": 200, "data": data}
 
 
 def info_report(entry, project):
@@ -538,11 +651,30 @@ class CloudPrinter:
         self._files[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
         return {"state": "done", "code": 200}
 
+    # The Files tab over the cloud: the account's cloud storage, not the printer's own (that list is asked of the
+    # printer over MQTT, which this session never publishes on).
+    def list_files(self, timeout=15):
+        listing = self.conn.account.files()
+        self._files.update({f["filename"]: f["id"] for f in reversed(listing)})   # a name used twice: the newest file
+        return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in listing]
+
+    def file_details(self, filename, timeout=8):
+        return {}   # no slicing details or thumbnail over the cloud: the print uses the loaded slots in order
+
+    def delete_files(self, filenames, timeout=8):
+        ids = [self._files[n] for n in filenames if n in self._files]
+        if not ids:
+            raise CloudError(tr("no file to delete"))
+        self.conn.account.delete_files(ids)
+        for n in filenames:
+            self._files.pop(n, None)   # a name without an id was not in the list: nothing to delete for it
+        return {"state": "done", "code": 200}
+
     def start_print(self, payload, timeout=15):
         file_id = self._files.get(payload.get("filename"))
         if not file_id:
             raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % payload.get("filename"))
-        self.conn.account.start_print(self.conn.printer_id, file_id)
+        self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))
         self.conn.poll_now()
         return {"state": "done", "code": 200, "action": "start"}
 
@@ -636,6 +768,13 @@ class CloudConnection(connection.Connection):
                 self.printer.close()   # offline or gone: the loop reconnects with its backoff
             return
         self.state.apply("info/report", info_report(entry, project))
+        try:   # the ACE: the account's MQTT carries no multiColorBox report unless something asks the printer for one
+            boxes = box_report(self.account.printer_info(self.printer_id))
+        except kobra.KobraError as e:
+            self.log("kobracontrol: %s: Anycubic Cloud ACE not read (%s)" % (self.host, e))
+            boxes = None
+        if boxes:
+            self.state.apply("multiColorBox/report", boxes)
         self._notify()
 
     def _note_certificate(self, fingerprint):

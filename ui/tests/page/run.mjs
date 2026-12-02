@@ -2668,12 +2668,17 @@ test('printers: rename, remove with a confirm, quick adds skip saved ones', `
   const c = last('save_settings');
   eq(c.settings.printers.at(-1).cloud, '42', 'a cloud printer is added by its cloud id');
 `);
-test('anycubic cloud: the dashboard says so; moves, heat and feed say why; Pause and Resume ask first', `
-  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, print: false}}));
+test('anycubic cloud: the dashboard says what the cloud gives; no controls, moves, camera or LAN-only actions; Pause and Resume ask first', `
+  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, print: false},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
-  const why = text(byTest('busy-why'));
-  assert(why.includes('Not available over Anycubic Cloud') && !why.includes('Moves are available'), 'cloud reason: ' + why);
-  eq([q('[data-move="x+"]').title, q('[data-set="nozzle"]').title], ['Not available over Anycubic Cloud', 'Not available over Anycubic Cloud'], 'each greyed control says it');
+  const banner = text(byTest('cloud-banner'));
+  assert(banner.includes('Status, filament and printing only') && banner.includes('LAN mode'), 'one banner says what the cloud gives and how to get the rest: ' + banner);
+  const model = text(byTest('model-banner'));
+  assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
+  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input[id^="auto-"]')], [null, null, null, null, null, null],
+    'nothing the cloud cannot do is offered');
+  assert(byTest('temps-card') && byTest('device'), 'the temperatures and the printer facts take their place');
   assert(!q('[data-feed]'), 'no Feed or Retract to grey out');
   await click(byTest('pause'));
   assert(dialogOpen() && dialogText().includes('Pause the print on Bench Kobra? The order goes through Anycubic Cloud.'), 'asks: ' + dialogText());
@@ -2691,9 +2696,38 @@ test('anycubic cloud: the dashboard says so; moves, heat and feed say why; Pause
 `);
 test('anycubic cloud: on the LAN there is no tag and Pause asks nothing', `
   await ready(PRINTING());
-  eq(byTest('cloud-tag'), null, 'no tag');
+  eq([byTest('cloud-tag'), byTest('cloud-banner')], [null, null], 'no tag, no cloud banner');
+  assert(q('[data-move="x+"]') && q('[data-set="nozzle"]') && byTest('camera'), 'the LAN controls are there');
   await click(byTest('pause'));
   eq(cmds('pause').length, 1, 'sent at once');
+`);
+
+test('anycubic cloud: Files lists the cloud storage, prints without options, no time-lapses', `
+  await ready(VIEW({transport: 'cloud', can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: false, print: true}}));
+  await tab('files');
+  await until(() => last('cmd', 'files'), 'files asked');
+  eq(byTest('files-lists'), null, 'no time-lapse list over the cloud');
+  eq(text(byTest('disk')), 'Anycubic Cloud', 'says which storage');
+  await reply(last('cmd', 'files'), {files: [{name: 'cover.gcode', size: 2048, timestamp: 1764600000}]});
+  await click(fileRow('cover.gcode'));
+  await reply(last('cmd', 'file_details'), {name: 'cover.gcode', thumbnail: null});
+  await until(() => byTest('print-start'), 'print button');
+  eq(q('input#opt-level'), null, 'no print options: the cloud order takes none');
+  await click(byTest('print-start')); await yes();
+  eq(cmds('file_print').map(m => m.args.name), ['cover.gcode'], 'printed by name');
+`);
+test('settings: Save diagnostics shows where the report is and opens its folder', `
+  await ready();
+  await tab('settings');
+  await click(q('.oui-settings-link[data-section="needs-h"]'));
+  assert(text(q('#diag-h')).includes('Passwords, tokens, serial numbers and addresses are hidden'), 'says what is in it');
+  eq(byTest('diag-open'), null, 'no folder before a report');
+  await click(byTest('diag-save'));
+  await reply(last('cmd', 'diagnostics'), {path: '/tmp/kc/diagnostics/kobracontrol-diagnostics-1.txt', folder: '/tmp/kc/diagnostics', text: 'x'});
+  await until(() => byTest('diag-path'), 'path shown');
+  assert(text(byTest('diag-path')).includes('/tmp/kc/diagnostics/kobracontrol-diagnostics-1.txt'), 'path: ' + text(byTest('diag-path')));
+  await click(byTest('diag-open'));
+  eq(cmds('open_diagnostics').length, 1, 'opens the folder');
 `);
 
 test('upload bridge: a print from OrcaSlicer waits for Start; refused while the printer is busy', `

@@ -19,6 +19,8 @@ import contextlib
 import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -27,6 +29,7 @@ import ace
 import camera
 import checkup
 import cloud
+import diagnostics
 import certs
 import connection
 from connection import camera_url_for, find_and_save_certificate  # noqa: F401  (plugin.py imports them here)
@@ -53,7 +56,8 @@ STATUS_EVERY = 1.0
 URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
 BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
-           "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found")
+           "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
+           "open_diagnostics")
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
@@ -188,6 +192,17 @@ def status_data(view, units_before=(), bindings=None, pending_load=-1):
 
 
 
+def open_folder(folder):
+    """Show folder in the system's file manager. OrcaSlicer may refuse it (its sandbox): the caller says so."""
+    if not folder or not os.path.isdir(folder):
+        raise ValueError("no such folder")
+    if sys.platform.startswith("win"):
+        os.startfile(folder)   # noqa: S606 (a folder the plugin made, never user text)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def _background(fn, name):
     """Teardown that joins threads or closes sockets never runs on the caller (UI thread, agent callback)."""
     threading.Thread(target=fn, name="kobracontrol-" + name, daemon=True).start()
@@ -227,6 +242,10 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self._release_after = set()   # released while a print there was still tracked: closed once it is settled
         self._reset_printer_state()
         self.cloud = None   # cloud.Account when Settings turn Anycubic Cloud on (plugin.py); None = LAN only
+        # Save diagnostics: plugin.py sets the folder (under its storage), the plugin and OrcaSlicer versions and the
+        # log tail; the folder opener is replaceable for tests.
+        self.diag_dir, self.about, self.log_tail = "", {}, diagnostics.LogTail()
+        self.open_folder = open_folder
         self.camera = camera_factory(self._camera_url, self._on_frame, "", self._on_camera_error, log=log)
         self.relay = relay_factory(self._camera_url, self._on_video, self._on_relay_error, log=log)
         # ffmpeg and Anycubic Slicer Next: checked once on a thread of their own when the page first asks
@@ -1156,6 +1175,64 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             return {**out, "stock": own, "same_spoolman": None, "available": True, "reason": None, "spooler_reason": reason}
         return {**out, "available": reason is None, "reason": reason}
 
+    # Save diagnostics (diagnostics.py) -------------------------------------------------------------------------------
+
+    def _diag_facts(self):
+        with self.lock:
+            target = self.target
+            conn = self.connections.get(target.host) if target and target.host else None
+        view = conn.view() if conn else {}
+        host = target.host if target else ""
+        boxes = [b for b in view.get("multi_color_box") or [] if isinstance(b, dict)]
+        ace_text = ", ".join("box %s: model %s, %d slots" % (b.get("id"), b.get("model_id", "?"), len(b.get("slots") or []))
+                             for b in boxes) or "none reported"
+        account = self.cloud
+        return [
+            ("Kobra Control", self.about.get("version", "?")), ("OrcaSlicer", self.about.get("orca", "?")),
+            ("Printer address", host or "none located"),
+            ("Connection", "Anycubic Cloud" if cloud.printer_id(host) else "LAN" if host else "none"),
+            ("Found by", (target.source if target else "") or "-"),
+            ("Connected", "yes" if view.get("connected") else "no"),
+            ("Last error", (conn.error if conn else "") or self.locate_error or "-"),
+            ("Model", "%s (code %s)" % (view.get("model") or "?", view.get("mode_id") or "?")),
+            ("Firmware", view.get("firmware") or "?"), ("State", view.get("state") or "?"),
+            ("Nozzle / bed", "%s / %s C" % (view.get("nozzle_temp"), view.get("bed_temp"))),
+            ("ACE", ace_text), ("Head tools model", view.get("head_tools_model")),
+            ("Printer preset", "agent %s, address %s" % ((target.preset_agent if target else "") or "-",
+                                                         (target.preset_host if target else "") or "-")),
+            ("Anycubic Cloud", "off" if account is None else "on, signed in" if account.signed_in else "on, not signed in"),
+        ], target
+
+    def cmd_diagnostics(self):
+        """Write the diagnostics report (masked) into diag_dir -> {"path", "folder", "text"}. The LAN check asks
+        GET /info only of addresses OrcaSlicer already lets the plugin reach (others are named, not probed)."""
+        if not self.diag_dir:
+            raise kobra.KobraError(tr("OrcaSlicer gave Kobra Control no folder to save the report in"))
+        facts, target = self._diag_facts()
+        extra = [target.preset_host] if target and target.preset_host else []
+
+        def probe(ip):
+            if self.granted is not None and ip not in self.granted:
+                raise kobra.KobraError("not asked: OrcaSlicer has not allowed this address yet (Find printers > Allow and use)")
+            return self.probe(ip)
+        lan = diagnostics.lan_check(self.search, probe, extra)
+        text = diagnostics.report(facts, lan, self.log_tail.lines())
+        try:
+            path = diagnostics.save(self.diag_dir, text)
+        except OSError as e:
+            raise kobra.KobraError(tr("the report could not be saved (%s)") % (e.strerror or e)) from None
+        self.log("kobracontrol: diagnostics saved to %s" % path)
+        with open(path, encoding="utf-8") as f:
+            return {"path": path, "folder": self.diag_dir, "text": f.read()}
+
+    def cmd_open_diagnostics(self):
+        try:
+            self.open_folder(self.diag_dir)
+        except (OSError, ValueError) as e:
+            self.log("kobracontrol: diagnostics folder not opened (%s)" % e)
+            raise kobra.KobraError(tr("the folder could not be opened; its path is shown above")) from None
+        return {}
+
     # Anycubic Cloud (opt-in, cloud.py) -------------------------------------------------------------------------------
 
     def cloud_connection(self, host):
@@ -1169,7 +1246,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
     def cmd_cloud_state(self):
         account = self.cloud
         return {"enabled": account is not None, "signed_in": bool(account and account.signed_in),
-                "email": account.email if account else "", "slicer_log": any(os.path.isdir(d) for d in cloud.slicer_log_dirs())}
+                "email": account.email if account else "", "slicer_log": any(os.path.isdir(d) for d in cloud.slicer_dirs())}
 
     def cmd_cloud_find(self):
         """Sign in with the account Anycubic Slicer Next is signed in to, from its logs (read only)."""

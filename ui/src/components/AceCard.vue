@@ -12,6 +12,8 @@ import { groupSlots } from '../core/logic';
 // Filament: one group per feeder (each ACE, then the spool holder), its auto-feed and drying strip, then one card per slot
 // with a strip of its filament colour, the spool, the amount, the Spoolman spool it books on and its actions.
 const groups = computed(() => groupSlots(s.status?.slots ?? []));
+// Over Anycubic Cloud an ACE takes no auto-feed or drying order (cloud.py): its slots are shown, its controls are not.
+const onCloud = computed(() => s.status?.transport === 'cloud');
 const unitOf = (boxId: number) => s.status?.ace_units.find(u => u.id === boxId) ?? null;
 const groupName = (boxId: number) => (boxId < 0 ? t('ace.head') : t('ace.unit', { n: boxId + 1 }));
 const slotName = (index: number) => t('slot.name', { n: index + 1 });
@@ -29,11 +31,11 @@ const setAuto = (id: number, on: boolean) => run({ key: `auto:${id}`, label: t('
       <section v-for="g in groups" :key="g.boxId" class="kc-group" :data-box="g.boxId" :aria-labelledby="`ace-g-${g.boxId}`">
         <div class="kc-group-head">
           <h3 :id="`ace-g-${g.boxId}`" class="ace-g oui-label">{{ groupName(g.boxId) }}</h3>
-          <label v-if="unitOf(g.boxId)" class="kc-inline" :for="`auto-${g.boxId}`">{{ t('ace.autoFeed') }}
+          <label v-if="unitOf(g.boxId) && !onCloud" class="kc-inline" :for="`auto-${g.boxId}`">{{ t('ace.autoFeed') }}
             <ToggleSwitch :input-id="`auto-${g.boxId}`" :model-value="unitOf(g.boxId)!.auto_feed" :disabled="!!controlsOff || tracker.isBusy(`auto:${g.boxId}`)"
                           :aria-describedby="whyId(false)" :title="whyText()" :data-auto="g.boxId" @update:model-value="(on: boolean) => setAuto(g.boxId, on)" /></label>
         </div>
-        <AceUnitControls v-if="unitOf(g.boxId)" :unit="unitOf(g.boxId)!" :label="groupName(g.boxId)" />
+        <AceUnitControls v-if="unitOf(g.boxId) && !onCloud" :unit="unitOf(g.boxId)!" :label="groupName(g.boxId)" />
         <div class="oui-cards">
           <SlotTile v-for="sl in g.slots" :key="sl.global_index" :slot="sl" :label="`${groupName(g.boxId)} · ${slotName(sl.index)}`" />
         </div>
