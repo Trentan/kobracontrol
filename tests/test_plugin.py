@@ -797,6 +797,45 @@ class Agent(Base):
         self.assertEqual(self.events["queued"], 0)   # not queued: select_machine() must already see it
         self.assertEqual(plugin.dev_id_from_address("https://192.0.2.88:7125/x", ""), "192.0.2.88:7125")
 
+    def test_discovery_before_the_printer_answers_announces_the_presets_model(self):
+        """Before the printer answers, the announced dev_type is the preset's printer_model, not MODEL (the Kobra X):
+        OrcaSlicer's printer sync compares it with the preset's model and else switches to a Kobra X preset."""
+        bundle = orca.host.preset_bundle()
+        preset = bundle.current_printer_preset()
+        old, old_full = type(preset).config_value, bundle.full_config_value
+        values = {"printer_agent": "kobracontrol", "print_host": "192.0.2.88", "printer_model": "Anycubic Kobra S1"}
+        type(preset).config_value = lambda self, key: values.get(key)
+        bundle.full_config_value = lambda key: values.get(key)
+        try:
+            self.agent.start_discovery(True, False)
+        finally:
+            type(preset).config_value, bundle.full_config_value = old, old_full
+        self.assertEqual(self.events["ssdp"][-1]["dev_type"], "Anycubic Kobra S1")
+        detect = pa.DetectResult()
+        self.agent.bind_detect("192.0.2.88", "", detect)
+        self.assertEqual(detect.model_id, "Anycubic Kobra S1")
+
+    def test_status_carries_the_presets_nozzle_and_the_printers_model(self):
+        """The printer reports no nozzle: the push carries the preset's nozzle diameter (read on the UI thread at
+        connect) and the printer's own model, so OrcaSlicer's printer sync keeps the kobracontrol preset."""
+        bundle = orca.host.preset_bundle()
+        preset = bundle.current_printer_preset()
+        old, old_full = type(preset).config_value, bundle.full_config_value
+        values = {"printer_agent": "kobracontrol", "printer_model": "Anycubic Kobra S1", "nozzle_diameter": "0.6,0.6"}
+        type(preset).config_value = lambda self, key: values.get(key)
+        bundle.full_config_value = lambda key: values.get(key)
+        try:
+            msg = self.connect()
+        finally:
+            type(preset).config_value, bundle.full_config_value = old, old_full
+        self.assertEqual(msg["print"]["nozzle_diameter"], "0.6")
+        self.assertEqual(msg["print"]["printer_type"], plugin.model_of(plugin._service.view_for(self.fake.host)))
+
+    def test_nozzle_diameter_of_a_preset_value(self):
+        for value, want in (("0.4", 0.4), ("0.6,0.6", 0.6), ('"0.8"', 0.8), (0.2, 0.2), ([0.4], 0.4),
+                            ("", 0.0), (None, 0.0), ("nan", 0.0), ("abc", 0.0), ("-1", 0.0), ([], 0.0)):
+            self.assertEqual(plugin.nozzle_diameter_of(value), want, value)
+
     def test_discovery_after_preset_switch_announces_the_new_presets_printer(self):
         """GitHub #82: connected to one printer, selecting another preset announces that preset's printer (its
         print host), not the one connected first, so select_machine() finds it and connects the agent there."""
