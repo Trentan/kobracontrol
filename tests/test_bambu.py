@@ -140,6 +140,21 @@ class PushStatus(unittest.TestCase):
         trays = [t for unit in p["ams"]["ams"] for t in unit["tray"]]
         self.assertEqual([t["tray_info_idx"] for t in trays], ["SPLA1B2C3D4E5", "OFYPdQJh", "", "", "OFY9muEs", "", "", ""])
 
+    def test_tray_type_and_preset_from_the_slot_card(self):
+        """AMS sync (owner 2026-12-02): the ACE says PLA for every spool without a tag, so each tray carries the material
+        and preset id the slot card shows: the linked spool's material, its preset id, else the Generic id of it."""
+        box = {"id": 0, "slots": [{"index": i, "status": 5, "type": "PLA", "color": c}
+                                  for i, c in enumerate(([225, 6, 0], [124, 77, 58], [212, 185, 150], [101, 137, 70]))]}
+        picks = {0: {"id": "", "type": "PLA"}, 1: {"id": "", "type": "PETG"}, 2: {"id": "", "type": "ABS"},
+                 3: {"id": "P1234567", "type": "TPU"}}   # slot 4: a user preset (standalone, its own filament_id)
+        trays = self.push(boxes=[box], preferred=lambda s: picks[s["global_index"]])["ams"]["ams"][0]["tray"]
+        self.assertEqual([(t["tray_type"], t["tray_info_idx"]) for t in trays],
+                         [("PLA", "OFDSrzZ8"), ("PETG", "OFYPdQJh"), ("ABS", "OFY9muEs"), ("TPU", "P1234567")])
+        self.assertEqual([t["tray_color"] for t in trays], ["E10600FF", "7C4D3AFF", "D4B996FF", "658946FF"])
+
+    def test_no_ams_block_while_the_feeders_are_unknown(self):
+        self.assertNotIn("ams", bambu.push_status(view(), None, "toolhead")["print"])
+
     def test_generic_id_by_the_real_material(self):
         self.assertEqual(bambu.generic_filament_id("PETG"), "OFYPdQJh")
         self.assertEqual(bambu.generic_filament_id("pla matte"), "OFmY0l6t")

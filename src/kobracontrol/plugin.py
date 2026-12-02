@@ -785,6 +785,21 @@ def _target(hints=None):
                   preset_key=preset_name, preset_agent=agent, saved=cfg["printers"])
 
 
+def tray_pick(ctx, slot, spool, linked_id=lambda spool: ""):
+    """{"id", "type"} the Device tab reports for a loaded slot: the slot card's preset (spooler_bridge.slot_match) for the
+    slot's material, which is the linked Spoolman spool's material when it has one. linked_id(spool): the filament_id of
+    the user preset the spool names in Spoolman, which wins (its notice is said once there)."""
+    loaded = as_loaded(slot, spool)
+    match = spooler_bridge.slot_match(ctx, loaded, spool)
+    return {"id": linked_id(spool) or match.get("id") or "", "type": loaded["type"]}
+
+
+def as_loaded(slot, spool):
+    """The slot with the material of the Spoolman spool linked to it, when that spool names one."""
+    material = str((spool or {}).get("material") or "").strip()
+    return {**slot, "type": material} if material else slot
+
+
 def slicer_temp_root():
     """OrcaSlicer's per-user temp folder, where the sliced .3mf for Print/Send is written: OrcaSlicer.cpp:1335
     per_user_temp_dir(wxFileName::GetTempDir(), per_user_temp_id()) -> utils.cpp:1559-1575: "<temp>/orcaslicer_
@@ -1044,7 +1059,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 host = svc.target.host if svc.target else ""
                 spools, bindings = {sp["id"]: sp for sp in svc.spools}, dict(svc.bindings)
             view = svc.view_for(host) if host else None
-            slots = [sl for sl in (status_data(view, bindings=bindings)[0]["slots"] if view else []) if sl.get("status") == 5]
+            slots = [as_loaded(sl, spools.get(sl.get("spool_id"))) for sl in (status_data(view, bindings=bindings)[0]["slots"] if view else [])
+                     if sl.get("status") == 5]
             if kind == "preset_pick":
                 slot = next((sl for sl in slots if sl["global_index"] == data.get("slot")), None)
                 name = data.get("name")
@@ -1577,7 +1593,9 @@ class KobraAgent(pa.PrinterAgentBase):
         return {g: by_id[sid] for g, sid in bindings.items() if sid in by_id}
 
     def _preferred(self):
-        """preferred(slot) for bambu.push_status: the filament_id of the slot's spool's preset, or ""."""
+        """preferred(slot) for bambu.push_status: {"id", "type"}: the preset the slot card shows (slot_match: the
+        spool's own preset, one picked by hand, Spooler's, else the Generic one) and the material it is matched on,
+        the linked Spoolman spool's when it names one (the ACE says "PLA" for any spool without a tag)."""
         if time.time() - self._catalog_at >= CATALOG_EVERY:   # this thread may read files, not presets
             self._catalog_at = time.time()
             # profiles.json is plain file I/O owned by this thread: it never waits for the UI queue. _storage() is
@@ -1592,15 +1610,8 @@ class KobraAgent(pa.PrinterAgentBase):
         profiles = self._profiles
         # A preset picked by hand on a slot card (matches.json) comes after the spool's own link, before Spooler's.
         stores = spooler_bridge.load_stores(spooler_bridge.match_paths(_storage())[0])
-        ctx = spooler_bridge.match_context(presets, label, self._user_presets, profiles, stores, self._file_ids, log, self._ofd_presets) \
-            if any(st.get("entries") for st in stores) else None
-
-        def preferred(slot):
-            spool = bound.get(slot["global_index"])
-            picked = spooler_bridge.slot_match(ctx, slot, spool) if ctx else {}
-            return self._linked_id(spool) or (picked["id"] if picked.get("source") == "remembered" else "") \
-                or spooler_bridge.tray_filament_id(spool, presets, profiles, label)
-        return preferred
+        ctx = spooler_bridge.match_context(presets, label, self._user_presets, profiles, stores, self._file_ids, log, self._ofd_presets)
+        return lambda slot: tray_pick(ctx, slot, bound.get(slot["global_index"]), self._linked_id)
 
     def _linked_id(self, spool):
         """The filament_id of the user preset a spool names in Spoolman (orca_filament_preset), or "" to keep the
@@ -1658,7 +1669,10 @@ class KobraAgent(pa.PrinterAgentBase):
         if not view["connected"]:
             return
         data, _ = status_data(view)
-        self._message(bambu.push_status(view, data["slots"], data["mode"], data["limits"]["nozzle_max"],
+        # Before the printer's first box report its feeders are unknown: no "ams" at all, not the one-spool
+        # fallback a printer without an ACE gets (that showed one tray of an ACE holding four).
+        unknown = not view.get("boxes_reported") and view.get("transport") != "cloud"
+        self._message(bambu.push_status(view, None if unknown else data["slots"], data["mode"], data["limits"]["nozzle_max"],
                                           data["limits"]["bed_max"], self._preferred(),
                                           model_of(view, self._preset_model), self._nozzle))
 
