@@ -164,19 +164,20 @@ class JobsMixin:
         return filename, size
 
     def print_job(self, host, path, plate_index=1, name="", tray_ids=(), filaments=(), task=None, progress=None,
-                  cancelled=None, stage=None, auto_feed=None, notice=None):
+                  cancelled=None, stage=None, auto_feed=None, notice=None, weights=None):
         """OrcaSlicer's Print: upload the plate's G-code, then print/start with the chosen trays.
         tray_ids[i]: Bambu tray id for project filament i (-1 unused); filaments[i]: {"colour", "type"};
         task: {"auto_leveling", "vibration_compensation", "flow_calibration", "timelapse"}; stage(name) is told "upload"
         then "start". auto_feed: True/False sets every ACE's auto feed right before print/start, once the printer and
         slots were checked again (the print setup's choice), None leaves it; when that fails the print still starts and
-        notice(text) says so."""
+        notice(text) says so. weights: {filament index: grams} to book, for a plain G-code (a .3mf carries its own)."""
         conn = self.ready(host)
         mapping, used = self._job_mapping(conn, tray_ids, filaments)
         booking = self.job_options(host)   # the printer's name and Spoolman now: a switch during the upload changes neither
         filename = remote_name(name or os.path.basename(path))
         self._forget_pending(host, filename)
-        with plate_source(path, plate_index) as (source, size, weights):
+        with plate_source(path, plate_index) as (source, size, sliced):
+            weights = sliced or weights or {}
             stage and stage("upload")
             self._upload(conn, filename, source, size, progress, cancelled)
         if cancelled and cancelled():

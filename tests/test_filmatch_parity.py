@@ -31,10 +31,11 @@ class FilmatchParityTest(unittest.TestCase):
         self.assertEqual([[a, b, spoolman.colour_distance(a, b)] for a, b, _ in golden["colour_distance"]],
                          golden["colour_distance"])
 
-    def test_committed_copy_is_the_foundations(self):
+    def test_committed_copies_are_the_foundations(self):
         self.assertTrue(os.path.exists(SHARED), "run npm ci in ui/")
-        self.assertEqual(_read(os.path.join(ROOT, "src", "kobracontrol", "filmatch.py")), _read(SHARED),
-                         "src/kobracontrol/filmatch.py differs from ui-foundation's; run `npm run build` in ui/")
+        for name in ("filmatch.py", "projectsync.py"):
+            self.assertEqual(_read(os.path.join(ROOT, "src", "kobracontrol", name)), _read(os.path.join(os.path.dirname(SHARED), name)),
+                             "src/kobracontrol/%s differs from ui-foundation's; run `npm run build` in ui/" % name)
 
 
 if __name__ == "__main__":

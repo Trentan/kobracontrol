@@ -4,6 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Print and Send without OrcaSlicer's printer agent mode.** "Use printer agents instead of print hosts" is no longer needed. Press Print: Kobra Control's print setup window opens (slots, options, printer), and Upload and Print starts the print at once with that choice, checks the printer again right before the start and books the filament in Spoolman. Cancel sends nothing; Export G-code is never touched. It runs as the new **Kobra print setup** slicing pipeline step.
+- **Set up by itself.** Selecting a Kobra printer preset with no printer address turns on the upload bridge, points the preset at it (OctoPrint, 127.0.0.1) and adds Kobra print setup to the process preset; save both presets to keep it. A preset that sends somewhere else, or uses a printer agent, is left alone.
+- **Sync to project** on the Filament card, and Plugins > Run > **Sync Kobra slots to project filaments**: the project's filaments follow every loaded ACE and spool holder slot, in print order, with the preset each slot card shows. Empty slots are skipped and project filaments are never deleted. On OrcaSlicer 2.5 the colours and the number of filaments are set by hand (the message says when); an OrcaSlicer with plugin tools sets them too.
+
+### Changed
+
+- OrcaSlicer's printer agents are optional everywhere: Requirements, the Dashboard hint and the docs no longer ask to turn them on. They still give OrcaSlicer's own Print dialog and Device tab.
+- Page tests run 2 at a time by default.
+
 ## [0.21.1] - 2026-12-02
 
 ### Fixed

@@ -145,14 +145,30 @@ class Registration(unittest.TestCase):
         orca.permissions.clear()
         plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
         plugin.KobraControl().register_capabilities()
-        self.assertEqual(orca.registered, [plugin.KobraAgent, plugin.KobraControlPage, plugin.CheckConnection,
-                                           plugin.FindCertificate])
+        self.assertEqual(orca.registered, [plugin.KobraAgent, plugin.KobraControlPage, plugin.KobraPrintSetup,
+                                           plugin.CheckConnection, plugin.SyncSlotsToProject, plugin.FindCertificate])
         perms = orca.permissions[-1]
         self.assertTrue(perms["threading"])
+        self.assertTrue(perms["tools"])   # project colours and slot count where OrcaSlicer has orca.host.tools
         # Not the preset's 127.0.0.1: plugins load while OrcaSlicer's UI thread still loads the presets
         self.assertEqual(perms["network"], ["http://239.255.255.250"])   # the SSDP group only
         self.assertEqual(perms["fs_read"], plugin.job_read_grants())   # no Anycubic Slicer Next folder by default
         self.assertNotIn("fs_readwrite", perms)   # L7: the plugin writes no downloads
+
+    def test_orcaslicer_without_the_tools_permission_still_loads(self):
+        """OrcaSlicer 2.5 has no `tools` permission: request_permissions raises TypeError for it."""
+        plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
+
+        def strict(**kw):
+            if "tools" in kw:
+                raise TypeError("unexpected keyword argument 'tools'")
+            orca.permissions.append(kw)
+        orca.permissions.clear()
+        with mock.patch.object(orca, "request_permissions", strict):
+            plugin.KobraControl().register_capabilities()
+        self.assertEqual(len(orca.permissions), 1)
+        self.assertNotIn("tools", orca.permissions[0])
+        self.assertTrue(orca.permissions[0]["threading"])
 
     def test_old_config_with_ofd_enabled_loads_and_asks_for_no_ofd(self):
         """The Open Filament Database left Kobra Control (Spooler's Add spool has it): a settings.json saved with
@@ -1440,7 +1456,7 @@ class Page(Base):
             config = self.page()._config_message()
         finally:
             type(preset).config_value = old
-        self.assertEqual(config["setup"], {"kobra": True, "agent": "", "host_type": "octoprint", "host": "192.0.2.88"})
+        self.assertEqual(config["setup"], {"kobra": True, "agent": "", "host_type": "octoprint", "host": "192.0.2.88", "bridged": False})
 
     def test_only_retry_hello_asks_for_a_retry(self):
         """The page says hello on open and on selection changes; only its Retry button may cut the backoff short."""

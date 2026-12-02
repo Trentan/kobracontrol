@@ -66,8 +66,9 @@ const PAGE: Record<string, string> = { printer: 'conn-h', login: 'cert-h', certi
 const ORDER = ['printer', 'login', 'certificate', 'printer_agents', 'spoolman', 'cloud', 'ffmpeg', 'anycubic_slicer', 'spooler'];
 const key = (k: string) => k as MessageKey;
 const text = (k: string | MessageKey) => (k.includes('.') ? t(key(k)) : k);   // a product name is the same in every language
-/** Missing, and nothing stops working: ffmpeg only where the page plays the camera itself. */
-const optional = (id: RequirementId) => id === 'anycubic_slicer' || id === 'spoolman' || id === 'spooler' || (id === 'ffmpeg' && pagePlays.value);
+/** Missing, and nothing stops working: ffmpeg only where the page plays the camera itself; the printer agents only add
+    OrcaSlicer's own Print dialog and Device tab. */
+const optional = (id: RequirementId) => id === 'anycubic_slicer' || id === 'printer_agents' || id === 'spoolman' || id === 'spooler' || (id === 'ffmpeg' && pagePlays.value);
 const smDetail = computed(() => [requirement('spoolman')?.details, s.spoolsError || (s.spoolsLoaded ? t('sm.count', { n: s.spools.length }) : '')].filter(Boolean).join(' · '));
 
 interface Row { id: string; name: string; why: string; state: State; detail: string; fix: string; url?: string; urlLabel?: string; check: Check | null }

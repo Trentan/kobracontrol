@@ -1015,7 +1015,7 @@ test('same printer: a selection_changed keeps the Spoolman spools (they used to 
   await until(() => !text(byTest('spool-source')).includes('2 spools'), 'another printer: read again, not shown from the old one');
 `);
 
-test('setup hints: an OctoPrint physical printer is called out; the agent steps until kobracontrol is the agent', `
+test('setup hints: an OctoPrint physical printer is called out; no print host: save the presets; the bridge or the agent: nothing to say', `
   await connect();
   await post(CONFIG({setup: {kobra: true, agent: '', host_type: 'octoprint', host: '192.0.2.88'}}));
   await post({type: 'status', data: VIEW()});
@@ -1028,13 +1028,34 @@ test('setup hints: an OctoPrint physical printer is called out; the agent steps 
   await tab('dash');
   await post(CONFIG({setup: {kobra: true, agent: '', host_type: 'octoprint', host: ''}}));
   await until(() => byTest('setup-steps') && !byTest('setup-octoprint'), 'no print host: the steps');
-  assert(text(byTest('setup-steps')).includes('Printer Agent to kobracontrol'), text(byTest('setup-steps')));
+  assert(text(byTest('setup-steps')).includes('upload bridge') && !text(byTest('setup-steps')).includes('Printer Agent'), 'no agent steps: ' + text(byTest('setup-steps')));
+  assert(!text(byTest('setup-octoprint') || document.body).includes('printer agent instead'), 'the agent is never asked for');
   await click(byTest('setup-dismiss'));
   eq(last('save_settings').settings, {setup_hint_dismissed: true}, 'Don\\'t show again is saved');
+  await post(CONFIG({setup: {kobra: true, agent: '', host_type: 'octoprint', host: '127.0.0.1', bridged: true}}));
+  await until(() => !byTest('setup-steps') && !byTest('setup-octoprint'), 'sent to the upload bridge: nothing to say');
   await post(CONFIG({setup: {kobra: true, agent: 'kobracontrol', host_type: 'octoprint', host: '192.0.2.88'}}));
   await until(() => !byTest('setup-steps') && !byTest('setup-octoprint'), 'with the kobracontrol agent: nothing to say');
   await post(CONFIG({setup: {kobra: false, agent: '', host_type: 'octoprint', host: '192.0.2.9'}}));
   await until(() => !byTest('setup-octoprint'), 'not a Kobra X preset: nothing to say');
+`);
+
+test('sync to project: the filament card asks the plugin, a note is info and a failed slot an error', `
+  await ready(VIEW());
+  const btn = () => byTest('sync-project');
+  await until(() => btn(), 'Sync to project on the filament card');
+  eq(text(btn()), 'Sync to project', 'its label');
+  assert(btn().title.includes('print order'), 'what it does: ' + btn().title);
+  await click(btn());
+  await until(() => last('sync_project'), 'asked');
+  assert(btn().disabled || btn().getAttribute('aria-busy') === 'true' || btn().classList.contains('p-button-loading'), 'busy while it runs');
+  await reply(last('sync_project'), {severity: 'warn', text: 'Project filaments updated. Set the colours by hand.'});
+  await until(() => toasts().includes('Set the colours by hand'), 'the summary: ' + toasts());
+  assert(!alerts().includes('Set the colours by hand'), 'a note is not an error: ' + alerts());
+  await click(btn());
+  await until(() => sent().filter(m => m.type === 'sync_project').length === 2, 'asked again');
+  await reply(last('sync_project'), {severity: 'error', text: 'Filament 2 could not be changed.'});
+  await until(() => alerts().includes('Filament 2 could not be changed'), 'a failed slot is an error: ' + alerts());
 `);
 
 // ------------------------------------------------------------------ filament use
@@ -1255,16 +1276,17 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   eq(qa('[data-need]').map(r => r.dataset.need), ['certificate', 'printer_agents', 'spoolman', 'ffmpeg', 'anycubic_slicer', 'spooler'], 'one row each, one list');
   eq(qa('[data-test="requirements"]').length, 1, 'one Requirements list');
   eq(qa('[data-test="requirements"] button').map(text), ['Check again'], 'and one button for all of it');
-  eq([...new Set(qa('[data-need] .oui-status').map(text))].sort(), ['Needs attention', 'OK', 'Optional'], 'one vocabulary');
+  eq([...new Set(qa('[data-need] .oui-status').map(text))].sort(), ['OK', 'Optional'], 'one vocabulary; nothing needs attention with the agents off');
   assert(!q('[data-test="requirements"] .oui-mono'), 'no monospace');
   eq(text(state('ffmpeg')), 'Optional', 'ffmpeg missing: optional, the page plays the camera itself');
   assert(text(row('ffmpeg')).includes('brew install ffmpeg') && text(row('ffmpeg')).includes('winget install Gyan.FFmpeg')
     && text(row('ffmpeg')).includes('sudo apt install ffmpeg') && text(row('ffmpeg')).includes('ffmpeg path'), 'install help per OS: ' + text(row('ffmpeg')));
   eq(q('a', row('ffmpeg')).getAttribute('href'), 'https://ffmpeg.org/download.html', 'official link');
   assert(text(state('anycubic_slicer')) === 'Optional' && text(row('anycubic_slicer')).includes('bundled certificate stops working'), 'slicer optional');
-  eq(text(state('printer_agents')), 'Needs attention', 'agents: not seen in use');
-  eq(state('printer_agents').dataset.state, 'warn', 'a warning, not an error');
-  assert(text(row('printer_agents')).includes('Use printer agents instead of print hosts') && text(row('printer_agents')).includes('restart OrcaSlicer'), 'agent steps');
+  eq(text(state('printer_agents')), 'Optional', 'agents: not seen in use, and not needed (Print and Send work without them)');
+  eq(state('printer_agents').dataset.state, 'idle', 'no warning');
+  assert(text(row('printer_agents')).includes('Optional. Only for'), 'says optional: ' + text(row('printer_agents')));
+  assert(text(row('printer_agents')).includes('Use printer agents instead of print hosts') && text(row('printer_agents')).includes('restart OrcaSlicer'), 'how, for who wants the Device tab');
   eq(text(state('spoolman')), 'OK', 'spoolman');
   assert(text(row('spoolman')).includes('http://box:7912'), 'says which Spoolman: ' + text(row('spoolman')));
   assert(!q('a', row('spoolman')), 'no install help once there');
@@ -1276,9 +1298,10 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   assert(text(row('ffmpeg')).includes('/usr/bin/ffmpeg'), 'says where: ' + text(row('ffmpeg')));
   const navWarn = () => !!q('.oui-settings-link[data-section="needs-h"][data-state="warn"]');
   assert(!navWarn(), 'no warning on the nav either');
-  await post(REQS());
-  eq(state('printer_agents').dataset.state, 'warn', 'not detected warns');
+  await post(REQS({certificate: {state: 'missing'}}));
+  eq(state('certificate').dataset.state, 'warn', 'a missing certificate warns');
   assert(navWarn(), 'and the nav says so');
+  await post(REQS());
   await until(() => last('cmd', 'spools'), 'spools asked on connect');
   await reply(last('cmd', 'spools'), {spools: []});
   await until(() => text(row('spoolman')).includes('0 spools'), 'the count from Spoolman: ' + text(row('spoolman')));
@@ -2370,14 +2393,14 @@ test('requirements: Check again also passes over every connection and permission
   assert(!byTest('target-banner')?.textContent.includes('Check again'), 'no waiting banner on the page for it');
   const R = (id, state, reason, detail, action) => ({id, state, reason: reason || '', detail: detail || '', action: action || ''});
   await reply(last('cmd', 'checkup'), [R('printer', 'pass', '', '192.168.1.50'), R('login', 'pass', '', 'Kobra X · 2.1.0'),
-    R('certificate', 'pass', '', 'bundled'), R('printer_agents', 'fail', 'not_seen'),
+    R('certificate', 'pass', '', 'bundled'), R('printer_agents', 'off', 'not_seen'),
     R('spoolman', 'fail', 'denied', "can't reach Spoolman at http://box:7912 (audit permission required)", 'allow_spoolman'), R('cloud', 'off', 'off')]);
   await until(() => qa('[data-need]').length === 9, 'one row each, in the one list');
   eq(qa('[data-need]').map(r => r.dataset.need + ':' + r.dataset.state),
-    ['printer:ok', 'login:ok', 'certificate:ok', 'printer_agents:attention', 'spoolman:attention', 'cloud:optional', 'ffmpeg:optional', 'anycubic_slicer:optional', 'spooler:ok'],
+    ['printer:ok', 'login:ok', 'certificate:ok', 'printer_agents:optional', 'spoolman:attention', 'cloud:optional', 'ffmpeg:optional', 'anycubic_slicer:optional', 'spooler:ok'],
     'what was checked and what the plugin found, in one vocabulary');
   eq(qa('[data-test="requirements"] .oui-reqs').length, 1, 'not two lists');
-  eq(text(byTest('check-summary')), 'Needs attention: 2', 'a summary');
+  eq(text(byTest('check-summary')), 'Needs attention: 1', 'a summary');
   const row = id => q('[data-need="' + id + '"]');
   eq(text(q('.oui-status', row('cloud'))), 'Optional', 'not configured is not a failure');
   assert(text(row('printer')).includes('192.168.1.50') && text(row('login')).includes('Kobra X · 2.1.0'), 'what was found: ' + text(row('printer')));
@@ -3591,7 +3614,7 @@ test('a hidden page lets go of its lease at once and takes it again when shown',
 `);
 
 // ------------------------------------------------------------------ runner
-const workers = Number(process.env.WORKERS ?? 4);
+const workers = Number(process.env.WORKERS ?? 2);
 if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('WORKERS must be a positive integer');
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));

@@ -329,4 +329,10 @@ TEXT = {
     "the folder could not be opened; its path is shown above": "no se pudo abrir la carpeta; su ruta aparece arriba",
     "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "la impresora en %s está en modo Anycubic Cloud, no en modo LAN. En su pantalla, active el modo LAN (Ajustes > Red > Modo LAN)",
     "the report could not be saved (%s)": "no se pudo guardar el informe (%s)",
+    'Kobra print setup done: the print starts once OrcaSlicer has uploaded it.': 'Configuración de impresión Kobra lista: la impresión empieza en cuanto OrcaSlicer termine de subirla.',
+    'Kobra print setup: cancelled, nothing was sent.': 'Configuración de impresión Kobra: cancelada, no se envió nada.',
+    'Kobra print setup: %s': 'Configuración de impresión Kobra: %s',
+    "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'Kobra Control configuró el perfil de impresora %s para enviar a través de Kobra Control, así Imprimir y Enviar de OrcaSlicer abren la configuración de impresión Kobra. Guarda el perfil para conservarlo.',
+    'Kobra print setup added to the process preset %s. Save the preset to keep it.': 'Configuración de impresión Kobra añadida al perfil de proceso %s. Guarda el perfil para conservarla.',
+    'OrcaSlicer did not answer in time; try again': 'OrcaSlicer no respondió a tiempo; inténtalo de nuevo',
 }

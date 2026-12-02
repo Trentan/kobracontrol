@@ -78,7 +78,7 @@ class Checks(unittest.TestCase):
         self.assertEqual((got["printer"]["state"], got["printer"]["reason"]), (checkup.OFF, "no_printer"))
         self.assertEqual(got["spoolman"]["state"], checkup.OFF)
         self.assertEqual(got["cloud"]["state"], checkup.OFF)
-        self.assertEqual((got["printer_agents"]["state"], got["printer_agents"]["reason"]), (checkup.FAIL, "not_seen"))
+        self.assertEqual((got["printer_agents"]["state"], got["printer_agents"]["reason"]), (checkup.OFF, "not_seen"))
 
     def test_cloud_printer_skips_the_lan_checks(self):
         svc = Svc(host="cloud:12", connect=raises(AssertionError("the LAN is not tried")),

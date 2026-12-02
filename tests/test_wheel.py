@@ -98,7 +98,8 @@ class WheelTests(unittest.TestCase):
         ns = fake_orca.load_wheel(self.path)
         ns["KobraControl"]().register_capabilities()
         self.assertEqual([c.__name__ for c in orca.registered],
-                         ["KobraAgent", "KobraControlPage", "CheckConnection", "FindCertificate"])
+                         ["KobraAgent", "KobraControlPage", "KobraPrintSetup", "CheckConnection", "SyncSlotsToProject",
+                      "FindCertificate"])
         self.assertEqual(ns["KobraAgent"]().get_agent_info().id, "kobracontrol")
         page = ns["KobraControlPage"]().get_ui()
         self.assertNotIn("__BOOT__", page)
