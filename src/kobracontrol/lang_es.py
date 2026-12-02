@@ -323,4 +323,10 @@ TEXT = {
     'the file ended before its size': 'el archivo terminó antes de alcanzar su tamaño',
     'there is no print running on %s; nothing was sent': 'no hay ninguna impresión en curso en %s; no se envió nada',
     'this is not available over Anycubic Cloud; nothing was sent': 'esto no está disponible a través de Anycubic Cloud; no se envió nada',
+    "Found an Anycubic printer, but %s. Without LAN mode Kobra Control reaches it only over Anycubic Cloud (Settings > Anycubic Cloud): status, filament and printing, without the controls, the printer's own files or the camera.": "Se encontró una impresora Anycubic, pero %s. Sin el modo LAN, Kobra Control solo llega a ella por Anycubic Cloud (Ajustes > Anycubic Cloud): estado, filamento e impresión, sin los controles, los archivos de la impresora ni la cámara.",
+    "Kobra Control filled in the printer address of the printer preset %s, so that OrcaSlicer's Print and Send list the printer. Save the preset to keep it.": "Kobra Control completó la dirección de la impresora en el perfil de impresora %s para que Imprimir y Enviar de OrcaSlicer muestren la impresora. Guarde el perfil para conservarla.",
+    "OrcaSlicer gave Kobra Control no folder to save the report in": "OrcaSlicer no dio a Kobra Control ninguna carpeta donde guardar el informe",
+    "the folder could not be opened; its path is shown above": "no se pudo abrir la carpeta; su ruta aparece arriba",
+    "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "la impresora en %s está en modo Anycubic Cloud, no en modo LAN. En su pantalla, active el modo LAN (Ajustes > Red > Modo LAN)",
+    "the report could not be saved (%s)": "no se pudo guardar el informe (%s)",
 }

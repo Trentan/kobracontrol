@@ -24,8 +24,11 @@ import type { FileDetails, FileEntry, FileMaterial, FilesResult, VideoEntry, Vid
 // printer's two lists (print files, time-lapses) are a switch over the table.
 type Place = 'local' | 'videos';
 const place = ref<Place>('local');
+// Over Anycubic Cloud the list is the account's cloud files (cloud.py CloudPrinter.list_files): no time-lapses, no
+// file details, no print options (the cloud order takes none).
+const onCloud = computed(() => s.status?.transport === 'cloud');
 // Time-lapses are listed for a connected printer (idle or printing).
-const hasVideos = computed(() => s.phase === 'connected');
+const hasVideos = computed(() => s.phase === 'connected' && !onCloud.value);
 // What the printer last listed. The rows are drawn from these (below), so they follow the page's language and clock.
 const local = ref<FileEntry[]>([]);
 const videos = ref<VideoEntry[]>([]);
@@ -184,8 +187,8 @@ const labels = computed<OuiFileBrowserLabels>(() => {
     items: n => (needle.value ? t('files.count', { shown: n, total: total.value }) : tn(vid ? 'videos.count' : 'files.items', n)), selected: n => tn('files.selected', n),
     clear: t('common.clear'), moveTo: '', remove: t('files.delete'),
     removeTitle: n => tn(vid ? 'videos.deleteTitle' : 'files.deleteTitle', n), removeText: t('files.deleteText'), andMore: n => t('files.andMore', { n }), cancel: t('common.cancel'),
-    empty: needle.value ? t('files.noMatch', { q: query.value.trim() }) : vid ? t('videos.empty') : t('files.empty'),
-    emptyText: needle.value ? undefined : vid ? t('videos.emptyHint') : t('files.emptyHint'),
+    empty: needle.value ? t('files.noMatch', { q: query.value.trim() }) : vid ? t('videos.empty') : t(onCloud.value ? 'files.cloud.empty' : 'files.empty'),
+    emptyText: needle.value || onCloud.value ? undefined : vid ? t('videos.emptyHint') : t('files.emptyHint'),
     loading: vid ? t('videos.loading') : t('files.loading'), loadFailed: vid ? t('videos.loadFailed') : t('files.loadFailed'), retry: t('common.retry'),
     nothingSelected: t('files.noneSelected'), nothingSelectedText: vid ? undefined : t('files.selectHint'),
     listView: t('files.view.list'), gridView: t('files.view.grid'), refresh: t('common.refresh'),
@@ -195,7 +198,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
 
 <template>
   <OuiPageHeader :title="t('nav.files')" data-test="files-head">
-    <template #meta><span data-test="disk">{{ disk }}</span></template>
+    <template #meta><span data-test="disk">{{ onCloud ? t('cloud.title') : disk }}</span></template>
     <template #actions>
       <OuiHint v-if="hasVideos" :label="t('videos.title')" :text="t('videos.noDownload')" data-test="videos-note" />
       <Button severity="secondary" :label="t('common.refresh')" :loading="files.loading" :disabled="!targetKnown" data-test="refresh" @click="files.reload()">
@@ -223,7 +226,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
     <template v-if="place === 'local'" #actions="{ file }">
       <div class="fv-print" role="region" :aria-label="t('files.panel', { name: file.name })" data-test="print-panel">
         <p v-if="detailsError" class="kc-err" role="alert">{{ t('files.detailsError', { error: detailsError }) }}</p>
-        <OuiEmpty v-else-if="!details" compact state="loading" :title="t('files.detailsLoading')" role="status" />
+        <OuiEmpty v-else-if="!details && !onCloud" compact state="loading" :title="t('files.detailsLoading')" role="status" />
         <p v-if="info && !info.model_ok" class="fv-warn" role="alert" data-test="model-warn">{{ t('files.modelOther', { model: info.printer_model }) }}</p>
         <div v-if="materials.length" class="fv-mats">
           <p class="oui-label">{{ t('files.mat.title') }}</p>
@@ -235,7 +238,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
           </ul>
           <p v-if="mismatch" class="fv-warn" role="alert" data-test="mat-warn">{{ t('files.mat.warn', { list: mismatch }) }}</p>
         </div>
-        <fieldset class="fv-opts">
+        <fieldset v-if="!onCloud" class="fv-opts">
           <legend class="oui-label">{{ t('files.options') }}</legend>
           <label class="fv-opt" for="opt-level"><span>{{ t('files.autoLeveling') }}</span><ToggleSwitch v-model="options.leveling" input-id="opt-level" data-opt="auto_leveling" /></label>
           <label class="fv-opt" for="opt-vib"><span>{{ t('files.vibration') }}</span><ToggleSwitch v-model="options.vibration" input-id="opt-vib" data-opt="vibration_compensation" /></label>

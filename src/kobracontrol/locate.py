@@ -28,7 +28,7 @@ import time
 
 import certs
 import kobra
-from i18n import tr
+from i18n import lazy, tr
 
 SSDP_GROUP = "239.255.255.250"
 SSDP_ADDR = (SSDP_GROUP, 1900)
@@ -41,6 +41,11 @@ MAX_REPLY = 2048                # bytes of a reply that are read; the rest is dr
 RECV_BUFFER = 65535             # the largest UDP datagram: received whole on every OS, then cut to MAX_REPLY
 MAX_CANDIDATES = 4             # Kobra X-looking senders kept per search (each may need an OrcaSlicer grant)
 PROBE_TIMEOUT = 3.0
+
+
+CLOUD_MODE_FOUND = lazy("Found an Anycubic printer, but %s. Without LAN mode Kobra Control reaches it only over Anycubic "
+                        "Cloud (Settings > Anycubic Cloud): status, filament and printing, without the controls, the "
+                        "printer's own files or the camera.")
 
 
 def search_packet(target):
@@ -153,6 +158,7 @@ def probe(ip, port=18910, timeout=PROBE_TIMEOUT):
     the printer's identity: /info "cn" (its serial, the same at every address), else "usn". Nothing in the answer
     is followed: /ctrl is always asked of this same address (kobra.fetch_credentials)."""
     info = kobra._http_json(ip, port, "/info", timeout, "/info")
+    kobra.check_lan_mode(ip, info)
     token = info.get("token") if isinstance(info, dict) else None
     if not isinstance(token, str) or len(token) < 32:
         raise kobra.KobraError(tr("%s answers /info without a LAN token: is LAN mode on?") % ip, code="no_token")
@@ -273,6 +279,8 @@ def locate(override, preset_host, record=None, probe=probe, search=search, own_a
             info = probe(host)
         except kobra.KobraError as e:
             errors[host] = e
+            if getattr(e, "code", None) == "cloud_mode":
+                errors.setdefault("cloud_mode", e)
             continue
         if mine(info) or not record:
             return Found(host, source, name=info["name"], identity=info.get("id", ""), model=info.get("model", ""),
@@ -294,6 +302,8 @@ def locate(override, preset_host, record=None, probe=probe, search=search, own_a
         except kobra.KobraError as e:
             if getattr(e, "code", None) != "denied":
                 rejected.append(ip)
+            if getattr(e, "code", None) == "cloud_mode":
+                errors.setdefault("cloud_mode", e)
             continue
         if mine(info):
             return Found(ip, "discovered", tr("Found %s again at %s.") % (info["name"] or tr("the printer"), ip), info["name"],
@@ -321,6 +331,8 @@ def locate(override, preset_host, record=None, probe=probe, search=search, own_a
 
 
 def _nothing(preset_host, own_agent, errors):
+    if errors.get("cloud_mode"):   # found, but it keeps to Anycubic Cloud: the one thing to change is on its screen
+        return tr(CLOUD_MODE_FOUND) % str(errors["cloud_mode"])
     why = errors.get("search")
     searched = (tr("The network search could not run (%s)") % why) if why else tr("No Anycubic printer answered the network search")
     if preset_host:

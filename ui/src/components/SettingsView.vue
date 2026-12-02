@@ -9,6 +9,7 @@ import { camera, languages, link as linkIcon, play, printer, refresh, search, sp
 import BridgeSettings from './BridgeSettings.vue';
 import CloudSettings from './CloudSettings.vue';
 import CertFinder from './CertFinder.vue';
+import Diagnostics from './Diagnostics.vue';
 import PrintersSettings from './PrintersSettings.vue';
 import Requirements from './Requirements.vue';
 import { s, controlsOff, link, tracker, loadSpools, searchAgain, otherAgent, stockVisible, noFfmpeg, requirement } from '../app/store';
@@ -157,6 +158,8 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
           <Requirements :cert-text="certText" />
           <p v-if="spooler?.installed && !stockVisible" class="oui-meta kc-pad" data-test="spooler-no-stock">{{ t('spooler.noStock') }}</p>
         </OuiFormSection>
+
+        <Diagnostics />
 
         <OuiFormSection id="lang-h" :icon="languages" tone="neutral" :title="t('lang.title')">
           <OuiFormRow :label="t('lang.label')" :hint="t('lang.help')">

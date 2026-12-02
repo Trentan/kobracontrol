@@ -46,9 +46,20 @@ Kobra Control could use.
 A printer chosen under Settings > Anycubic Cloud is reached through Anycubic's servers (`cloud.py`): status from the
 account's MQTT reports plus the printer and job lists every 15 s, and print, pause, resume and stop as REST orders,
 each after a fresh look at the printer and its job. The model code comes from the printer list (`machine_type`); the
-same table applies, and a Kobra 2 code counts as known there. Over the cloud nothing heats, moves or feeds, and there
-is no camera (the Kobra 2 camera is an AWS Kinesis WebRTC stream, not ported yet). The multi-colour slot mapping is
-not sent over the cloud (`ams_info` null): the printer uses its own default.
+same table applies, and a Kobra 2 code counts as known there. The ACE units come from the printer's details
+(`/v2/printer/info` `multi_color_box`, one object or a list, as hass-anycubic_cloud reads them; an ACE 2 Pro is model
+40002 there as on the LAN). The Files tab lists the account's cloud storage (`/work/index/files`), prints a file from it
+and deletes from it; a print sends the slot mapping as `ams_info`, the same entries as the LAN's `ams_box_mapping`.
+Over the cloud nothing heats, moves, feeds, dries or lights, the printer's own files and time-lapses are not listed,
+and there is no camera (the Kobra 2 camera is an AWS Kinesis WebRTC stream, not ported yet; hass-anycubic_cloud has
+the light only as unused work in progress, during a print). The page leaves those controls out and says so once.
+
+### LAN mode off
+
+A Kobra 3 or Kobra S1 family printer is either in LAN mode or in Anycubic Cloud mode. In cloud mode it still answers
+`GET /info` on port 18910, with `ctrlType: "cloud"` and no LAN token (anycubic_ha_local). Kobra Control then says the
+printer was found but LAN mode is off, and where to turn it on (Settings > Network > LAN mode on the printer's
+screen), instead of "no printer answered". Save diagnostics lists each address the search found with this reason.
 
 ## One client at a time
 
@@ -85,4 +96,17 @@ For each experimental model, in this order (nothing below moves or heats the pri
 7. With Anycubic Slicer Next open and connected to the printer, Kobra Control shows the "takes one app at a time"
    message instead of retrying.
 
-Open an issue with the model, firmware and what happened, and the plugin log lines that start with `kobracontrol:`.
+Then press Settings > General > **Save diagnostics** and send the file it names (Open folder shows it), with the
+model, firmware and what happened. The report holds the versions, how the printer is reached, what the network
+search found at each address and why it was not used, and the latest `kobracontrol:` log lines, with passwords,
+tokens, serial numbers and addresses hidden. No Python or log hunting is needed.
+
+Developers with a clone of this repository can also run the read-only probe, which needs the repository's `src/`
+(download the repository, not the single file from the GitHub page):
+
+```sh
+python3 scripts/probe.py <printer-ip> --out probe.txt
+```
+
+`--out` writes the report to `probe.txt` itself (masked like Save diagnostics), for shells whose redirection garbles
+it.

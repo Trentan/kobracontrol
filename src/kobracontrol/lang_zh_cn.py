@@ -323,4 +323,10 @@ TEXT = {
     'the file ended before its size': '文件在达到其大小之前就结束了',
     'there is no print running on %s; nothing was sent': '%s 上没有正在运行的打印；未发送任何内容',
     'this is not available over Anycubic Cloud; nothing was sent': '通过 Anycubic Cloud 无法使用此功能；未发送任何内容',
+    "Found an Anycubic printer, but %s. Without LAN mode Kobra Control reaches it only over Anycubic Cloud (Settings > Anycubic Cloud): status, filament and printing, without the controls, the printer's own files or the camera.": "找到了一台 Anycubic 打印机，但%s。没有局域网模式时，Kobra Control 只能通过 Anycubic Cloud 连接它（设置 > Anycubic Cloud）：可查看状态、耗材并打印，但没有控制、打印机上的文件和摄像头。",
+    "Kobra Control filled in the printer address of the printer preset %s, so that OrcaSlicer's Print and Send list the printer. Save the preset to keep it.": "Kobra Control 已在打印机预设 %s 中填入打印机地址，这样 OrcaSlicer 的“打印”和“发送”会列出该打印机。请保存预设以保留它。",
+    "OrcaSlicer gave Kobra Control no folder to save the report in": "OrcaSlicer 没有给 Kobra Control 提供保存报告的文件夹",
+    "the folder could not be opened; its path is shown above": "无法打开该文件夹；其路径显示在上方",
+    "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "位于 %s 的打印机处于 Anycubic Cloud 模式，而不是局域网模式。请在打印机屏幕上开启局域网模式（设置 > 网络 > 局域网模式）",
+    "the report could not be saved (%s)": "无法保存报告（%s）",
 }

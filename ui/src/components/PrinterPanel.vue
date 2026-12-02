@@ -90,7 +90,7 @@ async function toggle(sw: Switch, on: boolean) {
 
 <template>
   <OuiPanel :title="t('device.panel')" :icon="printer" :flush="!st" data-test="device">
-    <template v-if="st" #actions>
+    <template v-if="st && st.transport !== 'cloud'" #actions>
       <Button severity="secondary" text size="small" :label="t('device.rename')" :disabled="renameOff" :aria-describedby="whyId" :title="whyText('print')"
               :loading="tracker.isBusy('rename')" data-focus-key="rename" data-test="rename" @click="rename">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
@@ -98,7 +98,8 @@ async function toggle(sw: Switch, on: boolean) {
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
     <div v-else class="oui-controls kc-device">
       <OuiKeyValue v-if="facts.length" :items="facts" data-test="device-facts" />
-      <div :key="rev" class="oui-controls-group" data-test="assist">
+      <!-- Rename and Print Assist are LAN commands: over Anycubic Cloud only the facts are shown. -->
+      <div v-if="st.transport !== 'cloud'" :key="rev" class="oui-controls-group" data-test="assist">
         <p class="oui-label">{{ t('assist.title') }}</p>
         <!-- its own line under the heading: beside it, it read as a caption of the heading -->
         <OuiStatus v-if="assistNote" :state="s.device === 'asking' ? 'connecting' : 'idle'" variant="plain" class="kc-assist-note" data-test="assist-none" role="status">{{ assistNote }}</OuiStatus>

@@ -58,6 +58,12 @@ class WheelTests(unittest.TestCase):
             digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
             self.assertEqual(rows[name], ("sha256=" + digest, str(len(data))), name)
 
+    def test_comments_left_out_strings_and_lines_kept(self):
+        src = 'a = "# not a comment"  # gone\n# gone too\nb = """\n# inside a string\n"""\n'
+        out = build.strip_comments(src)
+        self.assertEqual(out, 'a = "# not a comment"\n\nb = """\n# inside a string\n"""\n')
+        self.assertEqual(out.count("\n"), src.count("\n"))
+
     def test_metadata_and_wheel_files(self):
         meta = dict(line.split(": ", 1) for line in self.read(DIST_INFO + "METADATA").splitlines() if ": " in line)
         self.assertEqual(meta["Name"], "kobracontrol")

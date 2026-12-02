@@ -50,6 +50,8 @@ const top = computed(() => (link.value === 'noCertificate' ? 'cert' : link.value
   : link.value === 'connecting' ? 'connecting' : link.value === 'connected' && !s.status?.connected ? 'noStatus'
   : s.status && statusAge.value > STALE_STATUS_S ? 'stale' : ''));
 const model = computed(() => { const p = s.status?.connected ? s.status.profile : undefined; return p && (!p.known || !p.verified) ? p : null; });
+// Over Anycubic Cloud: what this connection does, once, on the Dashboard (which leaves out the controls, moves and camera).
+const onCloud = computed(() => s.status?.transport === 'cloud' && !!s.status?.connected);
 </script>
 
 <template>
@@ -62,6 +64,10 @@ const model = computed(() => { const p = s.status?.connected ? s.status.profile 
       <KcAlert :show="s.tab === 'files' && busyWhy.length > 0" id="kc-busy" tone="info" :title="t(s.status?.state === 'printing' ? 'busy.printing' : 'busy.other')" data-test="busy-banner"
                keep :dismiss-key="`busy:${where}:${s.tab}:${s.status?.state}`">
         {{ busyText }}
+      </KcAlert>
+
+      <KcAlert :show="onCloud && s.tab === 'dash'" tone="info" :title="t('cloud.title')" data-test="cloud-banner" :dismiss-key="`cloud:${where}`">
+        {{ t('cloud.banner.body') }}
       </KcAlert>
 
       <!-- A model never tried with Kobra Control (experimental), or one it has no profile for (read-only). -->

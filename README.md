@@ -76,8 +76,8 @@ For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printe
 
 | Over the cloud | |
 |---|---|
-| Works | Status (temperatures, job, progress), print from OrcaSlicer or the tab, pause, resume and stop (pause and resume ask first) |
-| Does not | Heating, moving, homing, filament and drying commands, the camera, the printer's file list. They are refused before anything is sent. |
+| Works | Status (temperatures, job, progress), the ACE slots, print from OrcaSlicer or the tab, your Anycubic Cloud files on the Files tab, pause, resume and stop (pause and resume ask first) |
+| Does not | Heating, moving, homing, the light, filament and drying commands, the camera, the printer's own file list. The page leaves them out and says why once. |
 | Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
 | Kept on your computer | `cloud.json` in the plugin's storage folder (readable only by you on macOS and Linux), never logged. **Sign out** deletes it. |
 
@@ -139,7 +139,7 @@ Kobra Control is an independent project. It is not made or supported by Anycubic
 | Spoolman | Link a Spoolman spool to a slot: pick its colour, then the spool when several share it (fullest first). Finished prints book their filament use there when the option is on. |
 | Works with Spooler | [Spooler](https://github.com/bloodf/spooler) turns your Spoolman filaments into OrcaSlicer filament profiles. With it installed, the Stock tab shows Spooler's stock. Kobra Control also works alongside [Print Calculator](https://github.com/bloodf/orca_print_calculator). |
 | Several printers | **Settings > Printers**: save each Kobra you use (name and address, or an Anycubic Cloud printer), rename or remove them, or add one that **Find printers** found on your network or in your cloud account. Pick the printer in use from the select in the top bar or next to **Start print** in the print setup; the Dashboard, camera, slots, controls, Files, Print and Send all follow it, and the pick is remembered. With no printers saved, Kobra Control works with one printer as before. |
-| Settings | Six pages: Connection (name, address, certificate, Anycubic Cloud), Printers (the saved printers), Printing (print defaults, camera and `ffmpeg` path), Spoolman, Upload bridge and General. A switch saves at once; what you type waits for **Save settings**. General has Requirements, one list (the printer on the network, its login, the certificate, OrcaSlicer's printer agents, Spoolman, Anycubic Cloud, ffmpeg, Anycubic Slicer Next, Spooler) that says OK, Needs attention or Optional for each, with what to do and **Allow** for a missing OrcaSlicer permission; **Check again** runs one read-only pass over all of it. Language is there too. If the printer presents a different TLS certificate than last time, every tab shows a warning. |
+| Settings | Six pages: Connection (name, address, certificate, Anycubic Cloud), Printers (the saved printers), Printing (print defaults, camera and `ffmpeg` path), Spoolman, Upload bridge and General. A switch saves at once; what you type waits for **Save settings**. General has **Save diagnostics** (a text report for a bug report, with secrets and addresses hidden), Requirements, one list (the printer on the network, its login, the certificate, OrcaSlicer's printer agents, Spoolman, Anycubic Cloud, ffmpeg, Anycubic Slicer Next, Spooler) that says OK, Needs attention or Optional for each, with what to do and **Allow** for a missing OrcaSlicer permission; **Check again** runs one read-only pass over all of it. Language is there too. If the printer presents a different TLS certificate than last time, every tab shows a warning. |
 | Plugins > Run | **Check printer connection** reports the certificate, credentials, MQTT and firmware version. **Find Anycubic certificate** looks for the client certificate and reports the result. |
 
 Not supported: a G-code console (the printer's LAN protocol has none), the camera over Anycubic Cloud, and Kobra models with no network at all (the original Kobra, Kobra Go and Neo).
@@ -181,7 +181,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Read: Anycubic Slicer Next's files, only when you press **Find certificate** | Its client certificate. OrcaSlicer asks first. |
 | Run: `ffmpeg`, only for the camera in the tab | Turning the printer's stream into pictures. OrcaSlicer shows the command and asks. |
 | Network: `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's S3 upload hosts, only when Anycubic Cloud is on | Sign-in, printer list, status, uploads and print orders over the cloud (opt-in). |
-| Read: Anycubic Slicer Next's log folder, only when you press **Use my Anycubic Slicer Next sign-in** | The sign-in token it left there. OrcaSlicer asks first. |
+| Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 
 Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for the cloud printer you chose. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.

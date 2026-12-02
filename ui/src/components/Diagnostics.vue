@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import Button from 'primevue/button';
+import { OuiFormSection, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
+import { clipboard, folder, save } from '@orca-plugins/ui-foundation/src/icons';
+import { run, tracker } from '../app/store';
+import { t } from '../core/i18n';
+
+// Save diagnostics (service.cmd_diagnostics): one masked text report a tester sends instead of hunting for log files or
+// running probe.py. The plugin writes it into its own folder; the page shows where and can open that folder.
+const saved = ref('');
+async function saveReport(): Promise<void> {
+  const r = await run({ key: 'diagnostics', label: t('diag.save'), cmd: 'diagnostics', timeoutMs: 60000 });
+  if (r.ok) saved.value = r.result?.path ?? '';
+}
+const openFolder = () => run({ key: 'diag-open', label: t('diag.open'), cmd: 'open_diagnostics' });
+</script>
+
+<template>
+  <OuiFormSection id="diag-h" :icon="clipboard" tone="neutral" :title="t('diag.title')" :description="t('diag.help')">
+    <template #actions>
+      <Button severity="secondary" size="small" :label="t('diag.save')" :loading="tracker.isBusy('diagnostics')" data-test="diag-save" @click="saveReport">
+        <template #icon><OuiIcon :icon="save" :size="14" /></template></Button>
+    </template>
+    <!-- what the save answered: where the report is, and the folder one click away (the success is this line, no toast) -->
+    <div v-if="saved" class="dg-saved" role="status" data-test="diag-path">
+      <span class="oui-meta oui-mono dg-path">{{ saved }}</span>
+      <Button severity="secondary" text size="small" :label="t('diag.open')" :loading="tracker.isBusy('diag-open')" data-test="diag-open" @click="openFolder">
+        <template #icon><OuiIcon :icon="folder" :size="14" /></template></Button>
+    </div>
+  </OuiFormSection>
+</template>
+
+<style>
+.dg-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2); padding: var(--oui-s2) var(--oui-s4) var(--oui-s3); }
+.dg-path { min-width: 0; overflow-wrap: anywhere; }
+</style>

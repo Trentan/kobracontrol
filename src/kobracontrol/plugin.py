@@ -19,6 +19,7 @@ import bambu
 import bridge
 import certs
 import cloud
+import diagnostics
 import gcode_check
 import i18n
 import locate
@@ -31,7 +32,7 @@ import profiles
 import requirements
 import settings
 import spooler_bridge
-from i18n import tr
+from i18n import lazy, tr
 from service import (LIMITS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
                      find_and_save_certificate, status_data)
 
@@ -78,8 +79,12 @@ _user_presets_failed = False
 COMPATIBLE_DEFAULT = True
 
 
+_log_tail = diagnostics.LogTail()   # the newest lines, for Save diagnostics
+
+
 def log(msg):
     line = "[kobracontrol] " + str(msg)
+    _log_tail.add(line)
     try:
         print(line)
     except UnicodeEncodeError:
@@ -92,7 +97,10 @@ def clean(value):
 
 
 def host_of(address):
-    """'http://192.168.1.5:18910/x' -> '192.168.1.5' (scheme, port and path stripped)."""
+    """'http://192.168.1.5:18910/x' -> '192.168.1.5' (scheme, port and path stripped). An Anycubic Cloud printer
+    ("cloud:<id>", what agent_host_plan writes into a preset) stays as it is."""
+    if clean(address).startswith(cloud.HOST_PREFIX):
+        return clean(address)
     text = clean(address).split("://", 1)[-1].split("/", 1)[0]
     if text.startswith("["):
         return text[1:].split("]", 1)[0]
@@ -304,8 +312,11 @@ def service(publish=None):
                                spools_path=os.path.join(folder, SPOOLS_FILE) if folder else None,
                                addresses_path=os.path.join(folder, ADDRESSES_FILE) if folder else None, granted=_granted,
                                **_service_options)
+            _service.log_tail, _service.about = _log_tail, {"version": VERSION, "orca": _orca_version()}
         elif publish is not None:
             _service.publish = publish
+        if not _service.diag_dir and _storage():
+            _service.diag_dir = os.path.join(_storage(), diagnostics.FOLDER)
         _service.peers = _link
         if _link is not None:
             _link.presence.printers = _service.shared_printers
@@ -557,7 +568,7 @@ def preset_hints():
                                             preset.config_value("inherits")):
         return "", preset.name, agent
     host = host_of(preset.config_value("print_host")) or host_of(bundle.full_config_value("print_host"))
-    return host, preset.name, agent
+    return ("" if cloud.printer_id(host) else host), preset.name, agent   # a cloud printer is no LAN address hint
 
 
 def preset_setup():
@@ -689,6 +700,51 @@ def preset_gcode_warnings():
         return []
 
 
+AGENT_HOST_SET = lazy("Kobra Control filled in the printer address of the printer preset %s, so that OrcaSlicer's Print "
+                      "and Send list the printer. Save the preset to keep it.")
+_agent_host_done = set()   # printer presets agent_host_plan filled (or tried) this session
+
+
+def agent_host_plan(host):
+    """UI thread: (preset name, address) when the selected printer preset uses the kobracontrol agent but has no
+    printer address, else None. Without one OrcaSlicer makes no printer for the agent with the access it asks for
+    (GUI_App::select_machine needs print_host; a discovered printer has no access code: DevManager
+    get_my_machine_list), so Print and Send say "No available printers" (an S1 tester over Anycubic Cloud). `host`:
+    the printer in use, a LAN address or "cloud:<id>"; connect_printer drives the printer in use whatever the preset
+    says. Once per preset per session."""
+    if not host:
+        return None
+    bundle = orca.host.preset_bundle()
+    preset = bundle.current_printer_preset()
+    value = lambda key: clean(preset.config_value(key)) or clean(bundle.full_config_value(key))   # noqa: E731
+    if value("printer_agent") != AGENT_ID or value("print_host") or preset.name in _agent_host_done:
+        return None
+    _agent_host_done.add(preset.name)
+    return preset.name, host
+
+
+def apply_agent_host(plan):
+    """Plugin thread (begin_update blocks until the UI thread applied it): write the address into the selected
+    printer preset, unsaved like a hand edit, and say so. u1control's apply_host does the same."""
+    name, host = plan
+    try:
+        tx = orca.host.preset.printer.begin_update("")
+        if tx.target_name != name:   # another preset was selected meanwhile: leave it alone
+            _agent_host_done.discard(name)
+            return
+        tx.set("print_host", host)
+        tx.commit()
+    except Exception as e:
+        log("printer preset address not set: %r" % e)
+        return
+    log("printer preset %s: printer address filled in for the Print dialog" % name)
+    try:   # news, not a warning: the regular level (this thread may wait on the UI thread)
+        ui = orca.host.ui
+        ui.push_notification(ui.NotificationLevel.RegularNotificationLevel, "Kobra Control: " + tr(AGENT_HOST_SET) % name)
+    except Exception as e:
+        log("notification failed: %r" % e)
+
+
 def warn(warnings):
     """OrcaSlicer's warning notification for each text, from a short thread of its own: push_notification hands the
     call to the UI thread itself and waits for it (PluginHostUi.cpp v2.5.1:672, run_on_ui_blocking), and a print job
@@ -708,6 +764,13 @@ def warn(warnings):
 def finished_line(text, warnings):
     """The Print dialog's last line: short, the full warnings are in the notification."""
     return text + " " + tr("G-code warning: see the notification.") if warnings else text
+
+
+def _orca_version():
+    try:
+        return str(getattr(orca.host, "version", lambda: "?")())
+    except Exception:
+        return "?"
 
 
 def cloud_host():
@@ -978,6 +1041,13 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 sync_language()
                 target = _target()
                 grant_on_ui_thread(svc, target.preset_host)
+                try:
+                    plan = agent_host_plan(target.host)   # the printer chosen in Settings, never a guess
+                except Exception as e:   # no preset bundle yet
+                    log("printer preset address not checked: %r" % e)
+                    plan = None
+                if plan:
+                    threading.Thread(target=apply_agent_host, args=(plan,), name="kobracontrol-preset", daemon=True).start()
                 svc.set_target(target)   # locates the printer and starts its connection on their own threads
                 svc.touch(camera=False)
                 svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})   # only Retry skips the backoff
