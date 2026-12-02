@@ -52,6 +52,4 @@
   .kc-table tbody td[data-row] { flex: 1 1 100%; min-width: 0; }
   .kc-table tbody td.oui-end { margin-inline-start: auto; }
 }
-.kc-disclose summary { cursor: pointer; font-size: var(--oui-text-sm); font-weight: 600; color: var(--oui-primary-text); }
-.kc-disclose > :not(summary) { margin-top: var(--oui-s2); }
 

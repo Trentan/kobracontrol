@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, markRaw, ref, watch } from 'vue';
-import { OuiDashboard, OuiEmpty, OuiPageHeader, OuiPanel, OuiStatus, validateLayout, replaceRetired, type OuiDashboardLabels, type OuiWidget } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDashboard, OuiEmpty, OuiPageHeader, OuiPanel, OuiStatus, validateLayout, replaceRetired, type OuiWidget } from '@orca-plugins/ui-foundation/src/components';
 import { ace, camera, files, move, printer, terminal, thermometer } from '@orca-plugins/ui-foundation/src/icons';
 import JobCard from './JobCard.vue';
 import ControlsPanel from './ControlsPanel.vue';
@@ -62,14 +62,7 @@ const RETIRED = [[{ id: 'job', x: 0, y: 0, w: 6, h: 2 }, { id: 'ace', x: 0, y: 2
   { id: 'camera', x: 8, y: 19, w: 4, h: 6 }, { id: 'console', x: 0, y: 25, w: 8, h: 12 }, { id: 'motion', x: 8, y: 25, w: 4, h: 6 }, { id: 'printer', x: 8, y: 31, w: 4, h: 12 }],
 [{ id: 'job', x: 0, y: 0, w: 12, h: 3 }, { id: 'ace', x: 0, y: 3, w: 12, h: 16 }, { id: 'temps', x: 0, y: 19, w: 6, h: 4 }, { id: 'camera', x: 6, y: 19, w: 6, h: 9 },
   { id: 'motion', x: 0, y: 23, w: 6, h: 5 }, { id: 'controls', x: 0, y: 28, w: 8, h: 6 }, { id: 'printer', x: 8, y: 28, w: 4, h: 12 }, { id: 'console', x: 0, y: 34, w: 8, h: 6 }]];
-const labels = computed<OuiDashboardLabels>(() => ({
-  toolbar: t('layout.toolbar'), layout: t('layout.layout'), edit: t('layout.edit'), save: t('layout.save'), cancel: t('layout.cancel'), add: t('layout.add'),
-  addTitle: t('layout.addTitle'), added: t('layout.added'), close: t('layout.close'), newLayout: t('layout.new'), rename: t('layout.rename'), remove: t('layout.remove'),
-  reset: t('layout.reset'), create: t('layout.create'), apply: t('layout.apply'), keep: t('layout.keep'), removeAsk: name => t('layout.removeAsk', { name }),
-  nameEmpty: t('layout.nameEmpty'), nameTaken: t('layout.nameTaken'), settings: widget => t('layout.settings', { widget }), removeWidget: widget => t('layout.removeWidget', { widget }),
-  widget: widget => t('layout.widget', { widget }), place: (widget, x, y, w, h) => t('layout.place', { widget, x, y, w, h }), removed: widget => t('layout.removed', { widget }),
-  hint: t('layout.hint'), narrow: t('layout.narrow'), empty: t('layout.empty'), maximize: t('layout.maximize'), restore: t('layout.restore'),
-}));
+// The layout bar's texts are the foundation's own, in the page language (5.16).
 // Stored with the plugin's settings (settings "dashboard"); what the user saved here wins over a config that is older.
 const saved = ref<unknown>(undefined);
 const layout = computed({
@@ -111,7 +104,7 @@ const editAt = ref<HTMLElement | null>(null);
     <div v-show="!blank" style="display: contents">
       <UsageCard />
       <SpoolerHint />
-      <OuiDashboard v-model="layout" :widgets="widgets" :defaults="defaults" :labels="labels" :narrow-at="1000" :edit-to="editAt" />
+      <OuiDashboard v-model="layout" :widgets="widgets" :defaults="defaults" :narrow-at="1000" :edit-to="editAt" />
     </div>
   </template>
 </template>

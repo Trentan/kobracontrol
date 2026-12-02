@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
-import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import KcAlert from './KcAlert.vue';
 import { check, eye, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker } from '../app/store';
@@ -93,9 +93,9 @@ async function ack(e: UsageEntry) {
     </OuiPanel>
 
     <!-- What was marked checked recently, whether or not anything is still unconfirmed. -->
-    <details v-if="u?.acknowledged.length" class="kc-disclose uc-history" data-test="usage-recent"><summary>{{ t('usage.recent', { total: u.acknowledged_total }) }}</summary>
+    <OuiDisclosure v-if="u?.acknowledged.length" class="uc-history" :title="t('usage.recent', { total: u.acknowledged_total })" data-test="usage-recent">
       <ul class="oui-meta uc-recent"><li v-for="e in u.acknowledged" :key="e.id">{{ fileName(e.file) }} · {{ slotName(e.slot) }} · {{ fmt.number(e.grams ?? 0, 1) }} g ·
-        {{ t('usage.checkedAt', { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') }) }}</li></ul></details>
+        {{ t('usage.checkedAt', { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') }) }}</li></ul></OuiDisclosure>
   </div>
 </template>
 

@@ -13,6 +13,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - The heater rows keep "Target 220 °C · at target" on one line beside the field.
 - Print setup with several saved printers: the printer is picked in the Printer card, not in a second select by the buttons; the Plugin settings link is readable in dark mode.
 - The spool picker and Change's preset list follow the page when it scrolls or the window is resized while they are open.
+- Settings on a narrow window reads as a menu of pages instead of a highlighted item over an empty screen.
+- README and Orca Cloud pictures re-rendered from the current page, the Portuguese ones included.
+
+### Changed
+
+- Shared Orca UI foundation 5.16.0: alerts use its one-line banner, "More options"-style sections use its disclosure, and the layout bar and Settings > Printers use its own texts in the page language.
 
 ## [0.19.0] - 2026-12-02
 

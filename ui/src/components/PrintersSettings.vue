@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import { OuiFormRow, OuiFormSection, OuiIcon, OuiPrinterList } from '@orca-plugins/ui-foundation/src/components';
 import { plus, printer, search } from '@orca-plugins/ui-foundation/src/icons';
-import { activeId, current, printerLabels, printers, savePrinters, usePrinter } from '../app/printers';
+import { activeId, current, printers, savePrinters, usePrinter } from '../app/printers';
 import { run, tracker } from '../app/store';
 import { t } from '../core/i18n';
 import { MAX_PRINTERS, addPrinter, cleanHost, quickAdds, removePrinter, renamePrinter, type FoundPrinter } from '../core/printers';
@@ -33,7 +33,7 @@ async function look(): Promise<void> {
 
 <template>
   <OuiFormSection id="printers-h" :icon="printer" tone="cobalt" :title="t('printers.title')" :description="t('printers.help')">
-    <OuiPrinterList :printers="rows" :active="activeId" :labels="printerLabels" :full="full" @use="usePrinter"
+    <OuiPrinterList :printers="rows" :active="activeId" :full="full" @use="usePrinter"
       @rename="(id, name) => savePrinters(renamePrinter(printers, id, name), activeId)" @remove="remove" @add="addTyped">
       <template #found><OuiFormRow :label="t('printers.found')" stacked>
         <Button size="small" severity="secondary" :label="t('printers.search')" :loading="tracker.isBusy('printers-found')" :disabled="full" data-test="printer-search" @click="look">

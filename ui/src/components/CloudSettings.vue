@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiFormRow, OuiFormSection, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiFormRow, OuiFormSection, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { external, link as linkIcon, refresh, user } from '@orca-plugins/ui-foundation/src/icons';
 import { run, tracker } from '../app/store';
 import { config, form, save, saving } from '../app/settings';
@@ -66,10 +66,9 @@ function choose(id: string): void {
 <template>
   <OuiFormSection id="cloud-h" :icon="external" tone="teal" :title="t('cloud.title')" :description="t('cloud.help')">
     <template #status><OuiStatus :state="chip" data-test="cloud-chip">{{ chipText }}</OuiStatus></template>
-    <details class="kc-disclose cs-more" data-test="cloud-more">
-      <summary>{{ t('cloud.more') }}</summary>
+    <OuiDisclosure class="cs-more" :title="t('cloud.more')" data-test="cloud-more">
       <p class="oui-meta">{{ t('cloud.moreText') }}</p>
-    </details>
+    </OuiDisclosure>
     <OuiFormRow :label="t('cloud.enable')" for="c-cloud" :hint="t('cloud.enableHint')">
       <ToggleSwitch v-model="form.cloud" input-id="c-cloud" data-test="cloud-enable" />
     </OuiFormRow>
@@ -89,15 +88,14 @@ function choose(id: string): void {
                     data-test="cloud-find" @click="find"><template #icon><OuiIcon :icon="user" :size="14" /></template></Button>
             <p id="c-cloud-find-hint" class="oui-meta cs-hint">{{ state.slicer_log ? t('cloud.findHint') : t('cloud.noSlicer') }}</p>
           </div>
-          <details class="kc-disclose" data-test="cloud-paste">
-            <summary>{{ t('cloud.paste') }}</summary>
+          <OuiDisclosure :title="t('cloud.paste')" data-test="cloud-paste">
             <form class="cs-row" @submit.prevent="signIn">
               <InputText v-model="token" type="password" autocomplete="off" spellcheck="false" class="oui-mono cs-grow" :aria-label="t('cloud.token')"
                          aria-describedby="c-cloud-token-hint" data-test="cloud-token" />
               <Button type="submit" size="small" :label="t('cloud.signIn')" :disabled="!token.trim()" :loading="tracker.isBusy('cloud-sign-in')" data-test="cloud-token-sign-in" />
             </form>
             <p id="c-cloud-token-hint" class="oui-meta">{{ t('cloud.tokenHint') }}</p>
-          </details>
+          </OuiDisclosure>
         </div>
       </OuiFormRow>
 

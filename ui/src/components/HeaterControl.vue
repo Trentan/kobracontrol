@@ -89,9 +89,9 @@ async function setTemp() {
 </template>
 
 <style>
-/* OuiSetpoint's row: label, reading over its target, the small chart, then the field with Set and Off. */
+/* OuiSetpoint's row (its 5.16 columns): label, reading over its target, the small chart, then the field with Set and Off. */
 .kc-heat { container: kc-heat / inline-size; }
-.kc-heat-row { display: grid; grid-template-columns: minmax(84px, auto) minmax(140px, 1fr) auto auto; align-items: center; gap: var(--oui-s2) var(--oui-s3); min-height: 44px; }
+.kc-heat-row { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(160px, max-content) minmax(0, 1fr) auto; align-items: center; gap: var(--oui-s2) var(--oui-s3); min-height: 44px; }
 .kc-heat-label { display: flex; align-items: center; gap: var(--oui-s2); min-width: 0; }
 .kc-heat-read { display: grid; }
 .kc-heat-read strong { font-size: var(--oui-text-xl); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; color: var(--oui-tone); }
@@ -100,8 +100,8 @@ async function setTemp() {
 .kc-heat-phase { font-weight: 600; color: var(--oui-tone); }
 .kc-heat-spark { justify-self: start; }
 .kc-heat-set { display: flex; align-items: center; gap: var(--oui-s1); grid-column: -2 / -1; }
-@container kc-heat (max-width: 520px) { .kc-heat-spark { display: none; } .kc-heat-row { grid-template-columns: minmax(84px, auto) minmax(120px, 1fr) auto; } }
-/* Narrow (a Controls group beside another one in a 1280 px window): the reading stays beside the label and the field
+@container kc-heat (max-width: 520px) { .kc-heat-spark { display: none; } .kc-heat-row { grid-template-columns: minmax(84px, 2fr) minmax(120px, 3fr) auto; } }
+/* Narrow (a Controls group beside another one in a 1100-1280 px window; longer Set / Turn off words): the reading stays beside the label and the field
    goes under them, so "Target 220.0 °C · at target" is never squeezed into three lines. */
-@container kc-heat (max-width: 400px) { .kc-heat-row { grid-template-columns: minmax(84px, auto) minmax(0, 1fr); } .kc-heat-set { grid-column: 1 / -1; justify-content: flex-end; } }
+@container kc-heat (max-width: 460px) { .kc-heat-row { grid-template-columns: minmax(84px, auto) minmax(0, 1fr); } .kc-heat-set { grid-column: 1 / -1; justify-content: flex-end; } }
 </style>

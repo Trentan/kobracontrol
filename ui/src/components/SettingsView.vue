@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiSaveBar, OuiSettingsPages, OuiStatus, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiSaveBar, OuiSettingsPages, OuiStatus, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
 import { camera, languages, link as linkIcon, play, printer, refresh, search, spoolman, upload, wrench } from '@orca-plugins/ui-foundation/src/icons';
 import BridgeSettings from './BridgeSettings.vue';
 import CloudSettings from './CloudSettings.vue';
@@ -95,9 +95,9 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
           <p v-if="otherAgent" class="oui-meta sv-notes" data-test="other-agent">{{ t('agent.other', { agent: otherAgent }) }}</p>
           <!-- The certificate is built in: its part is closed unless it is missing. Find certificate is the one action
                that reads Anycubic Slicer Next, for a firmware that stops taking the built-in copy. -->
-          <details id="cert-h" class="kc-disclose sv-adv" :open="certOpen" data-test="cert-advanced" @toggle="certOpen = ($event.target as HTMLDetailsElement).open">
-            <summary>{{ t('cert.section') }} <OuiStatus :state="!cert ? 'pending' : cert.found ? 'ok' : 'warn'" variant="plain" class="sv-cert-chip">
-              <span data-test="cert-status" role="status">{{ certText }}</span></OuiStatus></summary>
+          <OuiDisclosure id="cert-h" v-model:open="certOpen" class="sv-adv" :title="t('cert.section')" data-test="cert-advanced">
+            <template #meta><OuiStatus :state="!cert ? 'pending' : cert.found ? 'ok' : 'warn'" variant="plain" class="sv-cert-chip">
+              <span data-test="cert-status" role="status">{{ certText }}</span></OuiStatus></template>
             <p class="oui-meta">{{ t('cert.why') }} {{ t('cert.advancedHelp') }}</p>
             <CertFinder id-prefix="set" />
             <template v-if="s.status?.tls">
@@ -105,7 +105,7 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
                 <template v-if="s.status.tls.changed_from"><br>{{ t('tls.previous', { fp: fingerprintText(s.status.tls.changed_from) }) }}</template></p>
               <p class="oui-meta">{{ t('tls.help') }}</p>
             </template>
-          </details>
+          </OuiDisclosure>
         </OuiFormSection>
 
         <CloudSettings />
