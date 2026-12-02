@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-02
+
 ### Fixed
 
 - **Saved printers no longer share each other's spools.** A printer no longer binds, books or moves spools linked to another saved printer through the model-name rule ("Anycubic Kobra X S<n>") when that is the other printer's name, and the automatic spool follower never takes a spool that sits on another saved printer. Saved printers get unique names ("Shop", "Shop 2") and an address or cloud printer is saved once.
