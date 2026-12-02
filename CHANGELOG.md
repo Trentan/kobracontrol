@@ -3,6 +3,8 @@
 All notable changes are listed here, in the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [Unreleased]
+### Fixed
+- **The Prepare tab's printer sync keeps the Kobra Control preset.** The printer reports no nozzle, so OrcaSlicer read a 0.0 mm nozzle, found no preset for it and switched to a system preset without the kobracontrol agent; the Device tab then lost the printer. The status now carries the selected preset's nozzle diameter and the printer's model. Before the printer answers, the Device tab entry takes the preset's model instead of "Anycubic Kobra X", so a Kobra S1 is no longer offered a Kobra X preset.
 
 ### Added
 

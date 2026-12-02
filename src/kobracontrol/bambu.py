@@ -97,10 +97,11 @@ def ams_block(slots, preferred=None):
             "calibrate_remain_flag": remain}   # DevFilaSystem.cpp:450: the Device tab shows "remain" only when set
 
 
-def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None):
+def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None, printer_type="", nozzle_diameter=0.0):
     """{"print": {...}} for on_local_message_fn. view: State.view(); slots: ace.aggregate_slots(...)[0];
     preferred(slot) -> a slot's own filament_id or "" (ams_block). `mode` is kept for callers that want it in logs; trays are already
-    numbered by box_pos (ace.tray_id)."""
+    numbered by box_pos (ace.tray_id). printer_type: the OrcaSlicer model id ("" leaves it as announced);
+    nozzle_diameter: mm, 0 when unknown (the Kobra reports none)."""
     state = view.get("state", "offline")
     stage = STAGES.get(view.get("kobra_state"), 0) if state in ("printing", "paused") else None
     storage = bool(view.get("connected"))   # the Kobra X always has its internal storage while it answers
@@ -145,6 +146,14 @@ def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None):
         "ipcam": {"ipcam_dev": "1" if view.get("camera_url") else "0"},                             # DM:3923
         "ams": ams_block(slots, preferred),
     }
+    # Plater.cpp:2339 sync_extruder_list (the Prepare tab's printer sync) compares printer_type (DM:3574) with the
+    # preset's model id, then selects a preset by the nozzle diameter DM:3799 reads, only together with
+    # nozzle_type ("" keeps the type undefined, so no nozzle type warning). Without a diameter it is 0.0, which
+    # no preset has, and OrcaSlicer leaves the kobracontrol preset for a system one.
+    if printer_type:
+        p["printer_type"] = printer_type
+    if nozzle_diameter and nozzle_diameter > 0:
+        p["nozzle_diameter"], p["nozzle_type"] = "%.1f" % nozzle_diameter, ""
     return {"print": p, "t_utc": int(time.time() * 1000)}
 
 

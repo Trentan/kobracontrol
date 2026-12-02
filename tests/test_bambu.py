@@ -61,6 +61,19 @@ class PushStatus(unittest.TestCase):
         self.assertEqual((p["mc_print_error_code"], p["print_error"]), (0, 0))
         json.dumps(p)
 
+    def test_printer_type_and_nozzle_for_the_sync_button(self):
+        """Plater.cpp:2339 sync_extruder_list compares printer_type (DM:3574) with the preset's model id and selects a
+        preset by the nozzle diameter DM:3799 reads with nozzle_type; with no diameter it is 0.0, which no preset
+        has, and OrcaSlicer leaves the kobracontrol preset for a system one."""
+        p = self.push(printer_type="Anycubic Kobra S1", nozzle_diameter=0.4)
+        self.assertEqual(p["printer_type"], "Anycubic Kobra S1")
+        self.assertEqual((p["nozzle_diameter"], p["nozzle_type"]), ("0.4", ""))
+        self.assertEqual(self.push(nozzle_diameter=0.6000001)["nozzle_diameter"], "0.6")
+        p = self.push()
+        self.assertNotIn("printer_type", p)
+        self.assertNotIn("nozzle_diameter", p)
+        self.assertNotIn("nozzle_type", p)
+
     def test_states(self):
         for kobra_state, want in (("free", "IDLE"), ("printing", "RUNNING"), ("auto_leveling", "RUNNING"),
                                   ("paused", "PAUSE"), ("finished", "FINISH"), ("stoped", "FAILED"),

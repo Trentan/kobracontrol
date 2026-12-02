@@ -104,10 +104,38 @@ def is_kobra(*values):
     return profiles.is_anycubic_lan(*(clean(v) for v in values if v))
 
 
-def model_of(view):
-    """The printer's model name for OrcaSlicer: its profile's, else what it reports, else MODEL."""
+def model_of(view, fallback=""):
+    """The printer's model name for OrcaSlicer: its profile's, else what it reports, else `fallback` (the preset's
+    printer_model before the printer answers), else MODEL."""
     profile = profiles.get((view or {}).get("mode_id"))
-    return profile["name"] if profile else (view or {}).get("model") or MODEL
+    return profile["name"] if profile else (view or {}).get("model") or fallback or MODEL
+
+
+def nozzle_diameter_of(value):
+    """The first nozzle diameter (mm) of a preset's nozzle_diameter value ("0.4", "0.4,0.4", 0.4 or [0.4]); 0.0
+    when it is missing or not a sane diameter."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+    try:
+        diameter = float(str(value if value is not None else "").strip().strip('"').split(",")[0])
+    except ValueError:
+        return 0.0
+    return diameter if 0 < diameter < 5 else 0.0   # also rejects nan
+
+
+def preset_printer():
+    """UI thread: (printer_model, nozzle diameter) of the selected printer preset; ("", 0.0) when unreadable."""
+    try:
+        bundle = orca.host.preset_bundle()
+        preset = bundle.current_printer_preset()
+        model = clean(preset.config_value("printer_model")) or clean(bundle.full_config_value("printer_model"))
+        nozzle = preset.config_value("nozzle_diameter")
+        if nozzle in (None, ""):
+            nozzle = bundle.full_config_value("nozzle_diameter")
+        return model, nozzle_diameter_of(nozzle)
+    except Exception as e:   # no preset bundle yet
+        log("printer preset not readable (%s)" % e)
+        return "", 0.0
 
 
 def json_for_html(data):
@@ -1325,6 +1353,7 @@ class KobraAgent(pa.PrinterAgentBase):
         self._user_presets = None            # user_presets(), once read on the UI thread
         self._file_ids = {}                  # (preset file, mtime) -> spooler_bridge.standalone_id
         self._was_connected = False
+        self._preset_model, self._nozzle = "", 0.0   # preset_printer(), read on the UI thread
         self._dirty = threading.Event()
         self._stop = threading.Event()
         self._pusher = None
@@ -1382,19 +1411,22 @@ class KobraAgent(pa.PrinterAgentBase):
         Device tab shows no printer and Print can't find one. Discovery with that dev_id gives the entry to this agent
         or creates it (DeviceManager::on_machine_alive)."""
         if start:
+            self._preset_model, self._nozzle = preset_printer()
             dev_id, host = agent_address((self.dev_id, self.host))
             if host:
                 self._announce(dev_id, host)
         return True
 
     def _announce(self, dev_id, host):
-        """MoonrakerPrinterAgent announce_printhost_device: the configured printer, never a network scan."""
+        """MoonrakerPrinterAgent announce_printhost_device: the configured printer, never a network scan. Before the
+        printer answers, its type is the preset's model, as MoonrakerPrinterAgent's, never MODEL."""
         view = (_service.view_for(host) if _service is not None else None) or {}
+        model = model_of(view, self._preset_model)
         with self._lock:
             fn = self._cb.get("ssdp")
         if fn is not None:
             call_safely("ssdp", fn, json.dumps({
-                "dev_name": view.get("printer_name") or model_of(view), "dev_id": dev_id or host, "dev_ip": host, "dev_type": model_of(view),
+                "dev_name": view.get("printer_name") or model, "dev_id": dev_id or host, "dev_ip": host, "dev_type": model,
                 "dev_signal": "0", "connect_type": "lan", "bind_state": "free", "sec_link": "secure", "ssdp_version": "v1"}))
 
     def get_user_selected_machine(self):
@@ -1407,8 +1439,8 @@ class KobraAgent(pa.PrinterAgentBase):
     def bind_detect(self, dev_ip, sec_link, detect):
         view = service().view_for(host_of(dev_ip)) or {}
         detect.dev_id = self.dev_id if self.host and self.host == host_of(dev_ip) else dev_ip
-        detect.dev_name = view.get("printer_name") or model_of(view)
-        detect.model_id = model_of(view)
+        detect.dev_name = view.get("printer_name") or model_of(view, self._preset_model)
+        detect.model_id = model_of(view, self._preset_model)
         detect.version = view.get("firmware") or ""
         detect.connect_type = "lan"
         detect.bind_state = "free"
@@ -1427,6 +1459,7 @@ class KobraAgent(pa.PrinterAgentBase):
     def attach(self, host):
         """UI thread: attach to the shared connection of host (whose own thread does the I/O), leaving the previous one."""
         grant_on_ui_thread(service(), host, user=True)
+        self._preset_model, self._nozzle = preset_printer()   # the push thread can't read presets
         previous = self._detach()
         self.host = host
         _live_agents.add(self)
@@ -1599,7 +1632,8 @@ class KobraAgent(pa.PrinterAgentBase):
             return
         data, _ = status_data(view)
         self._message(bambu.push_status(view, data["slots"], data["mode"], data["limits"]["nozzle_max"],
-                                          data["limits"]["bed_max"], self._preferred()))
+                                          data["limits"]["bed_max"], self._preferred(),
+                                          model_of(view, self._preset_model), self._nozzle))
 
     # commands -------------------------------------------------------------------------------------------
     def send_message(self, dev_id, json_str, qos, flag):
