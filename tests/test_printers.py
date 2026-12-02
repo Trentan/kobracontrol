@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_plugin  # noqa: F401  (installs the fake orca module first)
 from test_plugin import Base, ShowDialog, make_3mf, orca, pa, plugin, wait
+import kobra
 import settings
 
 A, B = {"id": "a", "name": "Shop", "host": "127.0.0.1", "cloud": ""}, {"id": "b", "name": "Desk", "host": "localhost", "cloud": ""}
@@ -51,6 +52,26 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(settings.invalid({"printers": bad}), ["printers"], bad)
         self.assertEqual(settings.clean_printers([dict(A, name="  ")])[0]["name"], settings.DEFAULT_PRINTER_NAME)
 
+    def test_names_are_unique_and_addresses_and_cloud_ids_saved_once(self):
+        long = "x" * 56
+        got = settings.clean_printers([
+            dict(A, id="a", name=""), dict(A, id="b", name="", host="192.0.2.11"), dict(A, id="c", name="anycubic kobra x 2", host="192.0.2.12"),
+            dict(A, id="d", name=long, host="192.0.2.13"), dict(A, id="e", name=long.upper(), host="192.0.2.14"),
+            dict(A, id="f", name="Dup", host="HTTP://127.0.0.1:80/"), dict(A, id="g", name="Cloud", host="", cloud="42"),
+            dict(A, id="h", name="Cloud again", host="", cloud="42"), dict(A, id="i", name="Both", host="192.0.2.12", cloud="7")])
+        self.assertEqual([(p["id"], p["name"], p["host"], p["cloud"]) for p in got], [
+            ("a", "Anycubic Kobra X", "127.0.0.1", ""), ("b", "Anycubic Kobra X 3", "192.0.2.11", ""),   # "2" is c's
+            ("c", "anycubic kobra x 2", "192.0.2.12", ""), ("d", long, "192.0.2.13", ""),
+            ("e", "X" * 54 + " 2", "192.0.2.14", ""), ("g", "Cloud", "", "42"), ("i", "Both", "", "7")])
+        got = settings.clean_printers([dict(A, id="a", name="Shop"), dict(A, id="b", name="shop", host="192.0.2.11"),
+                                       dict(A, id="c", name="Shop 2", host="192.0.2.12")])
+        self.assertEqual([p["name"] for p in got], ["Shop", "shop 3", "Shop 2"])   # a later name already taken is left alone
+
+    def test_a_dropped_duplicate_in_use_hands_over_to_the_kept_one(self):
+        st = settings.Store()
+        st.update({"printers": [A, dict(B, id="c", name="Again", host="HTTP://127.0.0.1")], "active_printer": "c"})
+        self.assertEqual((st.effective()["active_printer"], st.effective()["host"]), ("a", "127.0.0.1"))
+
 
 class Printers(Base):
     def save(self, page, n, **changes):
@@ -86,6 +107,58 @@ class Printers(Base):
         page = self.page()
         self.save(page, 1, active_printer="a")
         self.assertEqual((self.agent.host, self.agent._job_host(job)), ("127.0.0.1", "127.0.0.1"))
+
+    def test_a_saved_cloud_printer_while_the_cloud_is_off_is_never_a_lan_printer(self):
+        """K2: the tab and the agents agree on the printer, and a Save that picks it is not an error."""
+        self.connect()
+        page = self.page()
+        self.save(page, 1, printers=[A, dict(B, host="", cloud="42")], active_printer="b")
+        self.assertEqual((plugin.selected_host(), plugin._target(("", "", "")).host), ("cloud:42", "cloud:42"))
+        self.assertEqual(plugin._service.target.host, "cloud:42")
+        self.assertEqual(self.agent.host, "127.0.0.1")   # attach refused: the agent stays where it was, attached
+        self.assertIn(self.agent._on_change, plugin._service.connections["127.0.0.1"].listeners)
+        self.assertFalse(self.agent._stop.is_set())
+        plugin.get_store().update({"printers": [A, dict(B, cloud="42")]})   # an address too: the LAN one while the cloud is off
+        self.assertEqual((plugin.selected_host(), plugin._target(("", "", "")).host), ("localhost", "localhost"))
+        plugin.get_store().update({"cloud_enabled": True})
+        self.assertEqual((plugin.selected_host(), plugin._target(("", "", "")).host), ("cloud:42", "cloud:42"))
+
+    def test_an_agent_that_cannot_attach_leaves_the_others_and_the_save_alone(self):
+        plugin.get_store().update({"printers": [A, B], "active_printer": "a"})
+        self.connect()
+        other = plugin.KobraAgent()
+        other.host = "127.0.0.1"
+        plugin._live_agents.add(other)
+        self.addCleanup(plugin._live_agents.discard, other)
+        with mock.patch.object(other, "attach", side_effect=kobra.KobraError("boom")):
+            self.save(self.page(), 1, active_printer="b")
+        self.assertEqual(self.agent.host, "localhost")
+
+    def test_device_tab_follows_a_pick_made_while_the_ui_thread_is_busy(self):
+        """K4: the agents move as soon as the UI thread is free, not at their next connect."""
+        plugin.get_store().update({"printers": [A, B], "active_printer": "a"})
+        self.connect()
+        late = []
+        plugin._queue_on_main = late.append
+        with mock.patch.object(plugin, "UI_WAIT", 0.05):
+            self.assertTrue(plugin.use_printer("b"))
+        self.assertEqual(self.agent.host, "127.0.0.1")
+        for task in late:
+            task()
+        self.assertEqual(self.agent.host, "localhost")
+
+    def test_presence_names_every_saved_lan_printer(self):
+        """X6: Spooler learns each printer's address and the name its Spoolman links use."""
+        plugin.get_store().update({"printers": [dict(A, host="http://127.0.0.1"), B, dict(B, id="c", name="Far", host="", cloud="42")],
+                                   "active_printer": "a"})
+        self.assertEqual(plugin.presence_locations(), [{"host": "http://127.0.0.1", "name": "Shop"}, {"host": "localhost", "name": "Desk"}])
+        plugin.get_store().update({"printers": [], "host": "192.0.2.5", "printer_name": "Mine"})
+        self.assertEqual(plugin.presence_locations(), [{"host": "192.0.2.5", "name": "Mine"}])
+        plugin.get_store().update({"printer_name": "  My   Kobra "})
+        self.assertEqual(plugin.presence_locations(), [{"host": "192.0.2.5", "name": "My Kobra"}])
+        plugin.get_store().update({"host": ""})
+        plugin._service.target = None
+        self.assertEqual(plugin.presence_locations(), [])
 
     def test_no_saved_printers_sends_where_the_job_says(self):
         job = pa.PrintParams(project_name="cube", filename=make_3mf(self.tmp), dev_ip="127.0.0.1")
@@ -149,6 +222,33 @@ class PrintSetupPicksAPrinter(ShowDialog, Base):
         with mock.patch.object(plugin, "DIALOG_REFRESH", 0.1), mock.patch.object(orca.host.ui, "create_window", create_window):
             code = self.agent.start_local_print(params, None, lambda: False)
         self.assertEqual((code, self.fake.uploads), (plugin.ERR_LP_PUBLISH, []))
+
+    def test_a_pick_not_reachable_yet_is_made_once_and_only_its_page_retried(self):
+        """K5: Print setup's pick is saved once; the dialog only builds the new printer's page again until it answers."""
+        plugin.get_store().update({"printers": [A, B], "active_printer": "a"})
+        picks, built, posted, closed = [], [], [], [False]
+
+        def rebuild(host):
+            built.append(host)
+            if len(built) < 3:
+                raise kobra.KobraError("not yet")
+            return {"printer": {"host": host}}, {"slots": [], "state": "idle"}
+
+        def create_window(html, on_message=None, on_close=None, **kw):
+            on_message({"ready": True})
+            on_message({"printer": "b"})
+
+            def answer():
+                wait(lambda: any("page" in p for p in posted), 20)
+                closed[0] = True
+            threading.Thread(target=answer, daemon=True).start()
+            return types.SimpleNamespace(is_open=lambda: not closed[0], close=lambda: None, post=posted.append)
+        with mock.patch.object(plugin, "DIALOG_REFRESH", 0.05), mock.patch.object(orca.host.ui, "create_window", create_window), \
+                mock.patch.object(plugin, "use_printer", side_effect=lambda pid: picks.append(pid) or True):
+            plugin._show_print_dialog({"printer": {"host": "127.0.0.1"}}, "127.0.0.1", lambda: False, {"slots": [], "state": "idle"},
+                                      rebuild)
+        self.assertEqual(picks, ["b"])
+        self.assertEqual(len(built), 3)
 
     def test_dialog_lists_no_choices_without_saved_printers(self):
         self.connect()

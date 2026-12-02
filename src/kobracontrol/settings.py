@@ -88,12 +88,32 @@ def printer_label(name):
     return " ".join(str(name or "").split())[:56] or DEFAULT_PRINTER_NAME
 
 
+def host_key(host):
+    """One spelling of a printer address, as the connection uses it: "HTTP://192.0.2.5:80/x" -> "192.0.2.5"."""
+    text = str(host or "").strip().strip('"').lower().split("://", 1)[-1].split("/", 1)[0]
+    if text.startswith("["):
+        return text[1:].split("]", 1)[0]
+    return text.rsplit(":", 1)[0] if text.count(":") == 1 else text
+
+
+def _unique_name(name, taken):
+    """name, else "name 2", "name 3"... (cut to fit the 56 characters) when a name in taken (lower case) has it."""
+    out, n = name, 1
+    while out.lower() in taken:
+        n += 1
+        out = name[:56 - len(" %d" % n)].rstrip() + " %d" % n
+    return out
+
+
 def clean_printers(value):
     """Settings > Printers as stored: [{id, name, host, cloud}], unique ids, each with an address or a cloud printer id.
-    None when the value is not such a list."""
+    Names are made unique (ignoring case: "Shop", "Shop 2"); an address or a cloud printer id already saved on an earlier
+    printer is dropped from a later one, and a printer left with neither is dropped. None when the value is not such a
+    list."""
     if not isinstance(value, list) or len(value) > MAX_PRINTERS:
         return None
-    out, ids = [], set()
+    out, ids, names, hosts, clouds = [], set(), set(), set(), set()
+    wanted = {printer_label(p.get("name")).lower() for p in value if isinstance(p, dict) and isinstance(p.get("name", ""), str)}
     for p in value:
         if not isinstance(p, dict) or not all(isinstance(p.get(k, ""), str) for k in ("id", "name", "host", "cloud")):
             return None
@@ -102,8 +122,30 @@ def clean_printers(value):
                 or not (cloud == "" or (cloud.isdigit() and len(cloud) <= 20)) or not (host or cloud):
             return None
         ids.add(pid)
-        out.append({"id": pid, "name": printer_label(p.get("name")), "host": host, "cloud": cloud})
+        host = "" if host and host_key(host) in hosts else host
+        cloud = "" if cloud and cloud in clouds else cloud
+        if not (host or cloud):   # the same printer saved twice: the first one stays
+            continue
+        hosts.add(host_key(host) if host else None)
+        clouds.add(cloud or None)
+        name = printer_label(p.get("name"))   # a later duplicate takes a name no printer in the list asks for
+        name = _unique_name(name, names | wanted) if name.lower() in names else name
+        names.add(name.lower())
+        out.append({"id": pid, "name": name, "host": host, "cloud": cloud})
     return out
+
+
+def kept_id(raw, printers, pid):
+    """The id that stands for raw printer pid after clean_printers dropped it as a duplicate: the kept printer with its
+    address or cloud printer id; pid itself when it was kept or isn't known."""
+    if any(p["id"] == pid for p in printers):
+        return pid
+    gone = next((p for p in raw if isinstance(p, dict) and p.get("id") == pid), None)
+    if gone is None:
+        return pid
+    host, cloud = host_key(gone.get("host", "")), gone.get("cloud", "")
+    same = next((p for p in printers if (host and p["host"] and host_key(p["host"]) == host) or (cloud and p["cloud"] == cloud)), None)
+    return same["id"] if same else pid
 
 
 def active(cfg):
@@ -209,6 +251,9 @@ class Store:
                 clean = _clean(key, value) if key in DEFAULTS else None
                 if clean is not None:
                     data[key] = clean
+            if isinstance(changes, dict) and _clean("printers", changes.get("printers")) is not None \
+                    and data.get("active_printer"):   # the printer in use saved twice: the kept one is in use
+                data["active_printer"] = kept_id(changes["printers"], data["printers"], data["active_printer"])
             chosen = active(self._effective(data)) if active(self._effective(self.data)) is not None else None
             if chosen is not None and isinstance(changes, dict):
                 mine = [k for k in PER_PRINTER if k in changes and k in data]

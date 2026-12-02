@@ -421,6 +421,7 @@ def start_link():
             log("no OrcaSlicer data folder found; Spooler's stock can't be shown here")
             return None
         _link = peers.SpoolerLink(root, VERSION, log)
+        _link.presence.locations = presence_locations
         _link.presence.start()
         if _service is not None:
             _service.peers = _link
@@ -723,16 +724,34 @@ def selected_host():
     chosen = settings.active(cfg)
     if chosen is None:
         return cloud_host()
-    # a saved cloud printer while the cloud is off: the connection says to turn it on, never another printer
-    return cloud.HOST_PREFIX + chosen["cloud"] if chosen["cloud"] else host_of(chosen["host"])
+    # a saved cloud printer while the cloud is off: the connection says to turn it on, never another printer; one with
+    # an address too is reached over the LAN then
+    use_cloud = chosen["cloud"] and (cfg["cloud_enabled"] or not chosen["host"])
+    return cloud.HOST_PREFIX + chosen["cloud"] if use_cloud else host_of(chosen["host"])
 
 
 def follow_selection():
-    """UI thread, after the printer in use changed: the printer agents move to it (the Device tab follows)."""
+    """UI thread, after the printer in use changed: the printer agents move to it (the Device tab follows). An agent
+    that can't attach (the cloud is off) stays where it was; the others still move."""
     host = selected_host()
     for agent in list(_live_agents):
         if host and agent.host and agent.host != host:
-            agent.attach(host)
+            try:
+                agent.attach(host)
+            except Exception as e:
+                log("Device tab not moved to %s (%s)" % (host, e))
+
+
+def presence_locations():
+    """Spooler's map of address -> Spoolman link name (presence "locations"): every saved LAN printer, else the one
+    printer in use when it has an address."""
+    cfg = get_store().effective()
+    if cfg["printers"]:
+        return [{"host": p["host"], "name": p["name"]} for p in cfg["printers"] if p["host"]]
+    svc = _service
+    target = svc.target if svc is not None else None
+    host = cfg["host"] or (target.host if target is not None and not cloud.printer_id(target.host) else "")
+    return [{"host": host, "name": settings.printer_label(cfg["printer_name"])}] if host else []
 
 
 def cloud_hosts():
@@ -760,10 +779,10 @@ def _target(hints=None):
     """The tab's target. hints: preset_hints() already read on the UI thread; None reads them here (UI thread)."""
     cfg = get_store().effective()
     preset_host, preset_name, agent = ui_preset_hints() if hints is None else hints
-    return Target(cloud_host() or host_of(cfg.get("host")), settings.printer_label(cfg.get("printer_name")),
+    return Target(selected_host() or host_of(cfg.get("host")), settings.printer_label(cfg.get("printer_name")),
                   clean(cfg.get("spoolman_url")), bool(cfg["spoolman_auto"]), bool(cfg["spoolman_report_usage"]),
                   clean(cfg.get("ffmpeg_path")), bool(cfg["camera_enabled"]), preset_host=preset_host,
-                  preset_key=preset_name, preset_agent=agent)
+                  preset_key=preset_name, preset_agent=agent, saved=cfg["printers"])
 
 
 def slicer_temp_root():
@@ -1219,8 +1238,13 @@ def use_printer(printer_id):
         svc.set_target(target)
         follow_selection()
         return True
-    if not on_main("use-printer", on_ui, False):   # no UI thread to ask: the tab follows; the agents at their next connect
+    if not on_main("use-printer", on_ui, False):   # the UI thread is busy: the tab follows now, the agents once it is free
         svc.set_target(_target(_last_hints))
+        try:
+            if _queue_on_main is not None:
+                _queue_on_main(lambda: call_safely("follow-selection", follow_selection))
+        except Exception as e:
+            log("queue_on_main failed: %r" % e)
     svc.publish({"type": "selection_changed"})   # an open tab says hello again: its header and Settings show the pick
     return True
 
@@ -1234,6 +1258,7 @@ def _show_print_dialog(page, host, cancel_fn, data, rebuild=None):
     box, shown = {}, [data]   # shown: one item, the printer data the window shows now
     offline = [False]         # the window shows the printer offline (a read failed)
     at, switch = [host], [None]   # the printer the window is for; the saved printer the user just picked
+    made = [None]                 # the pick already made the printer in use: only its page is built again
     current = [page]              # the page the window shows now: sent again when a pick can't be used
 
     wanted = threading.Event()
@@ -1274,7 +1299,8 @@ def _show_print_dialog(page, host, cancel_fn, data, rebuild=None):
             picked = switch[0]
             if picked is not None:
                 try:
-                    if use_printer(picked):
+                    if made[0] == picked or use_printer(picked):
+                        made[0] = picked
                         page_now, fresh = rebuild(selected_host())
                         at[0], shown[0], offline[0], current[0] = page_now["printer"]["host"], fresh, False, page_now
                     window.post({"page": current[0]})   # the new printer's, or the same one again (no such printer)
@@ -1459,6 +1485,7 @@ class KobraAgent(pa.PrinterAgentBase):
     def attach(self, host):
         """UI thread: attach to the shared connection of host (whose own thread does the I/O), leaving the previous one."""
         grant_on_ui_thread(service(), host, user=True)
+        conn = service().connection(host)   # raises (the cloud is off) before this agent lets go of its printer
         self._preset_model, self._nozzle = preset_printer()   # the push thread can't read presets
         previous = self._detach()
         self.host = host
@@ -1473,7 +1500,7 @@ class KobraAgent(pa.PrinterAgentBase):
                                         daemon=True)
         self._pusher.start()
         _use("agent")
-        service().connection(host).add_listener(self._on_change)
+        conn.add_listener(self._on_change)
         if previous != host:
             self._release(previous)
         self._dirty.set()

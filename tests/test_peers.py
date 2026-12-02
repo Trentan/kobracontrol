@@ -140,6 +140,17 @@ class PresenceFileTests(unittest.TestCase):
         self.assertEqual(link.presence.doc()["printers"], [])
         self.assertTrue(logs)
 
+    def test_active_presence_lists_each_printers_link_name(self):
+        root = Root(self)
+        link = peers.SpoolerLink(root.path, "1.2.3", log=lambda m: None)
+        self.assertEqual(link.presence.doc()["locations"], [])
+        names = [{"host": "192.0.2.10", "name": "Shop"}]
+        link.presence.locations = lambda: names
+        self.assertEqual(link.presence.doc()["locations"], names)
+        self.assertNotIn("locations", link.presence.doc("stopped"))
+        link.presence.locations = lambda: 1 / 0
+        self.assertEqual(link.presence.doc()["locations"], [])
+
     def test_a_new_load_is_a_new_session(self):
         root = Root(self)
         a = peers.SpoolerLink(root.path, log=lambda m: None)

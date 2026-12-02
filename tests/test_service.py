@@ -27,6 +27,7 @@ import jobs  # noqa: E402
 import kobra  # noqa: E402
 import locate  # noqa: E402
 import service  # noqa: E402
+import usage  # noqa: E402
 from fake_kobra import HOLDER_BOX, FakeKobra, make_tls_files  # noqa: E402
 
 ACE0 = {"id": 0, "loaded_slot": -1, "auto_feed": 1, "slots": [
@@ -136,6 +137,28 @@ class Base(unittest.TestCase):
         self.fake.report("print/report", {"type": "print", "action": "start", "state": state,
                                           "data": {"taskid": "42", "filename": "a.gcode", "progress": 10}})
         wait(lambda: self.conn.view()["kobra_state"] == state)
+
+
+class OtherSavedPrinters(Base):
+    """X4: another saved printer's spools are never this one's, by the model-name rule or by the slot follower."""
+
+    def setUp(self):
+        super().setUp()
+        saved = [{"id": "a", "name": "Anycubic Kobra X", "host": "localhost", "cloud": ""},
+                 {"id": "b", "name": "Desk", "host": self.fake.host, "cloud": ""}]
+        self.svc.set_target(service.Target(self.fake.host, name="Desk", spoolman_url="http://spoolman.invalid", saved=saved))
+        self.addCleanup(setattr, FakeSpoolman, "locations", {})
+
+    def test_the_model_name_of_another_saved_printer_does_not_bind(self):
+        FakeSpoolman.locations = {7: "Anycubic Kobra X S1"}
+        self.assertEqual(self.run_cmd("spools")["result"]["bindings"], {})
+
+    def test_the_slot_follower_leaves_another_printers_spool(self):
+        FakeSpoolman.locations = {7: "Anycubic Kobra X S1"}
+        with self.svc.lock:
+            self.svc._last_slots = {}   # every loaded slot reads as changed
+        self.svc._follow_slots()
+        self.assertEqual(FakeSpoolman.locations[7], "Anycubic Kobra X S1")
 
 
 class Connect(Base):
@@ -674,6 +697,45 @@ class Jobs(Base):
                            [{"colour": "#FF0000", "type": "PLA"}, {"colour": "#0000FF", "type": "PETG"}])
         jobs = list(self.svc.ledger.jobs.values())
         self.assertEqual(jobs[0].per_slot, {0: 3.5, 1: 1.25})
+
+    def test_switching_printers_mid_print_still_books_the_job(self):
+        """K1: the printer switched away from keeps its connection while its print runs: the finish is seen and booked,
+        then the connection is let go."""
+        FakeSpoolman.used, FakeSpoolman.locations = [], {7: "Anycubic Kobra X S1"}
+        self.svc.print_job(self.fake.host, make_3mf(self.tmp), 1, "a", [0], [{"colour": "#FF0000", "type": "PLA"}])
+        self.set_state("printing")
+        wait(lambda: all(j.armed for j in self.svc.ledger.pending()))
+        self.svc.set_target(service.Target("localhost", spoolman_url="http://spoolman.invalid"))
+        self.assertIs(self.svc.connections.get(self.fake.host), self.conn)
+        self.set_state("finished")
+        wait(lambda: FakeSpoolman.used == [(7, 3.5)])
+        wait(lambda: self.fake.host not in self.svc.connections)
+
+    def test_a_printer_switched_away_from_is_released_once_its_job_is_too_old(self):
+        """A kept connection is not kept forever: a job past JOB_TTL (the printer stayed offline) no longer holds it."""
+        self.svc.print_job(self.fake.host, make_3mf(self.tmp), 1, "a", [0], [{"colour": "#FF0000", "type": "PLA"}])
+        self.svc.set_target(service.Target("localhost", spoolman_url="http://spoolman.invalid"))
+        self.assertIn(self.fake.host, self.svc.connections)
+        self.fake.stop()   # offline from now on: the ledger never sees the job again
+        wait(lambda: not self.conn.connected, 15)
+        for job in self.svc.ledger.pending():
+            job.created -= usage.JOB_TTL + 1
+        self.svc._changed.set()
+        wait(lambda: self.fake.host not in self.svc.connections)
+
+    def test_the_job_keeps_the_printer_it_was_sent_to(self):
+        """K3: a switch during the upload books the print under the printer it went to."""
+        saved = [{"id": "a", "name": "Shop", "host": self.fake.host, "cloud": ""},
+                 {"id": "b", "name": "Desk", "host": "localhost", "cloud": ""}]
+        self.svc.set_target(service.Target(self.fake.host, name="Shop", spoolman_url="http://spoolman.invalid", saved=saved))
+
+        def progress(sent, total):
+            with self.svc.lock:
+                self.svc.target = service.Target("localhost", name="Desk", spoolman_url="http://other.invalid", saved=saved)
+        self.svc.print_job(self.fake.host, make_3mf(self.tmp), 1, "cube", [0], [{"colour": "#FF0000", "type": "PLA"}],
+                           progress=progress)
+        job = self.svc.ledger.pending()[0]
+        self.assertEqual((job.printer_name, job.others, job.spoolman_url), ("Shop", ["Desk"], "http://spoolman.invalid"))
 
     def test_bad_tray_refused_before_upload(self):
         with self.assertRaisesRegex(kobra.KobraError, "tray 2 is empty"):

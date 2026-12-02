@@ -209,32 +209,48 @@ def location_for(printer_name, slot):
     return ("%s S%d" % (" ".join(str(printer_name or "").split()), slot + 1))[:LOCATION_MAX]
 
 
-def _name_score(name, printer_name):
-    """2 for this printer's own name, 1 for the model name Spooler writes when it doesn't know a renamed printer."""
+def _split(location):
+    """(printer name key, slot number) of a location "<printer name> S<n>", or None."""
+    m = re.fullmatch(r"(.*)\s+s(\d+)", _location_key(location))
+    return (m.group(1), int(m.group(2))) if m else None
+
+
+def _name_score(name, printer_name, others=()):
+    """2 for this printer's own name, 1 for the model name Spooler writes when it doesn't know a renamed printer,
+    unless that name is another saved printer's (others): then it is that printer's link, never this one's."""
     if name == _location_key(printer_name):
         return 2
+    if name in {_location_key(o) for o in others}:
+        return 0
     return 1 if name == _location_key(MODEL_NAME) else 0
 
 
-def location_score(location, printer_name, slot):
+def location_score(location, printer_name, slot, others=()):
     """2 when a Spoolman location is exactly "<printer name> S<n>" for 0-based `slot`, 1 when it is
-    "<printer model> S<n>" (a renamed printer, linked from Spooler), else 0."""
-    m = re.fullmatch(r"(.*)\s+s(\d+)", _location_key(location))
-    return _name_score(m.group(1), printer_name) if m and int(m.group(2)) == slot + 1 else 0
+    "<printer model> S<n>" (a renamed printer, linked from Spooler) and no other saved printer has that name, else 0."""
+    found = _split(location)
+    return _name_score(found[0], printer_name, others) if found and found[1] == slot + 1 else 0
 
 
-def bindings_from_locations(spools, printer_name):
+def on_other_printer(location, others):
+    """The location is a slot of another saved printer ("<one of others> S<n>")."""
+    found = _split(location)
+    return bool(found) and found[0] in {_location_key(o) for o in others}
+
+
+def bindings_from_locations(spools, printer_name, others=()):
     """{slot: spool_id} from spool locations like "Anycubic Kobra X S2" (1-based in the UI). Archived spools
-    never bind; this printer's own name beats the model name; between equals the one used last wins."""
+    never bind; this printer's own name beats the model name; between equals the one used last wins. others: the
+    other saved printers' names, whose links never bind here."""
     found = {}
     for sp in spools:
         if sp.get("archived"):
             continue
-        m = re.fullmatch(r"(.*)\s+s(\d+)", _location_key(sp.get("location")))
-        score = _name_score(m.group(1), printer_name) if m else 0
-        if not score or not 1 <= int(m.group(2)) <= MAX_SLOTS:
+        loc = _split(sp.get("location"))
+        score = _name_score(loc[0], printer_name, others) if loc else 0
+        if not score or not 1 <= loc[1] <= MAX_SLOTS:
             continue
-        found.setdefault(int(m.group(2)) - 1, []).append((score, str(sp.get("last_used") or ""), sp["id"]))
+        found.setdefault(loc[1] - 1, []).append((score, str(sp.get("last_used") or ""), sp["id"]))
     return {slot: max(items)[2] for slot, items in found.items()}
 
 

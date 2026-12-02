@@ -95,7 +95,7 @@ class BookingTests(LedgerCase):
                   ("printing", "part.gcode"), ("finished", ""), ("finished", ""))
         self.assertEqual(sorted(FakeSpoolman.uses), [(7, 2.0), (9, 3.0)])
         self.assertEqual(self.saved()["jobs"], [])
-        self.assertIn("Spoolman updated with this print's filament use", host.notices)
+        self.assertIn("Spoolman updated with this print's filament use", host.notices)   # one printer: not named
 
     def test_terminal_state_with_the_file_name_still_shown_books_too(self):
         host = self.start()
@@ -126,6 +126,38 @@ class BookingTests(LedgerCase):
         self.assertIsNone(job.bindings)
         self.feed(host, ("printing", "part.gcode"), ("finished", ""))
         self.assertEqual(sorted(FakeSpoolman.uses), [(31, 2.0), (32, 3.0)])
+
+    def test_booking_by_location_skips_another_saved_printers_links(self):
+        """Saved printers "Anycubic Kobra X" (192.0.2.60) and "Desk" (this one): Desk's print never books grams on the other
+        printer's spool by the model-name rule, also after a restart."""
+        FakeSpoolman.spools_list = [{"id": 31, "location": NAME + " S1", "filament": {"material": "PLA"}}]
+        saved = [{"id": "a", "name": NAME, "host": "192.0.2.60", "cloud": ""}, {"id": "b", "name": "Desk", "host": PRINTER, "cloud": ""}]
+        target = SimpleNamespace(ident=PRINTER, name="Desk", spoolman_url=URL, spoolman_report_usage=True, saved=saved)
+        job = self.start(target=target, bindings={}).remember_job("part.gcode", {0: 0}, [{"index": 0, "weight": 2.0}])
+        self.assertEqual((job.printer_name, job.others), ("Desk", [NAME]))
+        host = self.start(target=target, bindings={})
+        self.feed(host, ("printing", "part.gcode"), ("finished", ""))
+        self.assertEqual(FakeSpoolman.uses, [])
+
+    def test_the_jobs_printer_is_the_saved_one_at_its_address(self):
+        saved = [{"id": "a", "name": "Shop", "host": "http://192.0.2.60:80/", "cloud": ""},
+                 {"id": "b", "name": "Desk", "host": PRINTER, "cloud": ""}, {"id": "c", "name": "Far", "host": "", "cloud": "42"}]
+        target = SimpleNamespace(ident=PRINTER, name="Desk", spoolman_url=URL, spoolman_report_usage=True, saved=saved)
+        host = self.start(target=target)
+        opts = host.job_options("192.0.2.60")
+        self.assertEqual((opts["printer_name"], opts["others"], opts["spoolman_url"]), ("Shop", ["Desk", "Far"], URL))
+        self.assertEqual(host.job_options("cloud:42")["printer_name"], "Far")
+        self.assertEqual(host.job_options("192.0.2.99")["printer_name"], NAME)   # not saved: the default name
+        self.assertEqual(self.start().job_options(PRINTER)["printer_name"], NAME)   # no saved printers: the target's
+        self.assertEqual(host.job_options("192.0.2.60:18910")["printer_name"], "Shop")   # a port is the same printer
+
+    def test_notices_name_the_printer_only_with_several_saved(self):
+        saved = [{"id": "a", "name": "Shop", "host": "192.0.2.60", "cloud": ""}, {"id": "b", "name": "Desk", "host": PRINTER, "cloud": ""}]
+        host = self.start(target=SimpleNamespace(ident=PRINTER, name="Desk", spoolman_url=URL, spoolman_report_usage=True,
+                                                 saved=saved), bindings={0: 7, 1: 9})
+        self.remember(host)
+        self.feed(host, ("printing", "part.gcode"), ("finished", ""))
+        self.assertIn("Desk: Spoolman updated with this print's filament use", host.notices)
 
     def test_cancelled_or_failed_print_books_nothing_and_leaves_no_job(self):
         for end in ("cancelled", "error"):
