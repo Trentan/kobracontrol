@@ -4,14 +4,21 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-02
 ### Fixed
-- **The Prepare tab's printer sync keeps the Kobra Control preset.** The printer reports no nozzle, so OrcaSlicer read a 0.0 mm nozzle, found no preset for it and switched to a system preset without the kobracontrol agent; the Device tab then lost the printer. The status now carries the selected preset's nozzle diameter and the printer's model. Before the printer answers, the Device tab entry takes the preset's model instead of "Anycubic Kobra X", so a Kobra S1 is no longer offered a Kobra X preset.
+
 - **Saved printers no longer share each other's spools.** A printer no longer binds, books or moves spools linked to another saved printer through the model-name rule ("Anycubic Kobra X S<n>") when that is the other printer's name, and the automatic spool follower never takes a spool that sits on another saved printer. Saved printers get unique names ("Shop", "Shop 2") and an address or cloud printer is saved once.
 - **Switching printers mid-print still books the print.** The old printer keeps its connection until its print ends, so the finish is seen, Spoolman is charged and ACE feeds are acknowledged; then it is closed. A print is booked under the printer it was sent to, with the Spoolman settings at the start, even when you switch during the upload.
 - **A saved cloud printer while Anycubic Cloud is off** is no longer looked for on the network under its name: the tab says to turn the cloud on, the Device tab stays on its printer and Save does not fail. A saved printer with an address and a cloud id uses the address while the cloud is off.
 - OrcaSlicer's Device tab follows a printer picked in Print setup as soon as OrcaSlicer is free, not at its next connect, and a pick of a printer that does not answer yet is saved once instead of on every refresh.
 - Filament use notices name the printer when several are saved.
+
+### Added
+
+- Kobra Control's presence lists each saved printer's address and Spoolman link name (`locations`), so Spooler can tell several Kobras apart.
+
+## [0.18.0] - 2026-12-02
+### Fixed
+- **The Prepare tab's printer sync keeps the Kobra Control preset.** The printer reports no nozzle, so OrcaSlicer read a 0.0 mm nozzle, found no preset for it and switched to a system preset without the kobracontrol agent; the Device tab then lost the printer. The status now carries the selected preset's nozzle diameter and the printer's model. Before the printer answers, the Device tab entry takes the preset's model instead of "Anycubic Kobra X", so a Kobra S1 is no longer offered a Kobra X preset.
 
 ### Changed
 - Shared Orca UI foundation 5.15.3 (dependency update; no visible change on the page).
@@ -19,7 +26,6 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Added
 
 - **Verifiable release wheels.** Each release wheel now carries a GitHub build provenance attestation, so you can check that a downloaded `kobracontrol_any.whl` was built by this repository's release workflow: `gh attestation verify kobracontrol_any.whl -R bloodf/kobracontrol`.
-- Kobra Control's presence lists each saved printer's address and Spoolman link name (`locations`), so Spooler can tell several Kobras apart.
 
 ## [0.17.3] - 2026-12-01
 ### Fixed
