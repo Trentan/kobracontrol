@@ -13,7 +13,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Changed
 
 - **Sync to project says what is left, not what failed.** On OrcaSlicer 2.5 the note after a sync read like an error. It now reads "Only the colours are left to you: click each filament's colour to match, as this OrcaSlicer doesn't let plugins set colours." (shared Orca UI foundation 5.18.3, all languages). Reported on Orca Cloud.
-- Vue 3.5.47.
+
+## [0.22.1] - 2026-12-03
+
+### Changed
+
+- Vue 3.5.47. The page tests and screenshots use the shared Chrome launcher from ui-foundation 5.18.1.
 
 ## [0.22.0] - 2026-12-02
 
