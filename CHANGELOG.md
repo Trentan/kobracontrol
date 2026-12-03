@@ -4,6 +4,16 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Kobra 3, Kobra S1 or other model without an ACE no longer gets code 11503.** Only the Kobra X has a filament hub in its head. When another model without an ACE reports its spool holder as a slot, prints from OrcaSlicer, the print setup and the Files tab now start with no filament hub mapping, as Anycubic's own apps send, instead of being refused with "filament hub not exist". Reported on Orca Cloud on a Kobra S1 Max.
+- **A printer that leaves its model code out is no longer taken for a Kobra X.** The model is read from the printer's other answers (its `/info` model code, else its model name) first, so a Kobra 3 Max is not announced to OrcaSlicer as a Kobra X, which made OrcaSlicer refuse its print settings. Reported on Orca Cloud.
+- **No more repeated "Spoolman usage ... waits for a retry: no address set" notices.** A finished print with no Spoolman address, saved with it or set since, is no longer kept for a retry every minute; with Spoolman set up but unreachable, the notice shows once per print, and the print is still booked when Spoolman answers. Reported on Orca Cloud.
+
+### Changed
+
+- **Sync to project says what is left, not what failed.** On OrcaSlicer 2.5 the note after a sync read like an error. It now reads "Only the colours are left to you: click each filament's colour to match, as this OrcaSlicer doesn't let plugins set colours." (shared Orca UI foundation 5.18.3, all languages). Reported on Orca Cloud.
+
 ## [0.22.1] - 2026-12-03
 
 ### Changed

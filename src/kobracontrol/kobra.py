@@ -288,8 +288,22 @@ def fetch_credentials(ip, port=18910, timeout=10):
         raise KobraError(tr("printer refused LAN access: %s") % result["error"])
     # The decrypted "ip" is ignored: the printer must not choose where we connect (both references use it).
     return Credentials(ip, str(result.get("username", "")), str(result.get("password", "")),
-                       str(result.get("deviceId", "")), str(result.get("modeId") or "20030"),
-                       str(result.get("modelName") or "Anycubic Kobra"))
+                       str(result.get("deviceId", "")), model_code(result, info),
+                       str(result.get("modelName") or info.get("modelName") or "Anycubic Kobra"))
+
+
+def model_code(ctrl, info):
+    """The printer's model code: /ctrl's modeId, else /info's modelId, else the code of the model its name gives
+    (/ctrl or /info modelName), and only then the Kobra X's. A Kobra 3 Max that left modeId out was taken for a Kobra
+    X: OrcaSlicer was told "Kobra X" and refused its Kobra 3 Max print settings (Orca Cloud report, 2026-12-02)."""
+    code = ctrl.get("modeId") or info.get("modelId") or info.get("modeId")
+    if code:
+        return str(code)
+    for name in (ctrl.get("modelName"), info.get("modelName")):
+        found, _ = profiles.by_name(name) if name else (None, None)
+        if found:
+            return found
+    return "20030"
 
 
 def _md5(text):
