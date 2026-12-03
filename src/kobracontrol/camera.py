@@ -1,5 +1,5 @@
 """The Kobra Control tab's camera: ffmpeg turns the printer's RTSP (or HTTP-FLV) stream into MJPEG on its
-stdout, split here into JPEG frames. Free of the `orca` module. Ported in spirit from Kobralink's
+stdout (a pipe read with os.read, never a file object on a descriptor), split here into JPEG frames. Free of the `orca` module. Ported in spirit from Kobralink's
 camera.ts and KX-Bridge's camera.py (both GPL-3.0): the same low-latency input flags, restart with
 backoff, and a restart when the printer rotates the stream token (`State.view()["camera_url_rev"]`).
 
@@ -206,24 +206,40 @@ class Camera:
                 self._cond.notify_all()
 
     def _session(self, cmd, url, stop):
-        """Run one ffmpeg until it ends, the URL changes or we stop. (got_frame, last stderr line, url_changed)"""
+        """Run one ffmpeg until it ends, the URL changes or we stop. (got_frame, last stderr line, url_changed)
+
+        Its stdout and stderr are pipes made here (os.pipe) and read with os.read: subprocess.PIPE would wrap them in
+        file objects opened on a descriptor, an audited "open" without a path that OrcaSlicer can only show as a
+        prompt with no target (a No there broke the camera)."""
+        out_r, out_w = os.pipe()
+        err_r, err_w = os.pipe()
         try:
-            proc = self.popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            proc = self.popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=err_w)
         except OSError as e:
+            for fd in (out_r, err_r):
+                os.close(fd)
             return False, str(e), False
+        finally:
+            for fd in (out_w, err_w):   # the child has its copies: EOF comes when ffmpeg ends
+                os.close(fd)
         self._proc = proc
         with self._cond:
             self._latest = None
         tail, got = [""], [False]
 
         def drain():
-            for line in iter(proc.stderr.readline, b""):
-                tail[0] = line.decode("utf-8", "replace").strip() or tail[0]
+            rest = b""
+            for chunk in iter(lambda: os.read(err_r, 4096), b""):
+                *lines, rest = (rest + chunk).split(b"\n")
+                rest = rest[-4096:]
+                for line in lines:
+                    tail[0] = line.decode("utf-8", "replace").strip() or tail[0]
+            tail[0] = rest.decode("utf-8", "replace").strip() or tail[0]
 
         def read():
             splitter = FrameSplitter()
             while True:
-                chunk = proc.stdout.read1(65536)
+                chunk = os.read(out_r, 65536)
                 if not chunk:
                     return
                 for frame in splitter.feed(chunk)[-1:]:   # only the newest of a burst matters
@@ -246,10 +262,10 @@ class Camera:
         self._kill(proc)
         for w in workers:
             w.join(2)
-        for pipe in (proc.stdout, proc.stderr):   # after the readers ended: a closed pipe under a reader would raise
+        for fd in (out_r, err_r):   # after the readers ended: a closed pipe under a reader would raise
             try:
-                pipe.close()
-            except (OSError, ValueError):
+                os.close(fd)
+            except OSError:
                 pass
         self._proc = None
         if got[0]:

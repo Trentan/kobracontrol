@@ -327,16 +327,43 @@ class RunTests(Base):
         self.assertLessEqual(fds(), before)
 
     def test_stdout_and_stderr_are_closed_after_a_session(self):
-        procs = []
+        fds = []
 
         def popen(argv, **kw):
-            procs.append(self.popen(argv, **kw))
-            return procs[-1]
+            fds.extend([kw["stdout"], kw["stderr"]])
+            return self.popen(argv, **kw)
+        real_pipe, ends = os.pipe, []
+
+        def pipe():
+            ends.append(real_pipe())
+            return ends[-1]
         cam = self.make(popen=popen)
-        cam.start()
-        self.assertTrue(wait_for(lambda: self.frames))
-        cam.close()
-        self.assertTrue(procs and all(p.stdout.closed and p.stderr.closed for p in procs))
+        with mock.patch.object(camera.os, "pipe", pipe):
+            cam.start()
+            self.assertTrue(wait_for(lambda: self.frames))
+            cam.close()
+        self.assertTrue(fds and ends)
+        for fd in [f for pair in ends for f in pair]:   # both ends of both pipes, in this process
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_no_open_without_a_path(self):
+        """OrcaSlicer audits every "open": one on a descriptor (subprocess.PIPE's file objects) has no target to
+        show, so its prompt says nothing useful and a No broke the camera. A real audit hook records them."""
+        seen, on = [], [True]
+
+        def hook(event, args):
+            if on[0] and event == "open" and isinstance(args[0], int):
+                seen.append(args)
+        sys.addaudithook(hook)   # hooks can't be removed: switched off below
+        try:
+            cam = self.make()
+            cam.start()
+            self.assertTrue(wait_for(lambda: self.frames))
+            cam.close()
+        finally:
+            on[0] = False
+        self.assertEqual(seen, [])
 
     def test_stop_then_start_again(self):
         cam = self.make()
