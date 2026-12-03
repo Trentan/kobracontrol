@@ -322,6 +322,11 @@ export const pl: Record<PolishKey, string> = {
   'ace.autoFeed': 'Automatyczne podawanie',
   'ace.sync': "Synchronizuj z projektem",
   'ace.syncHelp': "Ustawia filamenty projektu na załadowane sloty, w kolejności druku.",
+  'devicetab.tabOnly': "Działa tylko w karcie Kobra Control.",
+  'devicetab.note': "Kobra Control w karcie Urządzenie programu OrcaSlicer. Synchronizacja z projektem, uprawnienia sieciowe i ustawienia mostu wysyłania działają tylko w karcie Kobra Control.",
+  'devicetab.refused.title': "Ta strona działa tylko w OrcaSlicer",
+  'devicetab.refused.body': "Otwórz ją z karty Urządzenie w OrcaSlicer albo użyj karty Kobra Control. Jeśli jesteś w karcie Urządzenie, wybierz ponownie profil drukarki, aby OrcaSlicer ją przeładował.",
+  'devicetab.offline': "Kobra Control nie odpowiada. Sprawdź, czy OrcaSlicer jest nadal otwarty.",
 
   'slot.name': 'Slot {n}',
   'slot.loading': 'Ładowanie…',

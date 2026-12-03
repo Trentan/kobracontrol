@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceTab } from '../core/host';
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
@@ -55,11 +56,12 @@ async function newKey(): Promise<void> {
         {{ chip === 'on' ? t('bridge.chip.on') : chip === 'error' ? t('bridge.chip.error') : t('bridge.chip.off') }}</OuiStatus>
     </template>
     <OuiFormRow :label="t('bridge.enable')" for="c-bridge" :hint="t('bridge.enableHint')">
-      <ToggleSwitch v-model="form.bridge" input-id="c-bridge" data-test="bridge-enable" />
+      <ToggleSwitch v-model="form.bridge" input-id="c-bridge" :disabled="deviceTab" data-test="bridge-enable" />
     </OuiFormRow>
     <OuiFormRow :label="t('bridge.port')" for="c-bridge-port" :hint="t('bridge.portHint')">
-      <InputNumber v-model="form.bridgePort" input-id="c-bridge-port" :min="1024" :max="65535" :use-grouping="false" :allow-empty="false" size="small" data-test="bridge-port" />
+      <InputNumber v-model="form.bridgePort" input-id="c-bridge-port" :min="1024" :max="65535" :use-grouping="false" :allow-empty="false" size="small" :disabled="deviceTab" data-test="bridge-port" />
     </OuiFormRow>
+    <p v-if="deviceTab" class="oui-meta kc-pad" data-test="bridge-tab-only">{{ t('devicetab.tabOnly') }}</p>
     <OuiFormRow :label="t('bridge.state')">
       <span role="status" data-test="bridge-state">{{ !state?.enabled ? t('bridge.off') : state.running ? t('bridge.running', { address: `${state.host}:${state.port}` })
         : t('bridge.error', { error: state.error }) }}</span>
@@ -77,7 +79,7 @@ async function newKey(): Promise<void> {
         <InputText id="c-bridge-key" ref="keyInput" :model-value="state?.key || ''" readonly class="oui-mono" data-test="bridge-key" />
         <Button size="small" severity="secondary" :label="t('bridge.copy')" :disabled="!state?.key" data-test="bridge-copy" @click="copyKey">
           <template #icon><OuiIcon :icon="copy" :size="14" /></template></Button>
-        <Button size="small" severity="secondary" text :label="t('bridge.newKey')" :loading="renewing" data-test="bridge-new-key" @click="newKey">
+        <Button size="small" severity="secondary" text :label="t('bridge.newKey')" :loading="renewing" :disabled="deviceTab" :title="deviceTab ? t('devicetab.tabOnly') : undefined" data-test="bridge-new-key" @click="newKey">
           <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
       </div>
     </OuiFormRow>

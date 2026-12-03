@@ -117,6 +117,23 @@ The print setup window's printer select sends to the printer you pick there; Orc
 Control, which sends it on, so there is no "sent elsewhere" error. Sync to project and the Device tab follow the printer
 in use (Settings > Printers).
 
+## 6a. The Device tab shows Kobra Control
+
+With printer agents off, OrcaSlicer's **Device** tab shows the web page at the printer preset's address, which is
+Kobra Control's upload bridge (section 4). The bridge answers it with the full Kobra Control page: the Dashboard, the
+camera, Stock, Files and Settings, as in the Kobra Control tab, driving the same printer.
+
+A few things only OrcaSlicer itself can do, and in the Device tab they are switched off and say "Works only in the
+Kobra Control tab":
+
+- **Sync to project**;
+- the **Allow** buttons of Check everything (OrcaSlicer's network permission dialogs);
+- the upload bridge's on/off switch, its port and **New key**, and the ffmpeg path.
+
+If the Device tab says "This page only works in OrcaSlicer", OrcaSlicer opened it without the bridge's API key: select
+the printer preset again (or restart OrcaSlicer) so it loads the page with the key. The same page opened in a normal
+browser shows that message too, by design.
+
 ## 7. G-code checks before sending
 
 When OrcaSlicer's Print or Send goes through kobracontrol, the plugin reads the plate's G-code before the
@@ -209,9 +226,14 @@ What the bridge does and does not do:
 - Every request needs the API key. The key is kept in the plugin's storage folder in its own file
   (`bridge_key.txt`, readable by your user only), never in the settings file. **New key** replaces it at once;
   paste the new key into OrcaSlicer afterwards.
-- It accepts one request at a time, 30 requests a minute, and locks out for a minute after 5 wrong keys.
-  Uploads larger than 1 GB are refused. Requests whose Host is not 127.0.0.1 or localhost, and requests from web
-  pages (an `Origin` or `Sec-Fetch-Site` header), are refused.
+- It accepts one upload at a time and at most 8 connections, 30 upload requests a minute, and locks out for a
+  minute after 5 wrong keys. Uploads larger than 1 GB are refused. Requests whose Host is not 127.0.0.1 or
+  localhost are refused, and so are upload requests from web pages (an `Origin` or `Sec-Fetch-Site` header).
+- The page for the Device tab (section 6a) is served at `/`, and its messages use `/orca/message` and `/orca/poll`.
+  These paths accept the page's own requests only: the same Host rules apply, and any `Origin`, `Referer` or
+  `Sec-Fetch-Site` header must say the request comes from the bridge's own page. Messages need the API key, which
+  OrcaSlicer adds to the page's requests by itself; a wrong key counts towards the lockout. The page runs under a
+  strict Content Security Policy (only its own scripts, no connections except to the bridge, no framing).
 - It never overwrites the file the printer is printing, and a new upload with the name of a waiting print
   drops that waiting print.
 - It speaks only the two requests OrcaSlicer's OctoPrint client makes (`GET /api/version` and

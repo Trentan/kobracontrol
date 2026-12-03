@@ -316,6 +316,11 @@ export const es: Record<MessageKey, string> = {
   'ace.autoFeed': "Alimentación automática",
   'ace.sync': "Sincronizar con el proyecto",
   'ace.syncHelp': "Ajusta los filamentos del proyecto a las ranuras cargadas, en orden de impresión.",
+  'devicetab.tabOnly': "Solo funciona en la pestaña Kobra Control.",
+  'devicetab.note': "Kobra Control en la pestaña Dispositivo de OrcaSlicer. Sincronizar con el proyecto, los permisos de red y los ajustes del puente de subida solo funcionan en la pestaña Kobra Control.",
+  'devicetab.refused.title': "Esta página solo funciona en OrcaSlicer",
+  'devicetab.refused.body': "Ábrela desde la pestaña Dispositivo de OrcaSlicer o usa la pestaña Kobra Control. Si estás en la pestaña Dispositivo, vuelve a elegir el perfil de la impresora para que OrcaSlicer la recargue.",
+  'devicetab.offline': "Kobra Control no responde. Comprueba que OrcaSlicer sigue abierto.",
 
   'slot.name': "Ranura {n}",
   'slot.loading': "Cargando…",

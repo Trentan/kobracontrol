@@ -4,6 +4,14 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **OrcaSlicer's Device tab shows Kobra Control.** With printer agents off, the Device tab opens the printer preset's address, which is the upload bridge: it now answers with the whole Kobra Control page (Dashboard, camera, Stock, Files, Settings) instead of "not found". Sync to project, OrcaSlicer's permission dialogs (Allow) and the upload bridge's own settings stay in the Kobra Control tab and say so. The page only answers itself: other sites and other host names are refused, and messages need the bridge's API key, which OrcaSlicer adds by itself.
+
+### Changed
+
+- The upload bridge serves several connections at once (at most 8, one upload at a time), so the Device tab's page never holds up an upload.
+
 ## [0.22.2] - 2026-12-03
 
 ### Fixed
