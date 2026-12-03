@@ -21,7 +21,7 @@
 
 ## ✨ What it does
 
-Kobra Control (`kobracontrol`) is an OrcaSlicer 2.5 plugin for Anycubic printers with a LAN mode: the Kobra X, and (experimental) the Kobra 3, Kobra 3 V2, Kobra 3 Max, Kobra S1, Kobra S1 Max and Kobra 4. It talks to the printer directly on your local network, and OrcaSlicer's own Print and Send reach the printer through it with no OrcaSlicer setting to change: Kobra Control opens its own print setup window and starts the print. OrcaSlicer's printer agent mode is optional; with it on, the Device tab works with the printer too. It also adds a **Kobra Control** tab with a dashboard, the camera, the ACE filament slots, the printer's files and Spoolman. It needs no cloud account and no extra Python packages; an opt-in Anycubic Cloud connection covers printers without a LAN mode.
+Kobra Control (`kobracontrol`) is an OrcaSlicer 2.5 plugin for Anycubic printers with a LAN mode: the Kobra X, and (experimental) the Kobra 3, Kobra 3 V2, Kobra 3 Max, Kobra S1, Kobra S1 Max and Kobra 4. It talks to the printer directly on your local network, and OrcaSlicer's own Print and Send reach the printer through it with no OrcaSlicer setting to change: Kobra Control opens its own print setup window and starts the print. OrcaSlicer's printer agent mode is optional and best left off: with it off, OrcaSlicer's Device tab shows the whole Kobra Control page. It also adds a **Kobra Control** tab with a dashboard, the camera, the ACE filament slots, the printer's files and Spoolman. It needs no cloud account and no extra Python packages; an opt-in Anycubic Cloud connection covers printers without a LAN mode.
 
 <p align="center">
   <picture>
@@ -164,7 +164,7 @@ Not supported: a G-code console (the printer's LAN protocol has none), the camer
   </picture>
 </p>
 
-OrcaSlicer's **Use printer agents instead of print hosts** mode is not needed. Turn it on only for OrcaSlicer's own Print dialog and Device tab (see [docs/setup.md](docs/setup.md), section 9). A printer preset that already sends somewhere else, Kobralink or another Moonraker bridge for example, is left alone: the tab works on its own and OrcaSlicer keeps using that preset's host.
+OrcaSlicer's **Use printer agents instead of print hosts** mode is not needed, and we recommend leaving it off. With it off, Kobra Control sets up the printer preset by itself (step 5), and OrcaSlicer's **Device** tab shows the whole Kobra Control page. Turn it on only if you want OrcaSlicer's own Print dialog and Device tab instead (see [docs/setup.md](docs/setup.md), section 9). A printer preset that already sends somewhere else, Kobralink or another Moonraker bridge for example, is left alone: the tab works on its own and OrcaSlicer keeps using that preset's host.
 
 The tab looks for the printer in this order: the address in **Settings** if you set one, the address it found before for the selected printer preset, the preset's own address if an Anycubic printer in LAN mode answers there, then a search of the local network (SSDP, the way Anycubic Slicer Next finds printers). A printer the search finds is used only after you choose it.
 
@@ -240,7 +240,7 @@ The address belongs to another device, often a bridge such as Kobralink, or LAN 
 <details>
 <summary>Do I need OrcaSlicer's "Use printer agents instead of print hosts"?</summary>
 
-No. Print and Send go through Kobra print setup and the upload bridge without it. Turn it on only if you want OrcaSlicer's own Print dialog and Device tab for the printer: tick it under **Preferences > Developer > Experimental Features**, restart OrcaSlicer and set **Printer Agent** to `kobracontrol` in a copy of your Anycubic printer preset.
+No, and we recommend leaving it off. Print and Send go through Kobra print setup and the upload bridge, and OrcaSlicer's Device tab shows the Kobra Control page. Turn it on only if you want OrcaSlicer's own Print dialog and Device tab for the printer: tick it under **Preferences > Developer > Experimental Features**, restart OrcaSlicer and set **Printer Agent** to `kobracontrol` in a copy of your Anycubic printer preset.
 </details>
 
 <details>

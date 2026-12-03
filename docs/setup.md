@@ -3,13 +3,10 @@
 The Kobra Control tab needs only LAN mode on the printer: the client certificate is built in and the tab
 finds the printer on the network. OrcaSlicer's own Print and Send work without any OrcaSlicer setting: Kobra Control
 points your Kobra printer preset at its upload bridge and opens its own print setup window (sections 4 and 5).
-OrcaSlicer's "Use printer agents instead of print hosts" mode is optional; it only adds OrcaSlicer's Print dialog and
-Device tab (section 9). A preset that already sends somewhere else, Kobralink or another Moonraker bridge for example,
-is left alone and the tab works on its own.
-kobracontrol is in development. The connection, status, files, camera stream and
-printing were checked on a real Kobra X (firmware 2.0.2.8) outside OrcaSlicer. These setup steps,
-and everything inside OrcaSlicer (Device tab, Print dialog, permissions dialog), have not been
-confirmed on a real printer yet.
+OrcaSlicer's "Use printer agents instead of print hosts" mode is optional, and we recommend leaving it off: Kobra
+Control then sets up the printer preset by itself (section 4) and OrcaSlicer's Device tab shows the whole Kobra Control
+page (section 6a). Turn it on only for OrcaSlicer's own Print dialog and Device tab (section 9). A preset that already
+sends somewhere else, Kobralink or another Moonraker bridge for example, is left alone and the tab works on its own.
 
 kobracontrol targets stock OrcaSlicer 2.5 or newer. It does not need a patched build such as
 [OrcaSlicer-KX](https://gitea.it-drui.de/viewit/OrcaSlicer-KX).
@@ -186,9 +183,10 @@ lower case are ignored, the slot keeps the usual preset and the
 Kobra Control tab shows a notice once per name in each OrcaSlicer session. The colour, the spool link and the
 Spoolman usage booking are not affected.
 
-## 9. Optional: OrcaSlicer's printer agents (Device tab)
+## 9. Optional, not recommended: OrcaSlicer's printer agents
 
-Only for OrcaSlicer's own Print dialog and its Device tab; Print, Send and Sync to project do not need it. Open
+Leave this off unless you want OrcaSlicer's own Print dialog and Device tab instead of Kobra Control's. Print, Send,
+Sync to project and the Device tab page (section 6a) work without it. Open
 **Preferences > Developer > Experimental Features**, tick **Use printer agents instead of print hosts** and restart
 OrcaSlicer. Then, in a copy of your Anycubic printer preset, set the printer's address to the printer's IP and
 **Printer Agent** to `kobracontrol`. Kobra Control's print setup window then opens after OrcaSlicer's Print dialog, and

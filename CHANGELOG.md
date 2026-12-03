@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.2] - 2026-12-03
+
+### Changed
+
+- **OrcaSlicer's printer agents: optional, and best left off.** The setup steps, README and plugin description no longer tell you to turn on "Use printer agents" or set Printer Agent to kobracontrol. With it off, select your Kobra printer preset and save the printer and process presets Kobra Control fills in: Print and Send open Kobra print setup, and the Device tab shows the Kobra Control page. Turn printer agents on only if you want OrcaSlicer's own Print dialog and Device tab instead.
+
 ## [0.23.1] - 2026-12-03
 
 ### Fixed
