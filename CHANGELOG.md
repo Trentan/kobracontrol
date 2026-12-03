@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.3] - 2026-12-03
+
+### Fixed
+
+- **Turning on the camera no longer asks a permission question with no target.** When the camera ran through ffmpeg, OrcaSlicer showed an "open" prompt that named nothing, and answering No broke the camera. Kobra Control now reads ffmpeg's output without opening anything, so only the ffmpeg prompt itself is left (the full command, as before).
+
 ## [0.23.2] - 2026-12-03
 
 ### Changed
