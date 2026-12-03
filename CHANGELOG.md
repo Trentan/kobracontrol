@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-03
+
 ### Fixed
 
 - **A Kobra 3, Kobra S1 or other model without an ACE no longer gets code 11503.** Only the Kobra X has a filament hub in its head. When another model without an ACE reports its spool holder as a slot, prints from OrcaSlicer, the print setup and the Files tab now start with no filament hub mapping, as Anycubic's own apps send, instead of being refused with "filament hub not exist". Reported on Orca Cloud on a Kobra S1 Max.
