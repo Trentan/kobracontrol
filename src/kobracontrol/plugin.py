@@ -1372,6 +1372,17 @@ def allow_now(svc, what):
     return False
 
 
+def other_agent(target, browser=False):
+    """The other printer agent the page warns about (Kobralink's "moonraker", say), else "": only for a Kobra printer
+    preset, and only while OrcaSlicer's printer agents are on. With them off OrcaSlicer ignores the preset's
+    printer_agent (Print and Send use the print host, set up by Automagic), and another vendor's preset is none of
+    Kobra Control's business."""
+    agent = target.preset_agent
+    if not agent or agent == AGENT_ID or not _last_setup.get("kobra"):
+        return ""
+    return agent if (_agent_seen if browser else note_agent()) else ""
+
+
 # ====================================================================== Kobra Control tab
 
 class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
@@ -1593,8 +1604,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         if target is not None and target.spoolman_url:
             remember_spoolman(target.spoolman_url)
         located = {"address": target.host, "source": target.source, "preset_host": target.preset_host,
-                   "preset_agent": target.preset_agent, "spoolman_url": target.spoolman_url,
-                   "spoolman_source": target.spoolman_source} if target else None
+                   "preset_agent": target.preset_agent, "other_agent": other_agent(target, browser),
+                   "spoolman_url": target.spoolman_url, "spoolman_source": target.spoolman_source} if target else None
         return {"type": "config", "settings": cfg, "certificate": certificate_state(), "spooler": spooler, "setup": dict(_last_setup),
                 "version": VERSION, "limits": dict(LIMITS), "located": located, "agent_id": AGENT_ID,
                 "bridge": bridge_state()}

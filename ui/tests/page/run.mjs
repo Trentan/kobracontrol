@@ -1581,7 +1581,7 @@ test('first run: several printers found, pick one', `
 
 test('settings: the address in use, how it was found, Search again, and the other printer agent', `
   await until(() => last('hello'));
-  await post(CONFIG({located: {address: '', source: '', preset_host: '192.0.2.41', preset_agent: 'moonraker', spoolman_url: '', spoolman_source: ''}}));
+  await post(CONFIG({located: {address: '', source: '', preset_host: '192.0.2.41', preset_agent: 'moonraker', other_agent: 'moonraker', spoolman_url: '', spoolman_source: ''}}));
   await reply(last('hello'), {address: '192.0.2.41', printer: 'Bench Kobra', generation: 1, source: 'discovered',
     note: 'The printer preset points to 192.0.2.41, which is not a Kobra X in LAN mode; found the Kobra X at 192.0.2.41 and using that.'});
   await post({type: 'status', data: VIEW()});
@@ -1594,6 +1594,18 @@ test('settings: the address in use, how it was found, Search again, and the othe
   eq(cmds('search_printer').length, 1, 'search again');
   await type(q('#c-host'), '192.0.2.50');
   assert(byTest('search-again-settings').disabled, 'no search while an address is typed here');
+`);
+
+test('another vendor\'s preset, or printer agents off: no word about its printer agent', `
+  await until(() => last('hello'));
+  // The plugin leaves other_agent empty (a U1 preset with the "snapmaker" agent, or OrcaSlicer's printer agents off).
+  await post(CONFIG({located: {address: '', source: '', preset_host: '', preset_agent: 'snapmaker', other_agent: '', spoolman_url: '', spoolman_source: ''}}));
+  await reply(last('hello'), {address: '192.0.2.41', printer: 'Bench Kobra', generation: 1, source: 'discovered'});
+  await post({type: 'status', data: VIEW()});
+  await settle();
+  assert(!toasts().includes('printer agent'), 'no agent note: ' + toasts());
+  await tab('settings');
+  assert(!byTest('other-agent'), 'no agent line in Settings');
 `);
 
 test('stock table: thumbnails stay small and nothing overlaps, with many spools, at wide and narrow widths', `

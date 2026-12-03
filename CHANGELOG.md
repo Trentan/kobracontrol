@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-03
+
+### Fixed
+
+- **No more "This printer preset uses the … printer agent" toast for other printers.** It showed for a Snapmaker U1 preset, and with OrcaSlicer's printer agents off, where the preset's Printer Agent is not used at all and the advice to set it was wrong. It now shows only for a Kobra printer preset that uses another printer agent while OrcaSlicer's printer agents are on.
+
 ## [0.23.0] - 2026-12-03
 
 ### Added

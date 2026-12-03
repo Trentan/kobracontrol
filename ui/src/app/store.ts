@@ -112,10 +112,8 @@ export const targetKnown = computed(() => s.phase === 'connected' || s.phase ===
 /** The one connection state every part of the page shows (badge, banner, Status card, camera, controls). */
 export type Link = 'connecting' | 'connected' | 'offline' | 'noCertificate' | 'noTarget';
 /** The selected preset uses another printer agent (Kobralink's "moonraker", say): its name, else ''. */
-export const otherAgent = computed(() => {
-  const agent = s.located?.preset_agent ?? '';
-  return agent && agent !== 'kobracontrol' ? agent : '';
-});
+// The plugin decides (located.other_agent): a Kobra preset only, and only while OrcaSlicer's printer agents are on.
+export const otherAgent = computed(() => s.located?.other_agent ?? '');
 let agentNoted = false;
 export const link = computed<Link>(() => {
   if (s.phase === 'connected') return s.offline ? 'offline' : 'connected';
