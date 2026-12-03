@@ -8,7 +8,7 @@ import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
+import { launch, workers as poolSize, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
 import { PRINT_DATA } from './print-data.mjs';
 import { es } from '../../src/core/locales/es.ts';
 import { de } from '../../src/core/locales/de.ts';
@@ -3614,8 +3614,7 @@ test('a hidden page lets go of its lease at once and takes it again when shown',
 `);
 
 // ------------------------------------------------------------------ runner
-const workers = Number(process.env.WORKERS ?? 2);
-if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('WORKERS must be a positive integer');
+const workers = poolSize();   // WORKERS, default 2, 1..4: pages of one browser
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
 const page = await pageWithIcons();
