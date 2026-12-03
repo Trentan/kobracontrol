@@ -23,7 +23,7 @@ Print and Send from OrcaSlicer's own dialogs, with your filament-to-slot mapping
 
 ![Keep an eye on your print](https://raw.githubusercontent.com/bloodf/kobracontrol/main/assets/orca-cloud/kobracontrol-feature-02-status-en.png)
 
-A Dashboard you can rearrange: status, temperatures, pause, resume, stop, light, fan, speed, moves and camera. Most of it also works in OrcaSlicer's Device tab. Alerts take one line and close with one click; they come back only for a new problem.
+A Dashboard you can rearrange: status, temperatures, pause, resume, stop, light, fan, speed, moves and camera. With printer agents off, OrcaSlicer's Device tab shows the whole Kobra Control page too. Alerts take one line and close with one click; they come back only for a new problem.
 
 ![Manage the filament in each slot](https://raw.githubusercontent.com/bloodf/kobracontrol/main/assets/orca-cloud/kobracontrol-feature-03-ace-en.png)
 
