@@ -334,3 +334,39 @@ class Requirements(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OtherAgentNote(unittest.TestCase):
+    """The page's "this preset uses another printer agent" note: a Kobra preset with printer agents on only."""
+
+    def setUp(self):
+        test_plugin.isolate(self)
+        saved = (plugin._agent_seen, dict(plugin._last_setup))
+
+        def restore():
+            plugin._agent_seen = saved[0]
+            plugin._last_setup.clear()
+            plugin._last_setup.update(saved[1])
+        self.addCleanup(restore)
+
+    def note(self, agent, kobra, agents_on, browser=False):
+        plugin._last_setup.clear()
+        plugin._last_setup.update({"kobra": kobra})
+        plugin._agent_seen = agents_on
+        target = types.SimpleNamespace(preset_agent=agent)
+        with mock.patch.object(orca.host, "selected_printer", lambda: {"agent": ""}, create=True):
+            return plugin.other_agent(target, browser)
+
+    def test_a_snapmaker_preset_is_none_of_kobras_business(self):
+        self.assertEqual(self.note("snapmaker", kobra=False, agents_on=True), "")
+        self.assertEqual(self.note("snapmaker", kobra=False, agents_on=False), "")
+
+    def test_with_printer_agents_off_the_agent_field_is_ignored(self):
+        self.assertEqual(self.note("moonraker", kobra=True, agents_on=False), "")
+        self.assertEqual(self.note("moonraker", kobra=True, agents_on=False, browser=True), "")
+
+    def test_a_kobra_preset_on_another_agent_with_agents_on(self):
+        self.assertEqual(self.note("moonraker", kobra=True, agents_on=True), "moonraker")
+        self.assertEqual(self.note("moonraker", kobra=True, agents_on=True, browser=True), "moonraker")
+        self.assertEqual(self.note("kobracontrol", kobra=True, agents_on=True), "")
+        self.assertEqual(self.note("", kobra=True, agents_on=True), "")

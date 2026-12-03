@@ -37,7 +37,7 @@ export interface Info { address: string; printer: string; generation: number; mo
   source?: AddressSource; note?: string }
 /** Where the address in use came from (service.ORIGIN_TEXT). */
 export type AddressSource = 'override' | 'preset' | 'remembered' | 'discovered' | '';
-export interface Located { address: string; source: AddressSource; preset_host: string; preset_agent: string;
+export interface Located { address: string; source: AddressSource; preset_host: string; preset_agent: string; other_agent?: string;
   spoolman_url: string; spoolman_source: 'settings' | 'spooler' | '' }
 export interface Spool { id: number; name: string; vendor: string; material: string; colour?: string; colours?: string[];
   remaining?: number | null; initial?: number | null; location?: string; filament_id?: number; low?: boolean; use_first?: boolean; bound_slot?: number | null }

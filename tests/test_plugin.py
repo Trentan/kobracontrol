@@ -1370,7 +1370,7 @@ class Page(Base):
         self.assertEqual(config["limits"], {"nozzle_max": 300, "bed_max": 100})   # before a printer answers (profiles.FAMILY_LIMITS)
         self.assertEqual(config["certificate"], {"found": True, "source": "bundled"})   # the bundled certificate
         self.assertEqual(config["version"], plugin.VERSION)
-        self.assertEqual(set(config["located"]), {"address", "source", "preset_host", "preset_agent", "spoolman_url",
+        self.assertEqual(set(config["located"]), {"address", "source", "preset_host", "preset_agent", "other_agent", "spoolman_url",
                                                   "spoolman_source"})
 
     def test_check_again_sends_the_config_and_every_requirement(self):
