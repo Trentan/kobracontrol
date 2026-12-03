@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-03
+
+### Changed
+
+- Vue 3.5.47. The page tests and screenshots use the shared Chrome launcher from ui-foundation 5.18.1.
+
 ## [0.22.0] - 2026-12-02
 
 ### Added
