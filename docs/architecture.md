@@ -100,6 +100,7 @@ state, so `usage_track` never runs for it). A Spooler that does must list `"anyc
 | `jobs.py` | Print and Send: plate G-code streamed from the sliced `.3mf` to the printer, then print start | no |
 | `printsetup.py` | The print dialog after OrcaSlicer's Print: slot matching, warnings, options, checking the answer. With saved printers the page carries `printer.choices` and `printer.id`; a pick posts `{printer: id}`, the plugin makes it the printer in use and posts `{page}` (that printer's slots and options), and the job goes there (`plugin.ask_print`) | no |
 | `bridge.py` | Upload bridge (opt-in): OctoPrint-compatible `GET /api/version` and `POST /api/files/local` on 127.0.0.1, API key in `bridge_key.txt` (0600) | no |
+| `pagehost.py` | From ui-foundation (copied by `ui/scripts/emit.mjs`): the bridge's `GET /` page and `/orca/message`, `/orca/poll` channel for OrcaSlicer's Device tab; same-origin and loopback only, API key from OrcaSlicer's fetch wrapper; replies routed per page | no |
 | `service.py` | The connections, shared by the printer agent and the tab; command worker; monitor | no |
 | `plugin.py` | OrcaSlicer glue: printer agent, tab, scripts | yes |
 | `ui/app.html` | The Kobra Control tab: one compiled Vue 3 + PrimeVue page, built from `ui/` | - |
@@ -259,6 +260,19 @@ the page shows.
 To add a command, write `cmd_<name>` in `service.py`, call it from the page with
 `run({cmd: "<name>", ...})` (`ui/src/app/store.ts`), run `npm run build` in `ui/`, and add a test
 that drives it against `tests/fake_kobra.py`.
+
+## Device tab page
+
+With printer agents off, OrcaSlicer's Device tab loads the printer preset's host URL (the bridge) and wraps the page's
+`fetch()` so it sends the preset's API key. The bridge serves `app.html` at `GET /` (a fresh script nonce and a strict
+CSP per response). In the page, `installBrowserHost()` (ui-foundation, `ui/src/core/host.ts`) stands in for
+`window.orca`: each message is a `POST /orca/message`, and the plugin's messages come back through a long
+`POST /orca/poll`. `device_message()` hands every message to `KobraControlPage.handle(data, browser=True)` on the
+bridge's thread. That path never calls the host: presets, permissions and OrcaSlicer's language come from the last
+UI-thread read, or go through `queue_on_main` (`ui_call`) when OrcaSlicer gave one. Otherwise the reply says the
+action works in the Kobra Control tab (`TabOnly`): Sync to project, Allow, the bridge's own settings, New key and the
+ffmpeg path. `to_pages()` routes replies: a reply to the page in the Device tab goes only there (pagehost rewrites
+its ids); everything else goes to both pages.
 
 ## OrcaSlicer permissions
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceTab, hostState } from '../core/host';
 import { computed } from 'vue';
 import Button from 'primevue/button';
 import { OuiBanner, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
@@ -122,6 +123,15 @@ const onCloud = computed(() => s.status?.transport === 'cloud' && !!s.status?.co
                   :loading="tracker.isBusy('bridge-start')" data-test="bridge-start" @click="startWaiting"><template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
         </template>
       </OuiBanner>
+
+      <!-- OrcaSlicer's Device tab (core/host.ts): the bridge refused the page (no key) or stopped answering, and once what
+           works only in the Kobra Control tab. -->
+      <KcAlert :show="deviceTab && hostState === 'refused'" tone="error" :title="t('devicetab.refused.title')" data-test="devicetab-refused"
+               dismiss-key="devicetab-refused">{{ t('devicetab.refused.body') }}</KcAlert>
+      <KcAlert :show="deviceTab && hostState === 'offline'" tone="error" :title="t('devicetab.offline')" data-test="devicetab-offline"
+               dismiss-key="devicetab-offline" />
+      <KcAlert :show="deviceTab && hostState === 'connected'" tone="info" :title="t('devicetab.note')" data-test="devicetab-note"
+               keep dismiss-key="devicetab-note" />
 
       <!-- Not part of the chain above: a changed printer certificate is shown on every tab until closed. -->
       <KcAlert :show="!!s.status?.tls?.changed_from" tone="warn" :icon="shieldCheck" :title="t('tls.changed.title')" data-test="tls-changed"

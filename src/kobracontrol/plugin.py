@@ -28,6 +28,7 @@ import kobra
 import peers
 import printsetup
 import profiles
+import pagehost
 import projectsync
 
 
@@ -52,6 +53,9 @@ _refused = set()   # addresses refused in OrcaSlicer's dialog this session: aske
 _queue_on_main = None   # OrcaSlicer's queue_on_main, once it hands it to the printer agent
 _last_hints = ("", "", "")   # preset_hints() as last read on the UI thread, for the script's worker thread
 _last_setup = {}             # preset_setup() as last read on the UI thread, for the page's config message
+_last_spooler = None         # spooler_state() as last read on the UI thread, for the page in the Device tab
+_host_lang = None            # OrcaSlicer's language as last read on the UI thread
+_page_cap = None             # the loaded KobraControlPage: the page in the Device tab uses it too
 STOP_WAIT = 10.0   # s a restart worker waits for the previous bridge to let go of its port (an upload may be finishing)
 UI_WAIT = 5.0      # s a worker thread waits for the UI thread to read the presets
 # OrcaSlicer status codes (src/slic3r/Utils/bambu_networking.hpp, v2.5.0)
@@ -230,20 +234,25 @@ def _asset(name):
         return f.read()
 
 
-def _host_language():
+def _host_language(ui=True):
+    """OrcaSlicer's language. ui=False (a bridge thread): the one last read, the host is not asked."""
+    global _host_lang
+    if not ui:
+        return _host_lang
     try:
         attr = orca.host.app_language
         lang = attr() if callable(attr) else attr
     except Exception:
         return None
-    return lang if isinstance(lang, str) and lang else None
+    _host_lang = lang if isinstance(lang, str) and lang else None
+    return _host_lang
 
 
-def sync_language():
+def sync_language(ui=True):
     """The plugin's own texts (i18n.py) follow the page: the language chosen in Settings, else OrcaSlicer's. Called
     from plugin callbacks, where OrcaSlicer answers; while its language can't be read, the last one stays."""
     try:
-        choice, host = get_store().effective()["ui_language"], _host_language()
+        choice, host = get_store().effective()["ui_language"], _host_language(ui)
         if choice in i18n.LANGUAGES or host:
             i18n.set_language(i18n.resolve(choice, host))
     except Exception as e:
@@ -253,10 +262,10 @@ def sync_language():
 WEBVIEW_PAGE_LIMIT = 1_572_864   # bytes of UTF-8 HTML: WebView2 (Windows) takes at most 2 MiB of base64 and draws a bigger page blank
 
 
-def page_html(language="auto", mode="app", data=None):
+def page_html(language="auto", mode="app", data=None, ui=True):
     """The Kobra Control tab ("app"), or the print dialog ("print", with its data). A print dialog page that would be
-    too big for WebView2 leaves out the plate image."""
-    boot = {"version": VERSION, "lang": _host_language(),
+    too big for WebView2 leaves out the plate image. ui=False: served by the bridge (OrcaSlicer's Device tab)."""
+    boot = {"version": VERSION, "lang": _host_language(ui),
             "pref": language if language in settings.UI_LANGUAGES else "auto", "mode": mode, "data": data}
     html = _asset("app.html").replace("__BOOT__", json_for_html(boot), 1)
     size = len(html.encode("utf-8"))
@@ -679,7 +688,68 @@ _stopping = None   # the thread stopping the previous bridge, while it runs
 
 
 def _make_bridge(port, folder):
-    return bridge.Bridge(port, lambda: bridge_key(create=False), _bridge_upload, folder, log).start()
+    return bridge.Bridge(port, lambda: bridge_key(create=False), _bridge_upload, folder, log,
+                         page=device_page, on_message=device_message).start()
+
+
+# ---------------------------------------------------------------------- the page in OrcaSlicer's Device tab
+
+class TabOnly(Exception):
+    """A page message that needs OrcaSlicer's UI thread, sent by the page in the Device tab while OrcaSlicer gave no
+    way there (printer agents off)."""
+
+    def __init__(self):
+        super().__init__(tr("This works in the Kobra Control tab."))
+
+
+# Settings the page in the Device tab can't change: the bridge it goes through itself, and the program the camera runs
+# (the bridge's key, which the page uses, is in the printer preset; it should not reach more than the dashboard).
+BROWSER_LOCKED = ("bridge_enabled", "bridge_port", "ffmpeg_path")
+_device_html = {}   # (language, OrcaSlicer's language) -> the page: built once, not on every GET
+
+
+def device_page():
+    """Bridge thread: the Kobra Control page for OrcaSlicer's Device tab (GET / on the bridge)."""
+    key = (get_store().effective()["ui_language"], _host_lang)
+    html = _device_html.get(key)
+    if html is None:
+        _device_html.clear()
+        html = _device_html[key] = page_html(key[0], ui=False)
+    return html
+
+
+def device_message(data):
+    """Bridge thread: a message of the page in the Device tab, handled as the tab's own (KobraControlPage.handle)."""
+    cap = _page_cap
+    if cap is not None:
+        cap.handle(data, browser=True)
+    elif isinstance(data, dict) and data.get("id") is not None:   # unloading: the page is not left waiting
+        to_pages({"type": "reply", "id": data["id"], "error": str(TabOnly())})
+
+
+def to_pages(message, tab=None):
+    """A message for the pages: a reply to the page in the Device tab reaches only that page; anything else goes to it
+    and to the tab (tab: its post_message)."""
+    running = _bridge
+    pages = running.pages if running is not None else None
+    if pages is not None and pages.channel.push(message):
+        return
+    rid = message.get("id") if message.get("type") == "reply" else None
+    if isinstance(rid, str) and rid.startswith(pagehost.REPLY_PREFIX):   # the bridge stopped: that page is gone
+        return
+    if tab is not None:
+        tab(message)
+
+
+def ui_call(browser, key, fn):
+    """fn() where OrcaSlicer's UI thread is: here for the tab; for the page in the Device tab through queue_on_main
+    when OrcaSlicer gave it (printer agents on), else TabOnly."""
+    if not browser:
+        return fn()
+    box = on_main(key, lambda: {"value": fn()}, None)
+    if box is None:
+        raise TabOnly()
+    return box["value"]
 
 
 def _retry_bridge(stopping, port, folder, on_change):
@@ -743,7 +813,18 @@ def stop_link():
         link.presence.stop()
 
 
-def spooler_state():
+def spooler_state(ui=True):
+    """ui=False (a bridge thread): as last read on the UI thread; the presets are not read."""
+    global _last_spooler
+    if not ui and _last_spooler is not None:
+        return dict(_last_spooler)
+    if not ui:
+        return {**spooler_bridge.detect([], [], False), "url": spooler_bridge.URL}
+    _last_spooler = _spooler_state()
+    return dict(_last_spooler)
+
+
+def _spooler_state():
     try:
         ids = list(orca.host.preset.bundles.list_ids())
     except Exception:
@@ -1323,15 +1404,31 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
 
     def get_ui(self):
         sync_language()
+        ui_preset_hints()   # UI thread: kept for the page in the Device tab, which can't read them
+        spooler_state()
         return page_html(get_store(self).effective()["ui_language"])
 
+    def _post(self, message):
+        to_pages(message, self.post_message)
+
     def on_message(self, data):
+        self.handle(data)
+
+    def handle(self, data, browser=False):
+        """A page message: the tab's (UI thread), or with browser=True the page's in the Device tab (a bridge thread:
+        no host calls here, they go through ui_call)."""
         if not isinstance(data, dict):
             return
         kind = data.get("type")
-        svc = service(self.post_message)
+        svc = service(self._post)
         try:
-            if kind == "hello":
+            if kind == "hello" and browser:
+                target = _target(on_main("page-hints", ui_preset_hints, _last_hints))
+                svc.set_target(target)
+                svc.touch(camera=False)
+                svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})
+                self._requirements(svc, self._post_config(browser), browser=browser)
+            elif kind == "hello":
                 sync_language()
                 target = _target()
                 grant_on_ui_thread(svc, target.preset_host)
@@ -1348,7 +1445,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})   # only Retry skips the backoff
                 self._requirements(svc, self._post_config())
             elif kind == "check_requirements":   # Settings > Requirements > Check again: all of them, now
-                self._requirements(svc, self._post_config(), force=True)
+                self._requirements(svc, self._post_config(browser), force=True, browser=browser)
             elif kind == "lease":
                 svc.touch(camera=data.get("camera"), stock=data.get("stock") is True, mse=data.get("mse") is True,
                           hidden=data.get("hidden") is True)
@@ -1366,61 +1463,72 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.submit(data.get("id"), data.get("cmd"), data.get("args") or {},
                            gen if isinstance(gen, int) and not isinstance(gen, bool) else None)
             elif kind == "allow_hosts":   # UI thread: OrcaSlicer's dialog for a printer the search found
+                if browser:   # OrcaSlicer's permission dialogs answer the user in OrcaSlicer's own tab
+                    raise TabOnly()
                 result = svc.allow(data.get("hosts"), user=data.get("user") is True)
-                self.post_message({"type": "reply", "id": data.get("id"), "result": result})
+                self._post({"type": "reply", "id": data.get("id"), "result": result})
             elif kind == "allow_now":   # UI thread: Check everything's Allow (printer or Spoolman)
-                self.post_message({"type": "reply", "id": data.get("id"), "result": {"allowed": allow_now(svc, data.get("what"))}})
+                if browser:
+                    raise TabOnly()
+                allowed = allow_now(svc, data.get("what"))
+                self._post({"type": "reply", "id": data.get("id"), "result": {"allowed": allowed}})
             elif kind == "bridge_new_key":   # the old key stops working at once
+                if browser:   # the Device tab's page sends the old key until OrcaSlicer loads the preset's new one
+                    raise TabOnly()
                 bridge_key(renew=True)
-                self.post_message(self._config_message())
-                self.post_message({"type": "reply", "id": data.get("id"), "result": {"renewed": True}})
+                self._post(self._config_message())
+                self._post({"type": "reply", "id": data.get("id"), "result": {"renewed": True}})
             elif kind == "ui_language":
                 get_store(self).update({"ui_language": data.get("value")})
-                sync_language()
+                sync_language(not browser)
             elif kind == "dashboard":   # the Dashboard's layouts, saved by the page; an invalid value keeps the stored one
                 get_store(self).update({"dashboard": data.get("value")})
             elif kind in ("preset_matches", "preset_pick"):   # slot cards: the preset each slot is reported as, and Change
-                presets, label = filament_catalog()
-                users = _user_presets_safe()
-                own = _own_ofd_presets()
+                presets, label, users, own = ui_call(browser, "matches", lambda: (
+                    *filament_catalog(), _user_presets_safe(), _own_ofd_presets()))
                 threading.Thread(target=self._slot_matches, args=(svc, kind, data, presets, label, users, own),
                                  name="kobracontrol-matches", daemon=True).start()
             elif kind == "sync_project":   # Sync to project: the reads here, the writes on a plugin thread
-                reads = sync_reads()
+                reads = ui_call(browser, "sync-reads", sync_reads)
                 threading.Thread(target=self._sync_project, args=(svc, reads, data.get("id")),
                                  name="kobracontrol-sync", daemon=True).start()
             elif kind == "spoolman_refresh":   # Settings: how often the page re-reads Spoolman; invalid keeps the stored one
                 get_store(self).update({"spoolman_refresh_s": data.get("value")})
-                self._post_config()
+                self._post_config(browser)
             elif kind == "save_settings":
                 changes = dict(data.get("settings") or {})
                 bad = settings.invalid(changes)
                 if bad:
                     raise ValueError(tr("not a valid setting: %s; nothing was saved") % ", ".join(bad))
                 before = get_store(self).effective()
+                if browser and any(k in changes and changes[k] != before[k] for k in BROWSER_LOCKED):
+                    raise TabOnly()
                 after = get_store(self).update(changes)
                 renames = settings.renames(before, after)
-                sync_bridge(lambda: self.post_message(self._config_message()))
-                sync_cloud(svc, ask=bool(changes.get("cloud_enabled")))
-                target = _target()
-                grant_on_ui_thread(svc, target.preset_host, user=True)
+                if not browser:
+                    sync_bridge(lambda: self._post(self._config_message()))
+                sync_cloud(svc, ask=bool(changes.get("cloud_enabled")) and not browser)
+                target = _target(_last_hints if browser else None)
                 # Settings > Printers, a printer select, or the address of the saved printer in use
                 picked = bool({"active_printer", "printers"} & set(changes)) or (
                     settings.active(get_store(self).effective()) is not None and bool({"host", "cloud_printer"} & set(changes)))
-                if picked:
-                    for p in get_store(self).effective()["printers"]:   # each one asked about once, while the user is here
+                if not browser:
+                    grant_on_ui_thread(svc, target.preset_host, user=True)
+                    for p in get_store(self).effective()["printers"] if picked else ():   # each asked about once, while the user is here
                         grant_on_ui_thread(svc, host_of(p["host"]), user=True)
                 svc.set_target(target, retry=True)   # a new address connects at once; the same one now
                 if renames:   # a renamed printer keeps its spools; Spoolman may be slow: off the UI thread
                     threading.Thread(target=svc.relink_renamed, args=(target.spoolman_url, renames),
                                      name="kobracontrol-relink", daemon=True).start()
-                if picked:
+                if picked and browser:
+                    on_main("follow-selection", follow_selection, None)
+                elif picked:
                     follow_selection()
                 result = {"saved": True}
-                self._requirements(svc, self._post_config(), force=True)   # a Settings save checks again too
-                self.post_message({"type": "reply", "id": data.get("id"), "result": result})
+                self._requirements(svc, self._post_config(browser), force=True, browser=browser)   # a Settings save checks again too
+                self._post({"type": "reply", "id": data.get("id"), "result": result})
         except Exception as e:
-            self.post_message({"type": "reply", "id": data.get("id"), "error": str(e)})
+            self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
 
     def _slot_matches(self, svc, kind, data, presets, label, users, own=()):
         """Worker thread (reads files): answer the page with every ready slot's preset match, after a Change."""
@@ -1447,25 +1555,25 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 ctx["stores"] = spooler_bridge.load_stores(paths)
             matches = [{k: v for k, v in spooler_bridge.slot_match(ctx, sl, spools.get(sl.get("spool_id"))).items() if k not in ("keys", "id")}
                        for sl in slots]
-            self.post_message({"type": "reply", "id": data.get("id"), "result": {"matches": matches}})
+            self._post({"type": "reply", "id": data.get("id"), "result": {"matches": matches}})
         except Exception as e:
-            self.post_message({"type": "reply", "id": data.get("id"), "error": str(e)})
+            self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
 
     def _sync_project(self, svc, reads, msg_id):
         try:
             result = sync_to_project(svc, reads)
         except Exception as e:
-            self.post_message({"type": "reply", "id": msg_id, "error": str(e)})
+            self._post({"type": "reply", "id": msg_id, "error": str(e)})
             return
         notify_sync(result)
-        self.post_message({"type": "reply", "id": msg_id, "result": result})
+        self._post({"type": "reply", "id": msg_id, "result": result})
 
-    def _post_config(self):
-        config = self._config_message()
-        self.post_message(config)
+    def _post_config(self, browser=False):
+        config = self._config_message(browser)
+        self._post(config)
         return config
 
-    def _requirements(self, svc, config, force=False):
+    def _requirements(self, svc, config, force=False, browser=False):
         """Publish the requirements: the certificate and Spooler as the config just read them, the printer agent as
         seen now (UI thread), ffmpeg and Anycubic Slicer Next from the cached check (started on its own thread)."""
         cert, spooler = config["certificate"], config["spooler"]
@@ -1473,12 +1581,13 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
             requirements.item("certificate", requirements.OK if cert.get("found") else requirements.MISSING,
                               cert.get("source", "") if cert.get("found") else ""),
             requirements.item("spooler", requirements.OK if spooler.get("installed") else requirements.MISSING))
-        svc.agent_seen = note_agent()
+        if not browser:   # a host call: the Device tab's page keeps what the tab saw
+            svc.agent_seen = note_agent()
         svc.check_requirements(clean(get_store(self).effective().get("ffmpeg_path")), force)
 
-    def _config_message(self):
+    def _config_message(self, browser=False):
         cfg = get_store(self).effective()
-        spooler = spooler_state()
+        spooler = spooler_state(not browser)
         spooler["dismissed"] = bool(cfg["spooler_hint_dismissed"])
         target = _service.target if _service is not None else None
         if target is not None and target.spoolman_url:
@@ -1493,11 +1602,16 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
     def on_lifecycle_event(self, event, ctx):
         if event == getattr(orca.LifecycleEvent, "DeviceSelected", None) or (
                 event == getattr(orca.LifecycleEvent, "PresetSelected", None) and getattr(ctx, "msg", "") == "printer"):
-            self.post_message({"type": "selection_changed"})
+            self._post({"type": "selection_changed"})
+            ui_preset_hints()   # UI thread: kept for the page in the Device tab, which can't read them
+            _host_language()
+            spooler_state()
         if event == getattr(orca.LifecycleEvent, "PresetSelected", None) and getattr(ctx, "msg", "") in ("printer", "print", "process"):
             automagic()
 
     def on_load(self):
+        global _page_cap
+        _page_cap = self
         _storage()
         sync_language()
         _use("page")
@@ -1506,11 +1620,13 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         except Exception as e:
             log("Spooler discovery not started: %r" % e)
         try:
-            sync_bridge(lambda: self.post_message(self._config_message()))
+            sync_bridge(lambda: self._post(self._config_message()))
         except Exception as e:
             log("upload bridge not started: %r" % e)
 
     def on_unload(self):
+        global _page_cap
+        _page_cap = None
         stop_bridge()
         stop_link()
         _unuse("page")

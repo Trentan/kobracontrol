@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceTab } from '../core/host';
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import ToggleSwitch from 'primevue/toggleswitch';
@@ -44,8 +45,8 @@ const setAuto = (id: number, on: boolean) => run({ key: `auto:${id}`, label: t('
     <template #meta><span data-test="ace-mode">{{ modeText }}</span>
       <span v-if="s.status?.box_set_failed" role="alert"> · <OuiStatus state="error">{{ t('ace.setFailed') }}</OuiStatus></span></template>
     <template v-if="groups.length" #actions>
-      <Button size="small" severity="secondary" :label="t('ace.sync')" :title="t('ace.syncHelp')" :loading="syncing"
-              :disabled="link !== 'connected'" data-test="sync-project" @click="syncProject" /></template>
+      <Button size="small" severity="secondary" :label="t('ace.sync')" :title="t(deviceTab ? 'devicetab.tabOnly' : 'ace.syncHelp')" :loading="syncing"
+              :disabled="link !== 'connected' || deviceTab" data-test="sync-project" @click="syncProject" /></template>
     <OuiEmpty v-if="!s.status" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('ace.noStatus')" />
     <OuiEmpty v-else-if="!groups.length" compact :icon="ace" :title="t('ace.noSlots')" />
     <div v-else class="oui-stack">

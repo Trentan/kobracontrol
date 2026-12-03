@@ -335,4 +335,5 @@ TEXT = {
     "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'Kobra Control configuró el perfil de impresora %s para enviar a través de Kobra Control, así Imprimir y Enviar de OrcaSlicer abren la configuración de impresión Kobra. Guarda el perfil para conservarlo.',
     'Kobra print setup added to the process preset %s. Save the preset to keep it.': 'Configuración de impresión Kobra añadida al perfil de proceso %s. Guarda el perfil para conservarla.',
     'OrcaSlicer did not answer in time; try again': 'OrcaSlicer no respondió a tiempo; inténtalo de nuevo',
+    'This works in the Kobra Control tab.': 'Esto funciona en la pestaña Kobra Control.',
 }

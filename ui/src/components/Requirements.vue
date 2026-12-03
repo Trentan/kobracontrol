@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceTab } from '../core/host';
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import { OuiIcon, OuiRequirementList, OuiStatus, type OuiState } from '@orca-plugins/ui-foundation/src/components';
@@ -111,7 +112,8 @@ const attention = computed(() => rows.value.filter(r => r.state === 'attention')
             <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer" class="rq-link"><OuiIcon :icon="linkIcon" :size="13" />{{ r.urlLabel ?? r.name }}</a></p>
         </div>
         <div class="rq-actions">
-          <Button v-if="r.check?.action" size="small" :label="t('check.allow')" :loading="allowing === r.id" data-test="check-allow" @click="allow(r.check)">
+          <span v-if="r.check?.action && deviceTab" class="oui-meta" data-test="check-tab-only">{{ t('devicetab.tabOnly') }}</span>
+          <Button v-else-if="r.check?.action" size="small" :label="t('check.allow')" :loading="allowing === r.id" data-test="check-allow" @click="allow(r.check)">
             <template #icon><OuiIcon :icon="shieldCheck" :size="14" /></template></Button>
           <Button v-else-if="r.check?.state === 'fail' && PAGE[r.id]" size="small" severity="secondary" text :label="t('common.openSettings')"
                   data-test="check-open" @click="openSettings(PAGE[r.id])" />

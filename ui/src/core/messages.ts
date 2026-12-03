@@ -317,6 +317,11 @@ export const en = {
   'ace.autoFeed': 'Auto-feed',
   'ace.sync': "Sync to project",
   'ace.syncHelp': "Sets the project’s filaments to the loaded slots, in print order.",
+  'devicetab.tabOnly': "Works only in the Kobra Control tab.",
+  'devicetab.note': "Kobra Control in OrcaSlicer’s Device tab. Sync to project, network permissions and the upload bridge’s settings work only in the Kobra Control tab.",
+  'devicetab.refused.title': "This page only works in OrcaSlicer",
+  'devicetab.refused.body': "Open it from OrcaSlicer’s Device tab, or use the Kobra Control tab. If you are in the Device tab, select the printer preset again so OrcaSlicer reloads it.",
+  'devicetab.offline': "Kobra Control is not answering. Check that OrcaSlicer is still open.",
 
   'slot.name': 'Slot {n}',
   'slot.loading': 'Loading…',
@@ -1181,6 +1186,11 @@ export const ptBR: Record<MessageKey, string> = {
   'ace.autoFeed': 'Alimentação automática',
   'ace.sync': "Sincronizar com o projeto",
   'ace.syncHelp': "Ajusta os filamentos do projeto para os slots carregados, na ordem de impressão.",
+  'devicetab.tabOnly': "Funciona só na aba Kobra Control.",
+  'devicetab.note': "Kobra Control na aba Dispositivo do OrcaSlicer. Sincronizar com o projeto, permissões de rede e os ajustes da ponte de envio funcionam só na aba Kobra Control.",
+  'devicetab.refused.title': "Esta página só funciona no OrcaSlicer",
+  'devicetab.refused.body': "Abra pela aba Dispositivo do OrcaSlicer ou use a aba Kobra Control. Se você está na aba Dispositivo, escolha o perfil da impressora de novo para o OrcaSlicer recarregar a página.",
+  'devicetab.offline': "O Kobra Control não está respondendo. Confira se o OrcaSlicer ainda está aberto.",
 
   'slot.name': 'Slot {n}',
   'slot.loading': 'Carregando…',

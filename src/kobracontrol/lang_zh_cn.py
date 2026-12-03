@@ -335,4 +335,5 @@ TEXT = {
     "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'Kobra Control 已将打印机预设 %s 设为通过 Kobra Control 发送，OrcaSlicer 的打印和发送会打开 Kobra 打印设置。保存预设即可保留。',
     'Kobra print setup added to the process preset %s. Save the preset to keep it.': '已将 Kobra 打印设置添加到工艺预设 %s。保存预设即可保留。',
     'OrcaSlicer did not answer in time; try again': 'OrcaSlicer 未及时响应；请重试',
+    'This works in the Kobra Control tab.': '此操作在 Kobra Control 标签页中可用。',
 }
