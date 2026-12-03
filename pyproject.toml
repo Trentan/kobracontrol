@@ -1,7 +1,7 @@
 [project]
 name = "kobracontrol"
-version = "0.23.1"
-description = "Anycubic Kobra X control for OrcaSlicer: direct LAN printing through a printer agent, Device tab status, ACE slots, camera, files and Spoolman."
+version = "0.23.2"
+description = "Anycubic Kobra control for OrcaSlicer: LAN printing from OrcaSlicer's Print and Send without printer agents, a dashboard in its Device tab, ACE slots, camera, files and Spoolman."
 authors = [{ name = "bloodf" }]
 license = "GPL-3.0-only"
 requires-python = ">=3.12"
