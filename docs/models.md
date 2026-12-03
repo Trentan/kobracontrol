@@ -8,7 +8,8 @@ code is `src/kobracontrol/profiles.py`; this page explains it.
 The printer names its model when Kobra Control logs in: the decrypted `/ctrl` answer carries `modeId` (the model
 code) and `modelName`. The model code is also part of every MQTT topic
 (`anycubic/anycubicCloud/v1/printer/public/<modeId>/<deviceId>/...`), so Kobra Control already talked to whatever the
-printer said it was. A printer that sends no `modeId` is taken for a Kobra X, as before.
+printer said it was. A printer whose `/ctrl` answer has no `modeId` is known by the `modelId` of its `/info` answer,
+else by the model its `modelName` names; only a printer that says none of these is taken for a Kobra X.
 
 The model decides:
 

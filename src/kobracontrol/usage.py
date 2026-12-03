@@ -466,7 +466,14 @@ class UsageMixin:
     def _book(self, job):
         """Book one finished job, one Spoolman call per slot, each saved as "sending" first. A failed call may
         have been applied, so it is listed as unconfirmed and never repeated; slots not tried yet wait for
-        another attempt."""
+        another attempt. With no Spoolman address, neither saved with the job nor set now (in Kobra Control or
+        Spooler), there is nothing to book: the job is dropped quietly instead of retried forever."""
+        with self.lock:
+            target = self.target
+        job.spoolman_url = job.spoolman_url or (getattr(target, "spoolman_url", "") if target is not None else "")
+        if not job.spoolman_url:
+            self.log("kobracontrol: no Spoolman address for %s: its filament use is not booked" % job.path)
+            return
         try:
             client = self.spoolman_factory(job.spoolman_url)
             client.connect()
@@ -477,7 +484,9 @@ class UsageMixin:
         except (sm.SpoolmanError, OSError, ValueError) as e:
             self.ledger.retry_later(job)
             self.log("kobracontrol: Spoolman not reachable for %s: %r" % (job.path, e))
-            self._job_notice(job, tr("Spoolman usage for %s waits for a retry: %s") % (job.path, sm.user_reason(e)))
+            if not getattr(job, "retry_noted", False):   # once per job and session, not on every retry
+                job.retry_noted = True
+                self._job_notice(job, tr("Spoolman usage for %s waits for a retry: %s") % (job.path, sm.user_reason(e)))
             return
         job.bindings = bindings
         self._share_print(job, bindings)

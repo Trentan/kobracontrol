@@ -269,6 +269,34 @@ class RetryTests(LedgerCase):
         self.assertEqual(sorted(FakeSpoolman.uses), [(7, 2.0), (9, 3.0)])
         self.assertEqual(self.saved()["jobs"], [])
 
+    def test_no_spoolman_anywhere_drops_the_job_quietly(self):
+        # Orca Cloud report: "waits for a retry: no address set" toasts kept coming for old prints with no Spoolman.
+        host = self.start(target=SimpleNamespace(ident=PRINTER, name=NAME, spoolman_url="", spoolman_report_usage=True))
+        FakeSpoolman.unreachable = True   # would raise if it were called
+        self.remember(host)
+        self.feed(host, ("printing", "part.gcode"), ("finished", ""))
+        self.assertEqual(host.notices, [])
+        self.assertEqual(host.ledger.pending(), [])
+        self.assertEqual(self.saved()["jobs"], [])
+
+    def test_a_job_saved_without_an_address_books_with_the_one_set_since(self):
+        host = self.start(target=SimpleNamespace(ident=PRINTER, name=NAME, spoolman_url="", spoolman_report_usage=True))
+        self.remember(host)
+        host.target.spoolman_url = URL   # set up (or Spooler found) before the print finished
+        self.feed(host, ("printing", "part.gcode"), ("finished", ""))
+        self.assertEqual(sorted(FakeSpoolman.uses), [(7, 2.0), (9, 3.0)])
+
+    def test_unreachable_spoolman_says_so_once_not_on_every_retry(self):
+        host = self.start()
+        FakeSpoolman.unreachable = True
+        self.remember(host)
+        self.feed(host, ("printing", "part.gcode"), ("finished", ""))
+        for n in (1, 2, 3):
+            with mock.patch.object(usage.time, "time", return_value=time.time() + n * (usage.RETRY_AFTER + 1)):
+                host.retry_due()
+        self.assertEqual(sum("waits for a retry" in t for t in host.notices), 1)
+        self.assertEqual(len(host.ledger.pending()), 1)
+
     def test_timeout_is_unconfirmed_never_repeated_and_the_rest_retried(self):
         host = self.start()
         FakeSpoolman.fail_on = {7}

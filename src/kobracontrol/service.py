@@ -179,6 +179,11 @@ def status_data(view, units_before=(), bindings=None, pending_load=-1):
     boxes = view.get("multi_color_box") or []
     mode = ace.detect_filament_mode(boxes, view.get("head_tools_model"))
     slots, loaded = ace.aggregate_slots(boxes, mode)
+    profile = profiles.get(view.get("mode_id"))
+    if mode == "toolhead" and profile and profile["feeder"] != "head+ace":
+        # Only the Kobra X has a filament hub in its head. Another model without an ACE prints from its spool holder
+        # with no hub, whatever slots it reports: mapping one refuses the print with 11503 "filament hub not exist".
+        slots = [{**s, "external": True} for s in slots]
     activity = ace.slot_activity_map(boxes, loaded, mode, pending_load)
     units, _ = ace.aggregate_ace_units(boxes, list(units_before))
     bindings = bindings or {}

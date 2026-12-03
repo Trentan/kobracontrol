@@ -83,6 +83,13 @@ class Table(unittest.TestCase):
         self.assertTrue(files.plan(details, [], "ace_direct", "", "20025")["info"]["model_ok"])
         self.assertFalse(files.plan(details, [], "ace_direct")["info"]["model_ok"])   # default: a Kobra X
 
+    def test_model_code_never_defaults_to_kobra_x_when_the_printer_names_itself(self):
+        self.assertEqual(kobra.model_code({"modeId": "20026"}, {}), "20026")
+        self.assertEqual(kobra.model_code({}, {"modelId": 20026}), "20026")
+        self.assertEqual(kobra.model_code({"modelName": "Anycubic Kobra 3 Max"}, {}), "20026")
+        self.assertEqual(kobra.model_code({}, {"modelName": "Anycubic Kobra S1 Max"}), "20029")
+        self.assertEqual(kobra.model_code({}, {}), "20030")   # nothing to go on: the first supported model
+
     def test_limits(self):
         self.assertEqual(profiles.limits("20030"), {"nozzle_max": 320, "bed_max": 120})
         self.assertEqual(profiles.limits("20026"), {"nozzle_max": 300, "bed_max": 90})
@@ -119,6 +126,17 @@ class Payloads(unittest.TestCase):
         data, _ = service.status_data(v)
         self.assertEqual([x["type"] for x in data["slots"]][:2], ["PLA", "PETG"])
         self.assertEqual(data["limits"]["nozzle_max"], 350)
+
+    def test_a_holder_slot_without_an_ace_is_never_mapped_off_the_kobra_x(self):
+        # Orca Cloud report (S1 Max, no ACE): "the printer refused the print (code 11503): filament hub not exist".
+        holder = [{"id": -1, "loaded_slot": 0, "slots": [{"index": 0, "status": 5, "type": "PLA", "color": [1, 2, 3]}]}]
+        for mode_id, mapped in (("20029", False), ("20024", False), ("20030", True)):
+            data, _ = service.status_data({"connected": True, "state": "idle", "mode_id": mode_id,
+                                           "multi_color_box": holder})
+            loaded, _ = ace.select_loaded_slots_for_print(data["slots"], data["mode"])
+            self.assertEqual(bool(ace.build_auto_ams_box_mapping(loaded, data["mode"])), mapped, mode_id)
+            trays = ace.mapping_from_trays([0], [{"colour": "#010203", "type": "PLA"}], data["slots"], data["mode"])
+            self.assertEqual((bool(trays[0]), trays[1]), (mapped, []), mode_id)
 
     def test_unknown_model_is_read_only(self):
         view = {"connected": True, "state": "idle", "mode_id": "29999"}
