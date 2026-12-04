@@ -143,6 +143,12 @@ kobracontrol gives OrcaSlicer the ACE units first, each as the unit of its id, a
 after the last ACE, every unit with 4 trays (the Device tab draws no other size). A slot's number is its
 tray: ACE 1 is 1-4, the holder 5-7.
 
+OrcaSlicer refuses TPU in any AMS slot, whatever the printer (`resources/printers/filaments_blacklist.json`:
+`{"type": "TPU", "action": "prohibition", "slot": "ams"}`); only its external spool, `vt_tray` (ams id 255), is exempt.
+So the first loaded holder position holding TPU goes out as `vt_tray` instead of a tray of the holder unit (whose tray is
+then empty), and a print mapped to it (`ams_mapping` -1, `ams_mapping2` `{"ams_id": 255}`) prints from that holder
+position. TPU in an ACE stays an AMS tray, and OrcaSlicer's rule stands there.
+
 Not seen on the printer this was written against (firmware 2.0.2.8): its `multiColorBox/getInfo` listed
 only its ACE (box 0, `head_tools_model` 0). KX-Bridge's tests carry a Kobra X report with box -1 next to
 box 0 (`head_tools_model` 1). The same printer's `getSliceParam` for a print started from ACE slot 1 read

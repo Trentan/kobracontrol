@@ -431,3 +431,19 @@ class AgentsAndTheBridge(unittest.TestCase):
         clears the Printer Agent of a preset on the bridge, and the bridge answers such polls with 404."""
         self.assertEqual(plugin.host_of("127.0.0.1:%d" % plugin.bridge.DEFAULT_PORT), "127.0.0.1")
         self.assertEqual(plugin.host_of("http://localhost:%d/" % plugin.bridge.DEFAULT_PORT), "localhost")
+
+
+class TpuWithoutAgents(unittest.TestCase):
+    def test_tpu_from_the_spool_holder_or_the_ace_is_not_refused(self):
+        """#132, printer agents off: Kobra print setup and the bridge have no AMS rule of OrcaSlicer's. A TPU
+        filament takes a TPU slot (a "TPU 95A" spool is the same family: a variant to confirm, not a refusal)."""
+        import ace
+        holder = {"id": -1, "slots": [{"index": 0, "status": 5, "type": "TPU 95A", "color": [33, 39, 33]}]}
+        box = {"id": 0, "slots": [{"index": 0, "status": 5, "type": "TPU", "color": [0, 0, 0]}]}
+        mode = ace.detect_filament_mode([box, holder])
+        slots = ace.aggregate_slots([box, holder], mode)[0]
+        for slot in slots:
+            fil = [{"index": 0, "type": "TPU", "colour": "#212721"}]
+            blocking, warnings, _ = printsetup.check(fil, slots, mode, {0: ace.tray_id(slot)})
+            self.assertEqual(blocking, [], slot)
+            printsetup.refuse_other_material([ace.tray_id(slot)], [{"type": "TPU", "colour": "#212721"}], slots, mode)
