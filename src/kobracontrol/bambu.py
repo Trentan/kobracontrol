@@ -62,7 +62,50 @@ def _empty_tray(index):
             "tray_color": "00000000", "tray_slot_placeholder": "1"}
 
 
-def ams_block(slots, preferred=None):
+VIRTUAL_TRAY = 255   # DevDefs.h VIRTUAL_TRAY_MAIN_ID: the external spool ("vt_tray", "Ext" in the print dialog)
+# Materials OrcaSlicer refuses in any AMS slot (resources/printers/filaments_blacklist.json: {"type": "TPU", "action":
+# "prohibition", "slot": "ams"}), whatever the printer. Only its external spool takes them.
+EXTERNAL_ONLY = ("TPU",)
+
+
+def _pick(slot, preferred):
+    pick = (preferred(slot) if preferred else "") or {}
+    return pick if isinstance(pick, dict) else {"id": pick}
+
+
+def external_slot(slots, preferred=None):
+    """The spool holder slot OrcaSlicer is told about as its external spool, else None: the first loaded position of
+    the print head's own feeder (box -1, the spool holder, which feeds the head directly) holding a material
+    OrcaSlicer only accepts there (TPU). The ACE never: OrcaSlicer's AMS rule stands for it. One slot at most:
+    OrcaSlicer has one external spool on a single-nozzle printer."""
+    for slot in sorted(slots or (), key=lambda s: (s["box_pos"], s["index"])):
+        if slot.get("box_id", 0) >= 0 or slot.get("status") != 5:
+            continue
+        material = _pick(slot, preferred).get("type") or slot.get("type") or ""
+        if material_family(material) in EXTERNAL_ONLY:
+            return slot
+    return None
+
+
+def _tray(slot, preferred, tray_id):
+    """A loaded slot as a tray (MRA:608-701)."""
+    pick = _pick(slot, preferred)
+    material = pick.get("type") or slot["type"] or ""
+    tray = {"id": tray_id, "tag_uid": "0000000000000000", "tray_type": material, "tray_color": _hex(slot["color"]),
+            "tray_info_idx": pick.get("id") or generic_filament_id(material)}
+    tray["cols"], tray["ctype"] = [tray["tray_color"]], 1
+    # DevFilaSystem.cpp:783-789: "remain" is the spool's percent left, -1 unknown (ACE consumables_percent)
+    percent = slot.get("percent")
+    tray["remain"] = int(max(0, min(100, percent))) if isinstance(percent, (int, float)) else -1
+    return tray
+
+
+def vt_tray(slot, preferred=None):
+    """DeviceManager.cpp parse_vt_tray: the external spool, the main one (id 255)."""
+    return _tray(slot, preferred, str(VIRTUAL_TRAY))
+
+
+def ams_block(slots, preferred=None, external=None):
     """The `ams` object DevFilaSystemParser::ParseV1_0 reads (MRA:608-701 build_ams_payload): one unit per
     `box_pos` ("info" 0002 = AMS lite, as MRA), trays by slot `index`; bits as upper-case hex strings.
     tray_info_idx is what OrcaSlicer's AMS sync matches presets on (filament_id; DevFilaSystem.cpp:687 reads it as the
@@ -72,7 +115,8 @@ def ams_block(slots, preferred=None):
     "PLA" for a spool it has no tag for); "" or a missing part falls back to the slot's own type and its Generic id.
     Each unit has 4 trays: the Device tab draws no unit of another size (AMSControl::CreateAmsSingleNozzle), so
     the spool holder's 3 positions get an empty fourth. "display_name" (DevAms::GetDisplayName) names the unit
-    "ACE <n>" or "Spool holder" where OrcaSlicer would say "AMS Lite-<n>"."""
+    "ACE <n>" or "Spool holder" where OrcaSlicer would say "AMS Lite-<n>". external: the slot shown as the external spool
+    instead (external_slot); its tray here is empty."""
     units, names, ams_bits, tray_bits, remain = {}, {}, 0, 0, False
     for slot in sorted(slots, key=lambda s: (s["box_pos"], s["index"])):
         pos, index = slot["box_pos"], slot["index"]
@@ -81,17 +125,9 @@ def ams_block(slots, preferred=None):
         ams_bits |= 1 << pos
         names[pos] = tr("Spool holder") if slot["box_id"] < 0 else "ACE %d" % (slot["box_id"] + 1)
         tray = {"id": str(index), "tag_uid": "0000000000000000"}
-        if slot["status"] == 5:
+        if slot["status"] == 5 and slot is not external:
             tray_bits |= 1 << (pos * 4 + index)
-            pick = (preferred(slot) if preferred else "") or {}
-            pick = pick if isinstance(pick, dict) else {"id": pick}
-            material = pick.get("type") or slot["type"] or ""
-            tray.update(tray_type=material, tray_color=_hex(slot["color"]),
-                        tray_info_idx=pick.get("id") or generic_filament_id(material))
-            tray["cols"], tray["ctype"] = [tray["tray_color"]], 1
-            # DevFilaSystem.cpp:783-789: "remain" is the spool's percent left, -1 unknown (ACE consumables_percent)
-            percent = slot.get("percent")
-            tray["remain"] = int(max(0, min(100, percent))) if isinstance(percent, (int, float)) else -1
+            tray = _tray(slot, preferred, str(index))
             remain = remain or tray["remain"] >= 0
         else:
             tray = _empty_tray(index)
@@ -152,7 +188,10 @@ def push_status(view, slots, mode, nozzle_max=320, bed_max=120, preferred=None, 
         "ipcam": {"ipcam_dev": "1" if view.get("camera_url") else "0"},                             # DM:3923
     }
     if slots is not None:   # None: the printer has not said yet what feeds it; OrcaSlicer keeps no guess of one tray
-        p["ams"] = ams_block(slots, preferred)
+        external = external_slot(slots, preferred)
+        p["ams"] = ams_block(slots, preferred, external)
+        if external is not None:   # TPU on the spool holder: OrcaSlicer's print dialog takes it only as its external spool
+            p["vt_tray"] = vt_tray(external, preferred)
     # Plater.cpp:2339 sync_extruder_list (the Prepare tab's printer sync) compares printer_type (DM:3574) with the
     # preset's model id, then selects a preset by the nozzle diameter DM:3799 reads, only together with
     # nozzle_type ("" keeps the type undefined, so no nozzle type warning). Without a diameter it is 0.0, which

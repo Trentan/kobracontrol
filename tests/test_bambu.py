@@ -161,6 +161,38 @@ class PushStatus(unittest.TestCase):
         self.assertEqual(ams["tray_exist_bits"], "F")
         self.assertEqual(len({t["tray_color"] for t in ams["ams"][0]["tray"]}), 4)
 
+    def test_tpu_on_the_spool_holder_is_the_external_spool(self):
+        """#132: OrcaSlicer refuses TPU in any AMS slot ("TPU is not supported by AMS.", filaments_blacklist.json,
+        slot "ams"), so a TPU spool on the holder goes out as the external spool (vt_tray, id 255), which the rule
+        doesn't cover, and its holder tray is empty. Holder only (no ACE), the issue's printer."""
+        holder = {"id": -1, "slots": [{"index": 0, "status": 5, "type": "PETG", "color": [101, 137, 70]},
+                                      {"index": 1, "status": 5, "type": "TPU 95A", "color": [33, 39, 33]},
+                                      {"index": 2, "status": 5, "type": "TPU", "color": [0, 0, 0]},
+                                      {"index": 3, "status": 5, "type": "PETG", "color": [239, 240, 241]}]}
+        p = self.push(boxes=[holder])
+        vt = p["vt_tray"]
+        self.assertEqual((vt["id"], vt["tray_type"], vt["tray_color"], vt["tray_info_idx"]), ("255", "TPU 95A", "212721FF", "OFgbpcy9"))
+        trays = p["ams"]["ams"][0]["tray"]
+        self.assertEqual([t.get("tray_type") for t in trays], ["PETG", "", "TPU", "PETG"])   # one external spool only
+        self.assertEqual(p["ams"]["tray_exist_bits"], "D")
+
+    def test_tpu_in_the_ace_stays_an_ams_tray(self):   # the AMS rule stands for the ACE: no external spool
+        ace0 = {"id": 0, "slots": [{"index": 0, "status": 5, "type": "TPU", "color": [0, 0, 0]}]}
+        p = self.push(boxes=[ace0])
+        self.assertNotIn("vt_tray", p)
+        self.assertEqual(p["ams"]["ams"][0]["tray"][0]["tray_type"], "TPU")
+
+    def test_no_external_spool_without_tpu_on_the_holder(self):
+        holder = {"id": -1, "slots": [{"index": 0, "status": 5, "type": "PLA", "color": [0, 0, 0]},
+                                      {"index": 1, "status": 0, "type": "TPU", "color": [0, 0, 0]}]}   # empty slot
+        self.assertNotIn("vt_tray", self.push(boxes=[holder]))
+
+    def test_the_slot_cards_preset_decides(self):   # a holder slot the user set to a TPU preset
+        holder = {"id": -1, "slots": [{"index": 0, "status": 5, "type": "PLA", "color": [0, 0, 0]}]}
+        slots, mode = slots_of([holder])
+        p = bambu.push_status(view(), slots, mode, preferred=lambda slot: {"id": "OFgbpcy9", "type": "TPU"})["print"]
+        self.assertEqual(p["vt_tray"]["tray_type"], "TPU")
+
     def test_no_ams_block_while_the_feeders_are_unknown(self):
         self.assertNotIn("ams", bambu.push_status(view(), None, "toolhead")["print"])
 

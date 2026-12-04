@@ -9,7 +9,6 @@ import re
 import socket
 import secrets
 import sys
-import tempfile
 import threading
 import time
 
@@ -1252,9 +1251,22 @@ def slicer_temp_root():
     """OrcaSlicer's per-user temp folder, where the sliced .3mf for Print/Send is written: OrcaSlicer.cpp:1335
     per_user_temp_dir(wxFileName::GetTempDir(), per_user_temp_id()) -> utils.cpp:1559-1575: "<temp>/orcaslicer_
     <uid>" on macOS and Linux, "<temp>" itself on Windows (empty id). wxFileName::GetTempDir and Python's
-    tempfile.gettempdir both follow TMPDIR/TMP/TEMP, so they name the same folder in practice."""
-    base = tempfile.gettempdir().rstrip("/\\") or os.sep
-    return base if os.name == "nt" else os.path.join(base, "orcaslicer_%d" % os.getuid())
+    tempfile.gettempdir both follow TMPDIR/TMP/TEMP, so they name the same folder in practice.
+
+    Read from the environment, never tempfile.gettempdir(): its first call in a process writes a probe file into each
+    candidate folder, and this runs in register_capabilities, before request_permissions, where OrcaSlicer refuses
+    every write: gettempdir then raises "No usable temporary directory found" and the plugin fails to activate."""
+    return temp_base() if os.name == "nt" else os.path.join(temp_base(), "orcaslicer_%d" % os.getuid())
+
+
+def temp_base(environ=None, nt=None):
+    """tempfile.gettempdir's candidates without its write test: TMPDIR, TEMP, TMP (Windows: TMP, TEMP,
+    USERPROFILE), else /tmp (Windows: C:\\Windows\\Temp). wxFileName::GetTempDir reads the same variables."""
+    env = os.environ if environ is None else environ
+    nt = os.name == "nt" if nt is None else nt
+    names, fallback = (("TMP", "TEMP", "USERPROFILE"), "C:\\Windows\\Temp") if nt else (("TMPDIR", "TEMP", "TMP"), "/tmp")
+    base = next((env[n] for n in names if env.get(n)), fallback)
+    return base.rstrip("/\\") or base[:1] or os.sep
 
 
 def job_read_grants():
@@ -1668,9 +1680,15 @@ def _parse_json(text, default):
 
 def job_filaments(params):
     """(tray ids, [{"colour", "type"}]) from PrintParams.ams_mapping / ams_mapping_info (SelectMachine.cpp
-    get_ams_mapping_result: one entry per project filament)."""
+    get_ams_mapping_result: one entry per project filament). A filament on the external spool is -1 in ams_mapping
+    and {"ams_id": 255} in ams_mapping2: it comes back as bambu.VIRTUAL_TRAY (KobraAgent._external_trays)."""
     trays = [int(t) if isinstance(t, (int, float)) and not isinstance(t, bool) else -1
              for t in _parse_json(getattr(params, "ams_mapping", ""), [])]
+    v1 = _parse_json(getattr(params, "ams_mapping2", ""), [])
+    for i, t in enumerate(trays):
+        item = v1[i] if i < len(v1) and isinstance(v1[i], dict) else {}
+        if t < 0 and item.get("ams_id") == bambu.VIRTUAL_TRAY:
+            trays[i] = bambu.VIRTUAL_TRAY
     info = _parse_json(getattr(params, "ams_mapping_info", ""), [])
     filaments = []
     for i in range(len(trays)):
@@ -2179,6 +2197,16 @@ class KobraAgent(pa.PrinterAgentBase):
                 log("Device tab status push failed: %r" % e)
             stop.wait(PUSH_EVERY)
 
+    def _external_trays(self, host, trays):
+        """trays with the external spool (bambu.VIRTUAL_TRAY) as the spool holder slot it stands for (the one the
+        status push shows there, bambu.external_slot), -1 when there is none any more."""
+        if bambu.VIRTUAL_TRAY not in trays:
+            return trays
+        view = service().view_for(host)
+        slot = bambu.external_slot(status_data(view)[0]["slots"], self._preferred()) if view else None
+        tray = ace.tray_id(slot) if slot else -1
+        return [tray if t == bambu.VIRTUAL_TRAY else t for t in trays]
+
     def _push(self):
         view = service().view_for(self.host)
         if view is None:
@@ -2319,6 +2347,7 @@ class KobraAgent(pa.PrinterAgentBase):
         host = self._job_host(params)
         path = params.dst_file if getattr(params, "dst_file", "") and os.path.exists(params.dst_file) else params.filename
         trays, filaments = job_filaments(params)
+        trays = self._external_trays(host, trays)
         name = clean(params.project_name) or clean(params.task_name)
         task = job_task(params, get_store().effective())
         if get_store().effective()["print_dialog"]:

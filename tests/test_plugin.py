@@ -155,6 +155,54 @@ class Registration(unittest.TestCase):
         self.assertEqual(perms["fs_read"], plugin.job_read_grants())   # no Anycubic Slicer Next folder by default
         self.assertNotIn("fs_readwrite", perms)   # L7: the plugin writes no downloads
 
+    def test_nothing_is_written_before_the_permissions_are_asked_for(self):
+        """OrcaSlicer refuses every write a plugin makes before request_permissions, outside its storage folder. On a
+        fresh process tempfile.gettempdir() writes a probe file into each temp folder candidate, so calling it from
+        register_capabilities made U1 Control fail to activate ("No usable temporary directory found"). A real audit
+        hook, a reset tempfile cache, and an environment whose temp folder is writable: nothing may be written."""
+        import tempfile as tf
+        storage = os.path.realpath(tempfile.mkdtemp())
+        plugin._storage_dir, plugin._store = storage, None
+        writes, state = [], {"asked": False, "on": True}
+
+        def hook(event, args):
+            if not state["on"] or state["asked"]:
+                return
+            path, write = None, False
+            if event == "open" and args and isinstance(args[0], (str, bytes, os.PathLike)):
+                mode, flags = args[1], args[2] if len(args) > 2 else 0
+                path = os.fsdecode(args[0])
+                write = (isinstance(mode, str) and any(c in mode for c in "wax+")) or (
+                    mode is None and isinstance(flags, int) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT))
+            elif event in ("os.mkdir", "tempfile.mkstemp", "tempfile.mkdtemp"):
+                path, write = os.fsdecode(args[0]) if args and args[0] else "?", True
+            if write and not os.path.realpath(path).startswith(storage + os.sep):
+                writes.append((event, path))
+        sys.addaudithook(hook)   # hooks can't be removed: switched off below
+
+        def ask(**kw):
+            state["asked"] = True
+            orca.permissions.append(kw)
+        saved = tf.tempdir
+        tf.tempdir = None   # a fresh process: gettempdir() would probe the candidates with writes
+        try:
+            with mock.patch.object(orca, "request_permissions", ask):
+                plugin.KobraControl().register_capabilities()
+        finally:
+            state["on"] = False
+            tf.tempdir = saved
+        self.assertTrue(state["asked"])
+        self.assertEqual(writes, [])
+
+    def test_temp_base_reads_the_environment(self):
+        self.assertEqual(plugin.temp_base({"TMPDIR": "/var/folders/x/T/"}, nt=False), "/var/folders/x/T")
+        self.assertEqual(plugin.temp_base({"TEMP": "/scratch"}, nt=False), "/scratch")
+        self.assertEqual(plugin.temp_base({}, nt=False), "/tmp")
+        self.assertEqual(plugin.temp_base({"TMP": "C:\\Users\\a\\AppData\\Local\\Temp\\"}, nt=True), "C:\\Users\\a\\AppData\\Local\\Temp")
+        self.assertEqual(plugin.temp_base({"USERPROFILE": "C:\\Users\\a"}, nt=True), "C:\\Users\\a")
+        self.assertEqual(plugin.temp_base({}, nt=True), "C:\\Windows\\Temp")
+        self.assertEqual(plugin.temp_base({"TMPDIR": "/"}, nt=False), "/")
+
     def test_orcaslicer_without_the_tools_permission_still_loads(self):
         """OrcaSlicer 2.5 has no `tools` permission: request_permissions raises TypeError for it."""
         plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
@@ -1013,6 +1061,30 @@ class SevenSources(Base):
         start = wait(lambda: self.sent("print", "start"))[0]["data"]
         self.assertEqual([(m["paint_index"], m["ams_index"]) for m in start["ams_settings"]["ams_box_mapping"]],
                          [(0, 2), (1, 5)])
+
+    def test_tpu_on_the_holder_prints_from_the_external_spool(self):
+        """#132: TPU on the spool holder is OrcaSlicer's external spool (vt_tray), so its print dialog can send it;
+        the dialog then says ams_mapping -1 and ams_mapping2 {"ams_id": 255}, which prints from that holder slot."""
+        tpu = dict(HOLDER_BOX["slots"][2], type="TPU 95A")
+        head = dict(HOLDER_BOX, slots=[HOLDER_BOX["slots"][0], HOLDER_BOX["slots"][1], tpu])
+        self.fake.reply("multiColorBox", "getInfo", {"head_tools_model": 1, "multi_color_box": [head, ACE0]})
+        msg = self.connect()["print"]
+        self.assertEqual((msg["vt_tray"]["id"], msg["vt_tray"]["tray_type"]), ("255", "TPU 95A"))
+        self.assertEqual([t["tray_type"] for t in msg["ams"]["ams"][1]["tray"]], ["PLA", "", "", ""])
+        params = pa.PrintParams(project_name="cube", filename=make_3mf(self.tmp), plate_index=1, ams_mapping="[-1, 1]",
+                                ams_mapping2=json.dumps([{"ams_id": 255, "slot_id": 0}, {"ams_id": 0, "slot_id": 1}]),
+                                ams_mapping_info=json.dumps([{"ams": 255, "sourceColor": "#262626", "filamentType": "TPU"},
+                                                             {"ams": 1, "sourceColor": "#0000FF", "filamentType": "PETG"}]))
+        self.assertEqual(self.agent.start_local_print(params, None, lambda: False), 0)
+        start = wait(lambda: self.sent("print", "start"))[0]["data"]
+        self.assertEqual([(m["paint_index"], m["ams_index"]) for m in start["ams_settings"]["ams_box_mapping"]],
+                         [(0, 2), (1, 5)])   # holder position 2; ACE slot 1
+
+    def test_the_external_spool_gone_is_no_tray(self):   # no TPU on the holder any more: as an unmapped filament
+        self.connect()
+        self.assertEqual(self.agent._external_trays(self.fake.host, [plugin.bambu.VIRTUAL_TRAY, 1]), [-1, 1])
+        self.assertEqual(plugin.job_filaments(pa.PrintParams(ams_mapping="[-1, 3]", ams_mapping2=json.dumps(
+            [{"ams_id": 255, "slot_id": 0}, {"ams_id": 0, "slot_id": 3}])))[0], [plugin.bambu.VIRTUAL_TRAY, 3])
 
     def test_all_seven_sources_keep_their_own_preset_and_print_slot(self):
         """Holder (3) + ACE (4), all loaded, reported shuffled: every tray is its own source with its own spool's
