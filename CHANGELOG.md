@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.8] - 2026-12-04
+
 ### Changed
 
 - Shared Orca UI foundation 5.19.5: filament matching saves made from two OrcaSlicer windows no longer overwrite each other.
