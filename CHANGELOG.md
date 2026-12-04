@@ -4,6 +4,13 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.6] - 2026-12-04
+
+### Fixed
+
+- **TPU on the spool holder can be sent from OrcaSlicer's Print dialog.** With printer agents on, OrcaSlicer refused TPU in any of the printer's slots ("TPU is not supported by AMS.") and greyed out Send, because it treats every slot as an AMS slot. A TPU spool on the spool holder (the print head's own feeder) is now shown to OrcaSlicer as its external spool: pick **Ext** for the TPU filament in the Print dialog and the print uses that holder slot. TPU in an ACE is still refused there. Without printer agents (Kobra print setup), TPU was never refused. Reported in #132.
+- **Activating the plugin no longer depends on the temp folder.** Kobra Control looked up the temp folder while it was being activated, before OrcaSlicer had granted it any access; on a fresh start that lookup tries to write a file, which OrcaSlicer refuses, and activation could fail. The temp folder is now read from the environment.
+
 ## [0.23.5] - 2026-12-04
 
 ### Fixed
