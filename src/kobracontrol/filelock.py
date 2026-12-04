@@ -55,6 +55,33 @@ def _release(f):
         pass
 
 
+def hold(path):
+    """Take "<path>" for as long as this process lives (an open file with its lock, never released here): alive(path)
+    then says True in every other process. None when it can't be taken."""
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        f = open(path, "a+b")
+    except (OSError, TypeError):
+        return None
+    if _try(f):
+        return f
+    f.close()
+    return None
+
+
+def alive(path):
+    """Whether a live process holds "<path>" (hold()); False for no such file or one nobody holds."""
+    try:
+        f = open(path, "r+b")
+    except OSError:
+        return False
+    with f:
+        if _try(f):
+            _release(f)
+            return False
+        return True
+
+
 @contextlib.contextmanager
 def locked(path, wait=None):
     """Hold "<path>.lock" while the block runs (True is yielded). Raises Busy, before the block runs, when the lock

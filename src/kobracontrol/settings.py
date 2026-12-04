@@ -206,6 +206,10 @@ def invalid(changes):
     return sorted(k for k, v in changes.items() if k in DEFAULTS and _clean(k, v) is None)
 
 
+# False while the plugin registers (before OrcaSlicer was asked for its permissions, when a write is refused): a damaged
+# settings file is then read around, and set aside on the first read after.
+WRITES_ALLOWED = True
+
 class Store:
     """JSON file at `path`, or load() -> text / save(text) callables when no path is available. Several OrcaSlicer
     windows may share the file: what another one saved is read back before showing or changing anything, a change is
@@ -248,14 +252,18 @@ class Store:
         try:
             data = self._parse(self.path)
             return {} if data is None else data
-        except (OSError, ValueError) as e:
-            why = e
-        aside = "%s.bad-%d" % (self.path, int(time.time()))
-        try:   # kept for a look, never overwritten by the next save
-            os.replace(self.path, aside)
-        except OSError:
-            aside = ""
-        self._stamp = None
+        except OSError as e:   # can't be read right now (a lock, a permission): kept as it is, read again next time
+            why, damaged = e, False
+        except ValueError as e:
+            why, damaged = e, True
+        aside = ""
+        if damaged and WRITES_ALLOWED:   # kept for a look, never overwritten by the next save
+            aside = "%s.bad-%d" % (self.path, int(time.time()))
+            try:
+                os.replace(self.path, aside)
+            except OSError:
+                aside = ""
+        self._stamp = None   # read again: a damaged file set aside once writes are allowed
         try:
             data = self._parse(self.path + ".bak") or {}
         except (OSError, ValueError):

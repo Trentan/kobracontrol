@@ -334,12 +334,11 @@ class RetryTests(LedgerCase):
         self.remember(host)
         self.feed(host, ("printing", "part.gcode"))
         with mock.patch.object(usage.LedgerStore, "save", side_effect=OSError("disk full")):
-            self.feed(host, ("finished", ""))
-        self.assertEqual(FakeSpoolman.uses, [])
+            self.feed(host, ("finished", ""), ("finished", ""))
+        self.assertEqual(FakeSpoolman.uses, [])   # the claim wasn't saved: nothing handed out to book
         self.assertEqual(len(host.ledger.pending()), 1)
-        self.assertTrue(any("disk full" in n for n in host.notices))
-        with mock.patch.object(usage.time, "time", return_value=time.time() + usage.RETRY_AFTER + 1):
-            host.retry_due()
+        self.assertEqual(sum("disk full" in n for n in host.notices), 1)   # said once
+        self.feed(host, ("finished", ""))   # saved now: booked once
         self.assertEqual(sorted(FakeSpoolman.uses), [(7, 2.0), (9, 3.0)])
 
     def test_an_unexpected_error_while_booking_is_reported_and_the_job_dropped(self):
@@ -404,6 +403,7 @@ class RestartTests(LedgerCase):
                 for job, _ in host.ledger.observe(PRINTER, "finished", ""):
                     host._book(job)
         self.assertEqual(self.saved()["jobs"][0]["sending"], {"0": 2.0})
+        host.ledger._owner_lock.close()   # the crashed window's process is gone: its claim is no longer live
         host = self.start()
         self.assertEqual([(u["spool"], u["grams"], u["error"]) for u in host.ledger.unconfirmed],
                          [(7, 2.0, "OrcaSlicer closed while this was being recorded")])
