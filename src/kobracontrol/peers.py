@@ -358,16 +358,16 @@ class SpoolerLink:
         left as it is. Never raises."""
         path = peer_file(self.root, SELF, PRINTS_FILE)
         record = {**record, "spoolman": normalize_origin(record.get("spoolman"))}
-        with self._prints_lock, filelock.locked(path):   # another OrcaSlicer window may add one at the same time
-            doc, _ = read_json(path)
-            prints = doc.get("prints") if isinstance((doc or {}).get("prints"), list) else []
-            if any(isinstance(p, dict) and p.get("id") == record["id"] for p in prints):
-                return
-            try:
+        try:
+            with self._prints_lock, filelock.locked(path):   # another OrcaSlicer window may add one at the same time
+                doc, _ = read_json(path)
+                prints = doc.get("prints") if isinstance((doc or {}).get("prints"), list) else []
+                if any(isinstance(p, dict) and p.get("id") == record["id"] for p in prints):
+                    return
                 write_json(path, {"schema": PRINTS_SCHEMA, "version": PRINTS_VERSION,
                                   "prints": (prints + [record])[-PRINTS_MAX:]})
-            except OSError as e:
-                self.presence.log("kobracontrol: can't write %s (%s); Spooler's history won't show this print" % (path, e))
+        except OSError as e:   # filelock.Busy too: another window held the file; never written unlocked
+            self.presence.log("kobracontrol: can't write %s (%s); Spooler's history won't show this print" % (path, e))
 
     def spooler(self):
         """{"state", "text", "detail", "version", "session", "origin", "links", ...} of the Spooler plugin. "links" moves

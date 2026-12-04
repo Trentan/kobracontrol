@@ -181,21 +181,28 @@ class LockAcrossProcesses(unittest.TestCase):
         self.assertEqual(got, "True")
         self.assertGreaterEqual(float(waited), 0.3)
 
-    def test_a_lock_that_cannot_be_opened_still_runs_the_block(self):
+    def test_a_lock_that_cannot_be_opened_runs_nothing(self):
         blocker = os.path.join(_folder(self), "a-file")
         with open(blocker, "w"):
             pass
-        with filelock.locked(os.path.join(blocker, "x.json")) as held:   # its folder is a file: no lock can be made
-            self.assertFalse(held)
+        with self.assertRaises(filelock.Busy):   # its folder is a file: no lock can be made, nothing is written
+            with filelock.locked(os.path.join(blocker, "x.json")):
+                self.fail("ran without the lock")
 
-    def test_a_lock_held_past_the_wait_lets_the_block_run_unlocked(self):
+    def test_a_lock_held_past_the_wait_runs_nothing(self):
         path = os.path.join(_folder(self), "shared.json")
         with filelock.locked(path):
             box = []
-            t = threading.Thread(target=lambda: box.append(filelock.locked(path, wait=0.1).__enter__()))
+
+            def other():
+                try:
+                    box.append(filelock.locked(path, wait=0.1).__enter__())
+                except filelock.Busy:
+                    box.append("busy")
+            t = threading.Thread(target=other)
             t.start()
             t.join(5)
-        self.assertIn(box, ([False], [True]))   # flock is per open file: another thread may or may not share it
+        self.assertIn(box, (["busy"], [True]))   # flock is per open file: another thread may or may not share it
 
 
 

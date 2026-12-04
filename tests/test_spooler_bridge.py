@@ -57,7 +57,7 @@ class ProfilesTests(unittest.TestCase):
         self.assertIn("version", sb.profiles_problem({"version": True, "filaments": {}}))
         self.assertIn("object", sb.profiles_problem({"version": 1, "filaments": []}))
         self.assertEqual(sb.profile_lookup(self.PROFILES, 70, "Anycubic Kobra X"), "_local/spooler/Gen Black")
-        self.assertEqual(sb.profile_lookup(self.PROFILES, 70, "Anycubic Kobra"), "_local/spooler/Gen Black")
+        self.assertIsNone(sb.profile_lookup(self.PROFILES, 70, "Anycubic Kobra"))   # a prefix only with a nozzle size after it
         self.assertIsNone(sb.profile_lookup(self.PROFILES, 71, "Anycubic Kobra X"))
         self.assertIsNone(sb.profile_lookup(self.PROFILES, None, "x"))
         self.assertIsNone(sb.profile_lookup({"version": 2, "filaments": {}}, 70, "x"))

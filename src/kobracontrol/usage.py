@@ -38,7 +38,9 @@ ACTIVE = ("printing", "paused")
 CLOUD_PREFIX = "cloud:"         # cloud.HOST_PREFIX (not imported: cloud.py pulls in the connection stack)
 COMPLETE = "finished"
 FAILED = ("cancelled", "error")
-TERMINAL = (COMPLETE,) + FAILED
+ENDED = "ended"   # a cloud print that went free before it was near its end (UsageMixin._cloud_state)
+TERMINAL = (COMPLETE, ENDED) + FAILED
+CLOUD_DONE = 95   # % a cloud print had reached at its last poll to count as finished
 
 
 def job_key(filename):
@@ -263,8 +265,20 @@ class Ledger:
             {i for i, j in theirs.items() if j.claimed_by not in (None, self.owner, base.get(i))}
         self.jobs = {k: j for k, j in self.jobs.items() if j.id not in self._lost}
         self._held["jobs"] |= {j.id for j in self.jobs.values()}
-        mine = list(self.jobs.values())
         foreign = sorted((j for j in disk_jobs if j.id not in self._held["jobs"]), key=lambda j: j.created)
+        # One printer prints one file once: a send of the same file from another window replaces the older job (as a
+        # second send does in one window), so the print is booked once. A job being booked is never replaced.
+        newest = {}
+        for j in foreign + list(self.jobs.values()):
+            if j.key not in newest or (not newest[j.key].booking and (j.booking or j.created > newest[j.key].created)):
+                newest[j.key] = j
+        keep = {id(j) for j in newest.values()} | {id(j) for j in foreign + list(self.jobs.values())
+                                                     if j.booking or j.retry_at is not None}
+        dropped = {j.id for j in self.jobs.values() if id(j) not in keep}
+        self._lost |= dropped
+        self.jobs = {k: j for k, j in self.jobs.items() if j.id not in dropped}
+        foreign = [j for j in foreign if id(j) in keep]
+        mine = list(self.jobs.values())
         jobs = foreign[max(0, len(foreign) + len(mine) - MAX_JOBS):] + mine
         self.unconfirmed, unconfirmed = self._merged(old, "unconfirmed", self.unconfirmed, disk_unconfirmed,
                                                      MAX_UNCONFIRMED)
@@ -429,6 +443,8 @@ def _step(job, state, path, now):
         return "ambiguous" if job.saw_other else None   # else: the previous print of this file, still shown
     if state in FAILED and job.armed:
         return "failed"
+    if state == ENDED and job.armed:
+        return "ended"
     job.saw_other = True
     return None
 
@@ -505,9 +521,29 @@ class UsageMixin:
     def track(self, host, view):
         """One status sample of printer `host` (a `State.view()`): follow its jobs, book the finished ones.
         Call it on every status update, whether the page is open or not."""
-        for job, outcome in self.ledger.observe(printer_ident(host), view.get("state"), view.get("filename")):
+        for job, outcome in self.ledger.observe(printer_ident(host), self._cloud_state(host, view), view.get("filename")):
             job.model = str(view.get("model") or "")   # for Spooler's print history (_share_print)
             self._settle(job, outcome)
+
+    def _cloud_state(self, host, view):
+        """The state to follow jobs by. Anycubic Cloud says only busy or free, never "finished": a print seen active
+        that goes free after CLOUD_DONE % is finished; one that goes free earlier ENDED (cancelled or failed, or a
+        finish between two polls): listed for the user to check, never booked blind."""
+        state = view.get("state")
+        if view.get("transport") != "cloud":
+            return state
+        last = getattr(self, "_cloud_last", None)
+        if last is None:
+            last = self._cloud_last = {}
+        before = last.get(host)
+        progress = view.get("progress")
+        if state in ACTIVE:
+            last[host] = progress if isinstance(progress, (int, float)) and not isinstance(progress, bool) else 0
+            return state
+        last.pop(host, None)
+        if state == "idle" and before is not None:
+            return COMPLETE if before >= CLOUD_DONE else ENDED
+        return state
 
     def retry_due(self):
         """Jobs whose Spoolman call waits for a new attempt (Spoolman was unreachable before anything was sent)."""
@@ -527,12 +563,16 @@ class UsageMixin:
                 self._job_notice(job, tr("Spoolman usage for %s not recorded: %s") % (job.path, e))
             finally:
                 self.ledger.end_booking(job)
-        elif outcome in ("ambiguous", "restart"):
+        elif outcome in ("ambiguous", "restart", "ended"):
             why = (tr("printing before OrcaSlicer closed; how it ended wasn't seen") if outcome == "restart"
+                   else tr("ended over Anycubic Cloud before it was near its end") if outcome == "ended"
                    else tr("finished without being seen printing"))
             for slot, grams in sorted(job.per_slot.items()):
                 self.ledger.unconfirmed_use(_unconfirmed(job, slot, grams, why))
-            if outcome == "restart":
+            if outcome == "ended":
+                self._job_notice(job, tr("%s ended before it was near its end, and Anycubic Cloud doesn't say whether it "
+                                         "finished, so its filament use was not recorded. Check Spoolman.") % job.path)
+            elif outcome == "restart":
                 self._job_notice(job, tr("%s was printing before OrcaSlicer closed and kobracontrol didn't see how it ended, so "
                              "its filament use was not recorded. Check Spoolman.") % job.path)
             else:
