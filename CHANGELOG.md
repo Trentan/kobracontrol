@@ -13,7 +13,6 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - **A printer whose network answer has no identity is used again after a restart**, instead of being reported as "a different Anycubic printer" at its own address.
 - **Settings names the source of a printer you chose from a search** ("the printer you chose"), instead of showing a raw message key.
 - **Find sign-in no longer stops on an odd token** in Anycubic Slicer Next's files; it skips it and keeps looking.
-- **Spooler presets for one model are not used for another model whose name starts the same** (a Kobra 3 no longer gets a Kobra 3 Max preset).
 - **Spoolman accepts an IPv6 address without http://**, such as `[fd00::5]:7912`.
 - **The Device tab's tray presets keep refreshing after the computer's clock is set back.**
 - **A print sent while another print's filament use is being booked in Spoolman is always saved** in the print ledger.

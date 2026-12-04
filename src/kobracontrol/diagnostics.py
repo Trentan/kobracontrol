@@ -29,7 +29,7 @@ _SECRET_KV = re.compile(r"(?i)\b(token|password|passwd|secret|key|sign|nonce|acc
                         r"(\"?\s*[:=]\s*\"?)[^\s\"',;&}]+")
 _LONG_ID = re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{12,}\b")   # keys, serials, device ids
 _VERSION_LABEL = re.compile(r"(?i)(firmware|version)\"?\s*[:=]?\s*\"?$")
-_HOME = re.compile(r"(?i)([A-Z]:\\Users\\|/Users/|/home/)[^\\/\s]+")
+_HOME = re.compile(r"(?i)([A-Z]:\\Users\\)[^\\/\r\n\"']+|(/Users/|/home/)[^\\/\s]+")   # Windows names may hold spaces
 
 
 def mask(text):
@@ -42,7 +42,7 @@ def mask(text):
     text = _CLOUD_ID.sub("cloud:[id]", text)
     text = _SECRET_KV.sub(lambda m: m.group(1) + m.group(2) + "[hidden]", text)
     text = _LONG_ID.sub("[id]", text)
-    text = _HOME.sub(lambda m: m.group(1) + "[user]", text)
+    text = _HOME.sub(lambda m: (m.group(1) or m.group(2)) + "[user]", text)
 
     def ip(m):
         if _VERSION_LABEL.search(text, max(0, m.start() - 40), m.start()):   # "Firmware:   2.6.9.6", "version 2.6.9.6": a version

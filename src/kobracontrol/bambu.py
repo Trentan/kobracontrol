@@ -118,10 +118,10 @@ def ams_block(slots, preferred=None, external=None):
     "ACE <n>" or "Spool holder" where OrcaSlicer would say "AMS Lite-<n>". external: the slot shown as the external spool
     instead (external_slot); its tray here is empty."""
     units, names, ams_bits, tray_bits, remain = {}, {}, 0, 0, False
-    for slot in sorted(slots, key=lambda s: (s["box_pos"], s["index"])):
+    def wellformed(s):   # a malformed slot never breaks the push (checked before sorting: str and int don't compare)
+        return isinstance(s["index"], int) and 0 <= s["index"] <= 3 and isinstance(s["box_pos"], int) and s["box_pos"] >= 0
+    for slot in sorted(filter(wellformed, slots), key=lambda s: (s["box_pos"], s["index"])):
         pos, index = slot["box_pos"], slot["index"]
-        if not isinstance(index, int) or not 0 <= index <= 3 or pos < 0:   # a malformed slot never breaks the push
-            continue
         ams_bits |= 1 << pos
         names[pos] = tr("Spool holder") if slot["box_id"] < 0 else "ACE %d" % (slot["box_id"] + 1)
         tray = {"id": str(index), "tag_uid": "0000000000000000"}

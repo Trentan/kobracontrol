@@ -423,10 +423,9 @@ def is_bridge_host(print_host):
 
 def _cancel_check(ctx):
     """ctx.cancelled as a function that never raises (an attribute or a method, depending on OrcaSlicer)."""
-    flag = getattr(ctx, "cancelled", None) or getattr(ctx, "canceled", None)
-
-    def cancelled():
+    def cancelled():   # read each time: an attribute changes after this check is made
         try:
+            flag = getattr(ctx, "cancelled", None) or getattr(ctx, "canceled", None)
             return bool(flag() if callable(flag) else flag)
         except Exception:
             return False
@@ -1850,7 +1849,8 @@ def _show_print_dialog(page, host, cancel_fn, data, rebuild=None):
     def refresher():   # slots or state changed on the printer (touchscreen, ACE) show up in the open dialog
         while not stop.is_set():
             asked = wanted.wait(DIALOG_REFRESH)
-            wanted.clear()
+            if asked:   # cleared only after a wait that saw it: a refresh asked right after a timeout is kept
+                wanted.clear()
             if stop.is_set():
                 return
             picked = switch[0]

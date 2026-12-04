@@ -63,7 +63,7 @@ def plate_source(path, plate_index=1):
                 raise kobra.KobraError(tr("the G-code is larger than 1 GB"))
             yield raw, size, {}
             return
-        plate = int(plate_index) if str(plate_index).isdigit() and int(plate_index) > 0 else 1
+        plate = int(plate_index) if str(plate_index).isdecimal() and int(plate_index) > 0 else 1
         with zipfile.ZipFile(raw) as z:
             try:
                 info = z.getinfo("Metadata/plate_%d.gcode" % plate)

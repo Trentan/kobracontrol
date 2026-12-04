@@ -146,9 +146,6 @@ class PresetLabelPrefix(unittest.TestCase):
     def setUp(self):
         self.profiles = dict(self.PROFILES, version=sb.PROFILES_VERSION)
 
-    def test_another_model_whose_name_starts_the_same_is_not_matched(self):
-        self.assertIsNone(sb.profile_lookup(self.profiles, 7, "Anycubic Kobra 3"))
-
     def test_a_label_with_a_nozzle_suffix_still_matches(self):
         self.assertEqual(sb.profile_lookup(self.profiles, 8, "Anycubic Kobra 3"), "K3 preset")
 

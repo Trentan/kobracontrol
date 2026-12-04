@@ -1,7 +1,7 @@
 // The Spoolman re-read timer: interval, paused while hidden, one read at a time, backoff, never while the user edits.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoRefresh, cleanEvery, nextDelayS } from '../../src/core/autorefresh.ts';
+import { autoRefresh, cleanEvery, nextDelayS, userBusy } from '../../src/core/autorefresh.ts';
 
 function fakeDoc() {
   const fns = new Set<() => void>();
@@ -75,4 +75,17 @@ test('off reads nothing; the setting is 0 or 10–300 s', async (t) => {
   const r = setup({ every: 0 }); t.after(() => { r.auto.stop(); mock.timers.reset(); });
   await r.tick(600); assert.equal(r.reads(), 0);
   assert.deepEqual([0, 10, 300, 45, 9, 301, '30', null, 2.5].map(cleanEvery), [0, 10, 300, 45, 30, 30, 30, 30, 30]);
+});
+
+test('userBusy: a focused field in a form or an open overlay; a field outside a form is not', () => {
+  const doc = (tagName: string | null, inForm: boolean, overlay: boolean) => ({
+    activeElement: tagName ? { tagName, closest: () => (inForm ? {} : null) } : null,
+    querySelector: () => (overlay ? {} : null),
+  }) as unknown as Document;
+  assert.equal(userBusy(doc('INPUT', true, false)), true);
+  assert.equal(userBusy(doc('SELECT', true, false)), true);
+  assert.equal(userBusy(doc('INPUT', false, false)), false);
+  assert.equal(userBusy(doc('BUTTON', true, false)), false);
+  assert.equal(userBusy(doc(null, false, true)), true);
+  assert.equal(userBusy(doc(null, false, false)), false);
 });
