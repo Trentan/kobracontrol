@@ -331,6 +331,7 @@ TEXT = {
     "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "a impressora em %s está no modo Anycubic Cloud, não no modo LAN. Na tela dela, ligue o modo LAN (Configurações > Rede > Modo LAN)",
     "the report could not be saved (%s)": "não foi possível salvar o relatório (%s)",
     'Kobra print setup done: the print starts once OrcaSlicer has uploaded it.': 'Configuração de impressão Kobra pronta: a impressão começa assim que o OrcaSlicer terminar de enviá-la.',
+    'Kobra print setup: the file is stored on the printer and not printed. Start it from Files in Kobra Control when the current print ends.': 'Configuração de impressão Kobra: o arquivo fica guardado na impressora e não é impresso. Inicie-o em Arquivos no Kobra Control quando a impressão atual terminar.',
     'Kobra print setup: cancelled, nothing was sent.': 'Configuração de impressão Kobra: cancelada, nada foi enviado.',
     'Kobra print setup: %s': 'Configuração de impressão Kobra: %s',
     "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'O Kobra Control configurou o perfil de impressora %s para enviar pelo Kobra Control, então Imprimir e Enviar do OrcaSlicer abrem a configuração de impressão Kobra. Salve o perfil para manter.',

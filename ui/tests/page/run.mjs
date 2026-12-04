@@ -3178,6 +3178,24 @@ test('print setup: busy printer locks the settings; refresh and live change; Esc
   eq(submits(), [{cancelled: true}], 'cancelled');
 `, { boot: PD });
 
+test('print setup before OrcaSlicer\'s upload, printer busy: Upload only stores the file, never prints', PD_HELP + `
+  await until(() => sent().some(m => m.ready), 'ready posted');
+  assert(byTest('upload-only') && visible(byTest('upload-only')), 'offered while busy');
+  assert(text(byTest('busy')).includes('start it from Files'), 'busy says what Upload only does: ' + text(byTest('busy')));
+  assert(byTest('print').disabled, 'Start print stays off');
+  const slots = JSON.parse(JSON.stringify(${JSON.stringify(PRINT_DATA.slots)}));
+  await post({slots, state: 'idle', can_print: true});
+  assert(!byTest('upload-only') && !byTest('print').disabled, 'idle again: a normal print, no Upload only');
+  await post({slots, state: 'printing', can_print: false});
+  await click(byTest('upload-only'));
+  eq(submits(), [{upload_only: true, printer: ''}], 'upload only, nothing else');
+  assert(!byTest('upload-only') && byTest('cancel').disabled, 'sent once');
+`, { boot: {mode: 'print', data: {...PRINT_DATA, printer: {...PRINT_DATA.printer, state: 'printing', can_print: false, upload_only: true}}} });
+test('print setup for a Print (no upload_only): busy offers no Upload only', PD_HELP + `
+  await until(() => sent().some(m => m.ready), 'ready posted');
+  assert(!byTest('upload-only') && byTest('print').disabled, 'only Cancel');
+  assert(text(byTest('busy')).includes('can’t change during a print'), 'the usual busy text');
+`, { boot: {mode: 'print', data: {...PRINT_DATA, printer: {...PRINT_DATA.printer, state: 'printing', can_print: false}}} });
 test('print setup: the printer card\'s select switches the job to another saved printer', PD_HELP + `
   await until(() => sent().some(m => m.ready), 'ready posted');
   const pickEl = byTest('printer-pick');

@@ -680,6 +680,8 @@ export const es: Record<MessageKey, string> = {
   'pd.blocked': "Cada filamento necesita una ranura utilizable de su material.",
   'pd.sending': "Enviando a la impresora…",
   'pd.busy': "La impresora está ocupada ({state}): los ajustes no pueden cambiar durante una impresión. Espere a que termine o cancele.",
+  'pd.busyUpload': "La impresora está ocupada ({state}). Suba el archivo ahora e inícielo desde Archivos cuando termine esta impresión, o cancele.",
+  'pd.uploadOnly': "Solo subir",
   'pd.settings': "Ajustes del complemento",
   'pd.settingsSent': "Los Ajustes de Kobra Control están abiertos en su pestaña; los verá al cerrar esta ventana.",
   'printdef.dialog': "Mostrar la preparación antes de enviar",

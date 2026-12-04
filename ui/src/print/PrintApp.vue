@@ -22,6 +22,7 @@ import { slotName } from './slots';
 interface Option { key: string; on: boolean; lock: '' | 'setting' | 'unsupported' }
 interface Data {
   printer: { name: string; host: string; state: string; can_print: boolean; model?: string;
+    /** Kobra print setup before OrcaSlicer's upload, printer busy: the file may be stored without printing. */ upload_only?: boolean;
     /** The saved printer in use and the ones to pick from (Settings > Printers; none: no choice). */ id?: string; choices?: { id: string; name: string; address?: string }[] };
   job: { name?: string; plate?: number; seconds?: number; grams?: number; metres?: number; thumbnail?: string };
   filaments: PdFilament[]; slots: PdSlot[]; trays: Record<string, number>; options: Option[];
@@ -99,6 +100,7 @@ watch(() => issueKey(choice.value.warnings), now => {
 });
 
 const busy = computed(() => !canPrintNow.value || switching.value);
+const uploadOnly = computed(() => !!D.printer.upload_only && !canPrintNow.value && !switching.value && !sent.value);
 const locked = computed(() => busy.value || sent.value);
 const blocked = computed(() => choice.value.blocking.length > 0);
 const canPrint = computed(() => !locked.value && !blocked.value && (!choice.value.warnings.length || acked.value));
@@ -116,6 +118,11 @@ function print() {
   sent.value = true;
   bridge.submit({ name: name.value, trays: { ...trays }, options: { ...options }, remember: remember.value, printer: printerId.value,
     acknowledged: choice.value.warnings.map(w => w.id), ...(autoFeed.value === null ? {} : { auto_feed: autoFeed.value }) });
+}
+function upload() {
+  if (!uploadOnly.value) return;
+  sent.value = true;
+  bridge.submit({ upload_only: true, printer: printerId.value });
 }
 const cancel = () => { if (!sent.value) bridge.submit({ cancelled: true }); };
 
@@ -197,7 +204,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
           <span v-for="s in slots" :key="s.tray" class="pd-sq" :data-empty="!s.usable || undefined" :style="s.usable ? { background: s.colour } : {}" :title="slotName(s) + (s.spool ? ' · ' + s.spool : '')" />
         </span>
       </div>
-      <OuiBanner v-if="busy && !switching" tone="warn" :title="t('pd.busy', { state: stateText })" role="status" data-test="busy" />
+      <OuiBanner v-if="busy && !switching" tone="warn" :title="t(D.printer.upload_only ? 'pd.busyUpload' : 'pd.busy', { state: stateText })" role="status" data-test="busy" />
     </section>
 
     <section class="pd-section" aria-labelledby="pd-o">
@@ -229,6 +236,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
         <template #icon><OuiIcon :icon="settingsIcon" :size="14" /></template></Button>
       <span class="pd-actions">
         <Button severity="secondary" :label="t('pd.cancel')" :disabled="sent" data-test="cancel" @click="cancel" />
+        <Button v-if="uploadOnly" :label="t('pd.uploadOnly')" data-test="upload-only" @click="upload" />
         <Button :severity="choice.warnings.length ? 'warn' : undefined" :disabled="!canPrint" :aria-describedby="why ? 'pd-why' : undefined" data-test="print"
                 :label="choice.warnings.length ? t('pd.printAnyway') : t('pd.print')" @click="print"><template #icon><OuiIcon :icon="play" :size="14" /></template></Button>
       </span>

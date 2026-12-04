@@ -713,6 +713,8 @@ export const pl: Record<PolishKey, string> = {
   'pd.blocked': 'Każdy filament potrzebuje użytecznego slotu ze swoim materiałem.',
   'pd.sending': 'Wysyłanie do drukarki…',
   'pd.busy': 'Drukarka jest zajęta ({state}): w trakcie wydruku nie można zmieniać ustawień. Poczekaj na koniec lub anuluj.',
+  'pd.busyUpload': 'Drukarka jest zajęta ({state}). Wyślij plik teraz i uruchom go w Plikach, gdy ten wydruk się skończy, lub anuluj.',
+  'pd.uploadOnly': 'Tylko wyślij',
   'pd.settings': 'Ustawienia wtyczki',
   'pd.settingsSent': 'Ustawienia Kobra Control są otwarte w jego karcie; zobaczysz je po zamknięciu tego okna.',
   'printdef.dialog': 'Pokaż przygotowanie wydruku przed wysłaniem',

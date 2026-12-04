@@ -652,6 +652,8 @@ export const de: Record<MessageKey, string> = {
   'pd.blocked': "Jedes Filament braucht einen nutzbaren Slot mit seinem Material.",
   'pd.sending': "Wird an den Drucker gesendet…",
   'pd.busy': "Der Drucker ist beschäftigt ({state}): Während eines Drucks lassen sich die Einstellungen nicht ändern. Warten Sie, bis er fertig ist, oder brechen Sie ab.",
+  'pd.busyUpload': "Der Drucker ist beschäftigt ({state}). Laden Sie die Datei jetzt hoch und starten Sie sie unter Dateien, wenn dieser Druck fertig ist, oder brechen Sie ab.",
+  'pd.uploadOnly': "Nur hochladen",
   'pd.settings': "Plugin-Einstellungen",
   'pd.settingsSent': "Die Einstellungen von Kobra Control sind in seinem Tab geöffnet; Sie sehen sie, sobald dieses Fenster geschlossen ist.",
   'printdef.dialog': "Druckeinrichtung vor dem Senden zeigen",

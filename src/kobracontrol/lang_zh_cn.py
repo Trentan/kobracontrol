@@ -331,6 +331,7 @@ TEXT = {
     "the printer at %s is in Anycubic Cloud mode, not LAN mode. On its screen, turn on LAN mode (Settings > Network > LAN mode)": "位于 %s 的打印机处于 Anycubic Cloud 模式，而不是局域网模式。请在打印机屏幕上开启局域网模式（设置 > 网络 > 局域网模式）",
     "the report could not be saved (%s)": "无法保存报告（%s）",
     'Kobra print setup done: the print starts once OrcaSlicer has uploaded it.': 'Kobra 打印设置完成：OrcaSlicer 上传完毕后即开始打印。',
+    'Kobra print setup: the file is stored on the printer and not printed. Start it from Files in Kobra Control when the current print ends.': 'Kobra 打印设置：文件已存入打印机，不会打印。当前打印结束后，请在 Kobra Control 的“文件”中开始打印。',
     'Kobra print setup: cancelled, nothing was sent.': 'Kobra 打印设置：已取消，未发送任何内容。',
     'Kobra print setup: %s': 'Kobra 打印设置：%s',
     "Kobra Control set the printer preset %s to send through Kobra Control, so OrcaSlicer's Print and Send open Kobra print setup. Save the preset to keep it.": 'Kobra Control 已将打印机预设 %s 设为通过 Kobra Control 发送，OrcaSlicer 的打印和发送会打开 Kobra 打印设置。保存预设即可保留。',
