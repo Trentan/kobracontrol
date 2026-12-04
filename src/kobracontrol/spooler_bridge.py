@@ -310,6 +310,8 @@ def slot_match(ctx, slot, spool):
         mine = preset_for_spool(ctx["presets"], spool, ctx["profiles"], ctx["label"])
         if mine and known.get(mine):
             name, source = mine, "spooler"
+    if not name and generic and generic not in fits and ranked:   # "Generic PETG" for a PET-CF spool: another material,
+        name, source = ranked[0]["name"], "generic"                 # its own preset first (CF, GF, ...)
     if not name and generic:
         name, source = generic, "generic"
     row = next((r for r in ranked if r["name"] == name), {})
