@@ -511,8 +511,8 @@ def bridge_plan():
     store, printer = get_store(), None
     if preset.name not in _bridge_done:   # once per preset per session: a bridge turned off in Settings stays off
         _bridge_done.add(preset.name)
-        if not store.effective()["bridge_enabled"]:
-            store.update({"bridge_enabled": True})
+        if not store.effective()["bridge_enabled"] and not bridged:   # a preset already on the bridge: the user's
+            store.update({"bridge_enabled": True})                    # switch decides (it may have been turned off)
         sync_bridge()
         # The Printer Agent is cleared: OrcaSlicer runs the preset's agent with printer agents off too
         # (GUI_App::switch_printer_agent), and a Moonraker one polls the print host, this bridge, without a key.
@@ -677,6 +677,11 @@ def sync_bridge(on_change=None):
     elif want and _bridge is None:
         try:
             bridge_key()   # made once here; requests only read it
+        except OSError as e:
+            _bridge_error = tr("the API key could not be saved (%s)") % (e.strerror or e)
+            log("upload bridge not started: %s" % _bridge_error)
+            return
+        try:
             _bridge = _make_bridge(cfg["bridge_port"], folder)
         except OSError as e:
             stopping = _stopping
@@ -785,8 +790,8 @@ def stop_bridge():
 
 
 def bridge_state():
-    cfg = get_store().effective()
-    return {"enabled": cfg["bridge_enabled"], "running": _bridge is not None, "port": _bridge.port if _bridge else cfg["bridge_port"],
+    cfg, running = get_store().effective(), _bridge   # one read: stop_bridge() may clear it meanwhile
+    return {"enabled": cfg["bridge_enabled"], "running": running is not None, "port": running.port if running else cfg["bridge_port"],
             "host": bridge.HOST, "key": bridge_key(create=cfg["bridge_enabled"]), "error": _bridge_error}
 
 

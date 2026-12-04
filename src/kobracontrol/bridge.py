@@ -49,6 +49,7 @@ DRAIN_MAX = 64 * 1024           # bytes of a refused request's body read before 
 PARTS_MAX = 16
 VERSION = {"api": "0.1", "server": "1.0.0", "text": "OctoPrint 1.0.0 (Kobra Control bridge)"}
 CHUNK = 64 * 1024
+STALE_PART_S = 3600.0          # an upload's temp file older than this was left by a crash
 CONNECTIONS_MAX = 8            # the page's long poll holds one; OrcaSlicer's requests and a reload the others
 
 
@@ -66,10 +67,13 @@ def new_key():
     return secrets.token_urlsafe(24)
 
 
-def read_key(folder):
+def read_key(folder, missing=""):
+    """The saved key; `missing` when there is no key file, "" when it can't be read (a transient error)."""
     try:
         with open(os.path.join(folder, KEY_FILE), encoding="ascii") as f:
             key = f.read().strip()
+    except FileNotFoundError:
+        return missing
     except (OSError, ValueError):
         return ""
     return key if re.fullmatch(r"[\w-]{20,}", key) else ""
@@ -91,8 +95,9 @@ def write_key(folder, key):
 
 
 def key_for(folder):
-    """The saved key, a new saved one when there is none."""
-    return read_key(folder) or write_key(folder, new_key())
+    """The saved key, a new saved one when there is no key file ("" when it is there but unreadable: kept)."""
+    key = read_key(folder, missing=None)
+    return write_key(folder, new_key()) if key is None else key
 
 
 # ---------------------------------------------------------------------- multipart, streamed
@@ -187,6 +192,8 @@ def parse_upload(rfile, length, boundary, open_file):
             _copy_part(body, delim, value.append, FIELD_MAX)
             fields[name] = b"".join(value).decode("utf-8", "replace")
         tail = body.read(2)
+        if len(tail) == 1:   # the delimiter ended 1 byte before a chunk boundary: the second byte is in the next read
+            tail += body.read(1)
         if tail == b"--":
             return fields, filename
         if tail != b"\r\n":
@@ -276,7 +283,8 @@ class Bridge:
     def start(self):
         for stale in glob.glob(os.path.join(glob.escape(self.work_dir), "bridge-*.part")):   # left by a crash
             try:
-                os.remove(stale)
+                if time.time() - os.path.getmtime(stale) > STALE_PART_S:   # not a bridge restarted mid-upload
+                    os.remove(stale)
             except OSError:
                 pass
         bridge = self
@@ -385,7 +393,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._refuse(401, tr("API key missing: copy it from Kobra Control > Settings > Upload bridge"))
             return False
         expected = (owner.key() or "").encode()
-        if not expected or not hmac.compare_digest(key, expected):
+        if not expected:   # the plugin's own key can't be read right now: not the client's fault
+            self._refuse(503, tr("the upload bridge's API key can't be read; try again, or make a new one in Kobra Control > Settings > Upload bridge"))
+            return False
+        if not hmac.compare_digest(key, expected):
             owner.limiter.wrong_key()
             self._refuse(403, tr("invalid API key: copy it from Kobra Control > Settings > Upload bridge"))
             return False

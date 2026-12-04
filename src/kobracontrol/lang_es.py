@@ -338,4 +338,6 @@ TEXT = {
     'This works in the Kobra Control tab.': 'Esto funciona en la pestaña Kobra Control.',
     'locked for a minute after several wrong API keys; check the key in the printer preset, then try again': 'bloqueado durante un minuto tras varias claves de API incorrectas; revisa la clave en el perfil de la impresora y vuelve a intentarlo',
     'API key missing: copy it from Kobra Control > Settings > Upload bridge': 'falta la clave de API: cópiala en Kobra Control > Ajustes > Puente de subida',
+    "the upload bridge's API key can't be read; try again, or make a new one in Kobra Control > Settings > Upload bridge": 'no se puede leer la clave de API del puente de subida; vuelve a intentarlo o crea una nueva en Kobra Control > Ajustes > Puente de subida',
+    'the API key could not be saved (%s)': 'no se pudo guardar la clave de API (%s)',
 }

@@ -251,6 +251,36 @@ class Automagic(test_plugin.Base):
         self.assertEqual((orca.printer_calls, orca.process_calls), ([], []))
         self.assertFalse(plugin.get_store().effective()["bridge_enabled"])
 
+    def test_a_bridge_turned_off_stays_off_in_a_new_session(self):
+        """A preset already on the bridge, the bridge off in Settings, a new session (Automagic's memory is per
+        process): the user's switch decides."""
+        plugin.get_store().update({"bridge_enabled": False})
+        self.preset.update({"host_type": "octoprint", "print_host": "127.0.0.1:%d" % self.port,
+                            "printhost_apikey": plugin.bridge_key()})
+        plugin._bridge_done.clear()
+        plugin.bridge_plan()
+        self.assertFalse(plugin.get_store().effective()["bridge_enabled"])
+        self.assertIsNone(plugin._bridge)
+
+    def test_a_key_that_cant_be_saved_is_not_a_port_error(self):
+        plugin.get_store().update({"bridge_enabled": True})
+        with mock.patch.object(plugin, "bridge_key", side_effect=PermissionError(13, "Permission denied")):
+            plugin.sync_bridge()
+        self.assertIsNone(plugin._bridge)
+        self.assertIn("API key could not be saved", plugin.bridge_state()["error"])
+        self.assertNotIn("port", plugin.bridge_state()["error"])
+
+    def test_bridge_state_reads_the_bridge_once(self):
+        """stop_bridge() on another thread may clear _bridge between two reads: bridge_state reads it once."""
+        import ast
+        import inspect
+        tree = ast.parse(inspect.getsource(plugin.bridge_state).strip())
+        self.assertEqual(sum(isinstance(n, ast.Name) and n.id == "_bridge" for n in ast.walk(tree)), 1)
+        plugin.get_store().update({"bridge_enabled": True})
+        plugin.sync_bridge()
+        state = plugin.bridge_state()
+        self.assertEqual((state["running"], state["port"]), (True, plugin._bridge.port))
+
     def test_a_saved_bridge_preset_loses_its_printer_agent(self):
         """A preset saved on the bridge with a Printer Agent (moonraker, kobracontrol): OrcaSlicer runs that agent with
         printer agents off too, and a Moonraker one polls the bridge without a key. Cleared when it is selected."""

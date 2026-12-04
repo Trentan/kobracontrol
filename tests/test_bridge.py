@@ -138,6 +138,37 @@ class Server(unittest.TestCase):
         self.assertEqual((status, data["done"]), (201, True))
         self.assertEqual(len(self.calls), 1)
 
+    def test_every_size_near_a_chunk_boundary_is_accepted(self):
+        """The closing "--" may straddle two reads when the delimiter ends 1 byte before a read chunk's end (with
+        OrcaSlicer's fields first, a file of CHUNK - 391 bytes did). Every size around a chunk is parsed."""
+        import io
+        for size in range(bridge.CHUNK - 600, bridge.CHUNK + 50):
+            body, out = orca_body(data=b"G" * size), io.BytesIO()
+            bridge.parse_upload(io.BufferedReader(io.BytesIO(body)), len(body), BOUNDARY.encode(), lambda: out)
+            self.assertEqual(len(out.getvalue()), size)
+        status, _, _ = self.request("POST", "/api/files/local", orca_body(data=b"G" * (bridge.CHUNK - 391)))
+        self.assertEqual(status, 201)
+
+    def test_an_unreadable_key_is_not_the_clients_fault(self):
+        self.bridge.key = lambda: ""
+        for _ in range(bridge.WRONG_KEYS_PER_MINUTE + 2):
+            self.assertEqual(self.request("GET", "/api/version")[0], 503)
+        self.bridge.key = lambda: KEY
+        self.assertEqual(self.request("GET", "/api/version")[0], 200)   # not locked
+
+    def test_a_restart_keeps_a_live_uploads_temp_file(self):
+        live = os.path.join(self.work, "bridge-live.part")
+        old = os.path.join(self.work, "bridge-old.part")
+        for path in (live, old):
+            with open(path, "wb") as f:
+                f.write(b"x")
+        os.utime(old, (time.time() - bridge.STALE_PART_S - 60,) * 2)
+        self.bridge.stop()
+        self.bridge = bridge.Bridge(0, lambda: KEY, self.on_upload, self.work, log=lambda m: None).start()
+        self.port = self.bridge.port
+        self.assertTrue(os.path.exists(live))
+        self.assertFalse(os.path.exists(old))
+
     def test_unserved_paths_answer_404_before_the_key(self):
         for key in (None, "wrong"):
             self.assertEqual(self.request("GET", "/server/info", key=key)[0], 404, key)
@@ -241,6 +272,13 @@ class Key(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, bridge.KEY_FILE)).st_mode), 0o600)
         self.assertNotEqual(bridge.write_key(folder, bridge.new_key()), key)
         self.assertEqual(sorted(os.listdir(folder)), [bridge.KEY_FILE])   # replaced in place, no temp file left
+
+    def test_an_unreadable_key_file_is_kept(self):   # only a missing file makes a new key
+        folder = tempfile.mkdtemp()
+        key = bridge.key_for(folder)
+        with mock.patch("builtins.open", side_effect=PermissionError("busy")):
+            self.assertEqual(bridge.key_for(folder), "")
+        self.assertEqual(bridge.key_for(folder), key)
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, bridge.KEY_FILE)).st_mode), 0o600)
 
