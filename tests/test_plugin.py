@@ -34,6 +34,8 @@ import kobra  # noqa: E402
 import plugin  # noqa: E402
 import service  # noqa: E402
 
+plugin.GUIDE_AFTER_INSTALL = False   # tests/test_wizard.py turns the after-install guide on where it tests it
+
 pa = orca.printer_agent
 real_read_json = plugin.spooler_bridge.read_json
 
@@ -146,7 +148,8 @@ class Registration(unittest.TestCase):
         plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
         plugin.KobraControl().register_capabilities()
         self.assertEqual(orca.registered, [plugin.KobraAgent, plugin.KobraControlPage, plugin.KobraPrintSetup,
-                                           plugin.CheckConnection, plugin.SyncSlotsToProject, plugin.FindCertificate])
+                                           plugin.CheckConnection, plugin.SyncSlotsToProject, plugin.FindCertificate,
+                                           plugin.SetUpKobraControl])
         perms = orca.permissions[-1]
         self.assertTrue(perms["threading"])
         self.assertTrue(perms["tools"])   # project colours and slot count where OrcaSlicer has orca.host.tools

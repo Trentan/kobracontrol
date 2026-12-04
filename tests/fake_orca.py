@@ -65,7 +65,8 @@ class FakeWindow:
     def __init__(self, on_message, on_submit, answer):
         self.on_message, self.on_submit, self.answer, self.open, self.posted = on_message, on_submit, answer, True, []
         on_message({"ready": True})
-        on_submit(answer)
+        if on_submit is not None:   # the print setup window answers; the setup guide (wizard.py) has no submit
+            on_submit(answer)
 
     def is_open(self):
         return self.open

@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "kobracontrol"
-MODULES = ("filmatch", "projectsync", "pagehost", "lang_pt_br", "lang_es", "lang_de", "lang_zh_cn", "lang_pl", "i18n", "profiles", "aes", "mqtt", "certs", "kobra", "locate", "ace", "bambu", "fmp4", "camera", "spoolman", "requirements", "printsetup", "filelock", "settings", "spooler_bridge", "peers", "usage", "files", "stockview", "connection", "gcode_check", "bridge", "jobs", "locating", "cloud", "checkup", "diagnostics", "service")  # dependency order
+MODULES = ("filmatch", "projectsync", "pagehost", "mesh", "wizard", "lang_pt_br", "lang_es", "lang_de", "lang_zh_cn", "lang_pl", "i18n", "profiles", "aes", "mqtt", "certs", "kobra", "locate", "guide", "ace", "bambu", "fmp4", "camera", "spoolman", "requirements", "printsetup", "filelock", "settings", "spooler_bridge", "peers", "usage", "files", "stockview", "connection", "gcode_check", "bridge", "jobs", "locating", "cloud", "checkup", "diagnostics", "service")  # dependency order
 
 # WebView2 (OrcaSlicer on Windows) takes at most 2 MiB of base64 = 1,572,864 bytes of page; keep 10% for the boot data
 PAGE_MAX = int(1_572_864 * 0.9)
@@ -54,6 +54,26 @@ def strip_comments(source):
     return "".join(lines)
 
 
+def strip_docstrings(source):
+    """source without its docstrings (module, class and function), every line kept where it was: a docstring becomes
+    a bare string of the same number of lines, so a traceback's line numbers still match the repository."""
+    tree = ast.parse(source)
+    lines = re.split(r"(?<=\n)", source)   # ast counts "\n" lines only (splitlines would also split on \x0c, \u2028, ...)
+    spans = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                spans.append(first)
+    for doc in sorted(spans, key=lambda n: n.lineno, reverse=True):
+        start, end = doc.lineno - 1, doc.end_lineno - 1   # ast's column offsets count UTF-8 bytes
+        head = lines[start].encode("utf-8")[:doc.col_offset].decode("utf-8")
+        tail = lines[end].encode("utf-8")[doc.end_col_offset:].decode("utf-8")
+        keep = "\n" * (end - start)
+        lines[start:end + 1] = [head + '""' + keep + tail if end > start else head + '""' + tail]
+    return "".join(lines)
+
+
 def wheel_files(project):
     """{path inside the wheel: bytes}, without the dist-info."""
     version = project["version"]
@@ -71,6 +91,8 @@ def wheel_files(project):
     files = {}
     for name, text in sources.items():
         text = strip_comments(relative_imports(text)) if name != "_assets" else text
+        # Docstrings are for the repository: the wheel carries none (no code reads __doc__), line numbers kept
+        text = strip_docstrings(text) if name != "_assets" else text
         ast.parse(text, name + ".py")   # syntax check only
         files["kobracontrol/%s.py" % name] = text.encode("utf-8")
     files["kobracontrol/app.html"] = page.encode("utf-8")   # the compiled Vue page (ui/, npm run build), as a plain file

@@ -4,9 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-04
+
+### Added
+
+- **A setup guide.** Right after a new install (and only then: nothing changes for people who already use Kobra Control), a short guide opens in a window of its own: find your printer on the local network or type its address, check the connection, turn on Print and Send from OrcaSlicer, and see whether Spooler is there for your Spoolman spools. Open it again any time from Plugins > Run > **Set up Kobra Control** or Settings > General > **Setup guide**. In every language.
+- **Works with the other plugins.** Kobra Control now tells the other bloodf plugins in the same OrcaSlicer (Spooler, U1 Control) which printers it holds on the local network, through the shared plugin mesh (Orca UI foundation 5.20 and 5.21). The presence file older Spooler versions read stays as it was; with two OrcaSlicer windows only one writes it.
+
 ### Changed
 
 - The wheel's size cap goes from 775,000 to 791,000 bytes, to make room for the shared start wizard that comes next.
+
 
 ## [0.23.14] - 2026-12-04
 
