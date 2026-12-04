@@ -364,7 +364,7 @@ def _bridge_upload(path, filename, plate_index, start):
         raise bridge.Refused(503, str(e)) from None
     setup = take_setup(printsetup.read_setup(path))   # an Upload (no print) drops the choice too
     if setup is not None and setup.get("upload_only"):   # chosen while the printer printed: stored, never started
-        return svc.bridge_upload(path, filename, plate_index, False, get_store().effective())
+        return svc.bridge_upload(path, filename, plate_index, False, get_store().effective(), host=setup.get("host"))
     if setup is not None and start:   # Kobra print setup chose the slots: print with them now, no Start in the tab
         return _print_setup_job(svc, path, filename, setup)
     return svc.bridge_upload(path, filename, plate_index, start, get_store().effective())
@@ -395,6 +395,7 @@ def keep_setup(choice):
         _setups[key] = {**choice, "at": now}
     folder = _storage()
     if folder:
+        _prune_setups(os.path.join(folder, SETUPS_DIR), now)
         try:
             os.makedirs(os.path.join(folder, SETUPS_DIR), exist_ok=True)
             data = {**{k: v for k, v in choice.items() if k != "remember"}, "at": now}
@@ -403,6 +404,21 @@ def keep_setup(choice):
         except (OSError, TypeError, ValueError) as e:   # this window's own bridge still has it in memory
             log("print setup not shared with other windows (%s)" % e)
     return key
+
+
+def _prune_setups(folder, now):
+    """Remove the choices nobody took (an upload cancelled, another window closed) once older than SETUP_TTL."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            if name.endswith(".json") and now - os.path.getmtime(path) > SETUP_TTL:
+                os.remove(path)
+        except OSError:
+            pass
 
 
 def _setup_from_file(key):
@@ -796,7 +812,9 @@ def to_pages(message, tab=None):
     and to the tab (tab: its post_message)."""
     running = _bridge
     pages = running.pages if running is not None else None
-    if pages is not None and pages.channel.push(message):
+    bridge_ = message.get("bridge") if message.get("type") == "config" else None
+    out = {**message, "bridge": {**bridge_, "key": ""}} if isinstance(bridge_, dict) else message   # never the key there
+    if pages is not None and pages.channel.push(out):
         return
     rid = message.get("id") if message.get("type") == "reply" else None
     if isinstance(rid, str) and rid.startswith(pagehost.REPLY_PREFIX):   # the bridge stopped: that page is gone
@@ -2578,6 +2596,13 @@ class FindCertificate(orca.script.ScriptPluginCapabilityBase):
 @orca.plugin
 class KobraControl(orca.base):
     def register_capabilities(self):
+        settings.WRITES_ALLOWED = False   # nothing is written before the permissions are asked for
+        try:
+            self._register()
+        finally:
+            settings.WRITES_ALLOWED = True
+
+    def _register(self):
         _storage()
         hosts = known_hosts()
         _granted.update(hosts)

@@ -113,6 +113,26 @@ class LedgerStore:
     def __init__(self, path, log=print):
         self.path, self.log = path, log
 
+    def owner_path(self, owner):
+        """The file a window holds while it lives (filelock.hold), so its booking claims are known to be live."""
+        safe = "".join(c for c in str(owner) if c.isalnum())[:64] or "unknown"
+        return os.path.join(os.path.dirname(self.path) or ".", "usage_owners", safe + ".lock")
+
+    def prune_owners(self):
+        """Remove the files of windows that are gone (nobody holds them)."""
+        folder = os.path.dirname(self.owner_path("x"))
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return
+        for name in names:
+            path = os.path.join(folder, name)
+            if name.endswith(".lock") and not filelock.alive(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
     def load(self):
         """(jobs, unconfirmed, notice, acknowledged). A file that can't be read is set aside, never overwritten."""
         try:
@@ -217,10 +237,15 @@ class Ledger:
         self._base = {"jobs": {}, "unconfirmed": set(), "acknowledged": set()}
         self._held = {"jobs": set(), "unconfirmed": set(), "acknowledged": set()}
         if store is not None:
+            # Held while this window lives: another window sees its claims as live, never as left by a crash.
+            store.prune_owners()
+            self._owner_lock = filelock.hold(store.owner_path(self.owner))
             jobs, self.unconfirmed, self.restore_notice, self.acknowledged = store.load()
             self._base = self._ids(jobs, map(_with_id, self.unconfirmed), self.acknowledged)
             self._held = {k: set(v) for k, v in self._base.items()}
-            for job in jobs:
+            live = [j for j in jobs if j.claimed_by and filelock.alive(store.owner_path(j.claimed_by))]
+            self._held["jobs"] -= {j.id for j in live}   # another live window is booking these: left to it, kept on disk
+            for job in (j for j in jobs if j not in live):
                 for slot, grams in sorted(job.sending.items()):   # closed or crashed during this call
                     self.unconfirmed.append(_unconfirmed(job, slot, job.per_slot.pop(slot, grams),
                                                          tr("OrcaSlicer closed while this was being recorded")))
@@ -265,7 +290,11 @@ class Ledger:
             {i for i, j in theirs.items() if j.claimed_by not in (None, self.owner, base.get(i))}
         self.jobs = {k: j for k, j in self.jobs.items() if j.id not in self._lost}
         self._held["jobs"] |= {j.id for j in self.jobs.values()}
-        foreign = sorted((j for j in disk_jobs if j.id not in self._held["jobs"]), key=lambda j: j.created)
+        # another window's jobs, and every job another window has claimed (being booked there): kept as they are
+        ours = {j.id for j in self.jobs.values()}
+        foreign = sorted((j for j in disk_jobs if j.id not in ours and (j.id not in self._held["jobs"]
+                                                                        or j.claimed_by not in (None, self.owner))),
+                         key=lambda j: j.created)
         # One printer prints one file once: a send of the same file from another window replaces the older job (as a
         # second send does in one window), so the print is booked once. A job being booked is never replaced.
         newest = {}
@@ -318,6 +347,7 @@ class Ledger:
         with self.lock:
             self.seen[host] = time.monotonic()
             changed = False
+            taken = []
             for key, job in list(self.jobs.items()):
                 if job.host != host or job.retry_at is not None or job.booking:
                     continue
@@ -329,9 +359,17 @@ class Ledger:
                     if outcome == "book":   # stays saved until booked: a restart now leaves it unconfirmed
                         job.booking, job.claimed_by = True, self.owner
                         self.jobs[("booking", job.id)] = job
+                    taken.append(key)
                     out.append((job, outcome))
-            if changed:   # a status sample every few seconds rewrites the file only when something changed
-                self._save()   # claims the jobs to book: one another window removed or claimed first is skipped
+            # a status sample every few seconds rewrites the file only when something changed; the save claims the
+            # jobs to book (one another window removed or claimed first is skipped)
+            if changed and not self._save():   # not saved: nothing is handed out; the next sample tries again
+                for key, (job, outcome) in zip(taken, out):
+                    self.jobs.pop(("booking", job.id), None)
+                    job.booking, job.claimed_by = False, None
+                    self.jobs[key] = job
+                return []
+            if changed:
                 out = [(job, outcome) for job, outcome in out if job.id not in self._lost]
         return out
 
@@ -339,14 +377,19 @@ class Ledger:
         """Jobs whose remaining slots may be tried again (nothing was written for them)."""
         now = time.time() if now is None else now
         with self.lock:
-            ready = [(k, j) for k, j in self.jobs.items() if j.retry_at is not None and j.retry_at <= now]
-            for key, job in ready:
+            ready = [(k, j, j.retry_at) for k, j in self.jobs.items() if j.retry_at is not None and j.retry_at <= now]
+            for key, job, _ in ready:
                 del self.jobs[key]
                 job.retry_at = None
                 job.booking, job.claimed_by = True, self.owner
                 self.jobs[("booking", job.id)] = job
-            self._save()
-            return [j for _, j in ready if j.id not in self._lost]
+            if not self._save():   # the claim isn't saved: nothing is handed out; tried again next time
+                for key, job, at in ready:
+                    self.jobs.pop(("booking", job.id), None)
+                    job.retry_at, job.booking, job.claimed_by = at, False, None
+                    self.jobs[key] = job
+                return []
+            return [j for _, j, _ in ready if j.id not in self._lost]
 
     def retry_later(self, job, now=None):
         job.retry_at = (time.time() if now is None else now) + RETRY_AFTER
@@ -361,7 +404,8 @@ class Ledger:
         stays) when that can't be saved."""
         with self.lock:
             job.sending[slot] = grams
-            if self._save():
+            # saved, and still this window's in the file (the merge didn't drop it: another window removed or took it)
+            if self._save() and job.id not in self._lost:
                 job.per_slot.pop(slot, None)   # under the lock: a save from another thread may be reading it
                 return True
             job.sending.pop(slot, None)
@@ -521,7 +565,12 @@ class UsageMixin:
     def track(self, host, view):
         """One status sample of printer `host` (a `State.view()`): follow its jobs, book the finished ones.
         Call it on every status update, whether the page is open or not."""
-        for job, outcome in self.ledger.observe(printer_ident(host), self._cloud_state(host, view), view.get("filename")):
+        before = self.ledger.save_error
+        settled = self.ledger.observe(printer_ident(host), self._cloud_state(host, view), view.get("filename"))
+        if self.ledger.save_error and self.ledger.save_error != before:   # said once, not on every sample
+            self.log("kobracontrol: " + self.ledger.save_error)
+            self._notice("Kobra Control " + self.ledger.save_error + ".")
+        for job, outcome in settled:
             job.model = str(view.get("model") or "")   # for Spooler's print history (_share_print)
             self._settle(job, outcome)
 

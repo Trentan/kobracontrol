@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import time
+import types
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -237,11 +238,14 @@ class JobsMixin:
     # the tab, so nothing starts without the user at the plugin. -----------------------------------------------------
     bridge_pending = {}   # host -> {"id", "name", "host", "size", "task", "at"}: one waiting print per printer
 
-    def bridge_upload(self, path, filename, plate_index, start, task):
-        """bridge.Bridge's on_upload: the file to the selected printer through Send's own path; with `start`, refused
-        unless the printer is idle, then kept as that printer's pending print. Returns OrcaSlicer's answer."""
+    def bridge_upload(self, path, filename, plate_index, start, task, host=None):
+        """bridge.Bridge's on_upload: the file to the selected printer through Send's own path (host: another printer,
+        the one Kobra print setup chose); with `start`, refused unless the printer is idle, then kept as that
+        printer's pending print. Returns OrcaSlicer's answer."""
         with self.lock:
             target = self.target
+        if host:
+            target = types.SimpleNamespace(host=host)
         if target is None or not target.host:
             raise bridge.Refused(503, tr("no Anycubic printer selected in Kobra Control; nothing was sent"))
         name = remote_name(filename)

@@ -4,6 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.13] - 2026-12-04
+
+### Fixed
+
+- **Opening a second OrcaSlicer window no longer interrupts the first one's Spoolman booking.** It took the first window's booking in progress for one left by a crash, listed it to check and dropped it. Each window now marks itself as alive, so only a closed or crashed window's bookings are recovered.
+- **Nothing is booked in Spoolman unless it was saved first.** If the print ledger couldn't be saved (another window busy with it, a full disk), or another window had already taken the print, the booking now waits instead of going ahead; a failed save is said once.
+- **Upload only goes to the printer chosen in Kobra print setup**, not whichever printer is selected when OrcaSlicer's upload arrives.
+- **A settings file that can't be read for a moment is no longer set aside** (with your settings reset); only a damaged one is, and never while the plugin is starting up, before OrcaSlicer has granted its permissions.
+- Print setup choices nobody took are removed after 15 minutes.
+- The page in OrcaSlicer's Device tab no longer receives the upload bridge's API key when the Kobra Control tab's settings are refreshed.
+
 ## [0.23.12] - 2026-12-04
 
 ### Fixed
