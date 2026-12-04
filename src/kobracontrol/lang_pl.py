@@ -338,4 +338,6 @@ TEXT = {
     'This works in the Kobra Control tab.': 'To działa w karcie Kobra Control.',
     'locked for a minute after several wrong API keys; check the key in the printer preset, then try again': 'zablokowano na minutę po kilku błędnych kluczach API; sprawdź klucz w profilu drukarki i spróbuj ponownie',
     'API key missing: copy it from Kobra Control > Settings > Upload bridge': 'brak klucza API: skopiuj go z Kobra Control > Ustawienia > Mostek wysyłania',
+    "the upload bridge's API key can't be read; try again, or make a new one in Kobra Control > Settings > Upload bridge": 'nie można odczytać klucza API mostka wysyłania; spróbuj ponownie lub utwórz nowy w Kobra Control > Ustawienia > Mostek wysyłania',
+    'the API key could not be saved (%s)': 'nie udało się zapisać klucza API (%s)',
 }
