@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.12] - 2026-12-04
+
+### Fixed
+
+- **A PET-CF spool is reported as a PET-CF preset again**, not plain PETG. 0.23.10's shared filament matching took any PETG-family preset for PET-CF; a carbon-fibre (or glass-fibre) spool now gets a preset of its own filler first, and only falls back to the family's Generic preset when there is none. Shared Orca UI foundation 5.19.8.
+
 ## [0.23.11] - 2026-12-04
 
 ### Added
