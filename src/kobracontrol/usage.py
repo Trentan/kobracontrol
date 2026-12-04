@@ -15,6 +15,7 @@ the restart if kobracontrol sees it printing again; seen finished, or another fi
 can't tell that print from a later one).
 """
 
+import contextlib
 import json
 import os
 import threading
@@ -22,6 +23,7 @@ import time
 import uuid
 
 import ace
+import filelock
 import settings
 import spoolman as sm
 from i18n import tr
@@ -68,6 +70,7 @@ class Job:
         self.restored = False     # read back from disk and not observed since
         self.sending = {}         # slot -> grams whose Spoolman call may be in flight
         self.booking = False      # taken out to be booked (still saved until that ends)
+        self.claimed_by = None    # the Ledger (window) booking it, so another window sharing the file skips it
 
     @property
     def key(self):
@@ -79,7 +82,8 @@ class Job:
                 "bindings": None if self.bindings is None else {str(h): s for h, s in self.bindings.items()},
                 "printer_name": self.printer_name, "others": self.others, "spoolman_url": self.spoolman_url, "report": self.report,
                 "created": self.created, "armed": self.armed, "saw_other": self.saw_other, "retry_at": self.retry_at,
-                "sending": {str(h): g for h, g in self.sending.items()}, "booking": self.booking}
+                "sending": {str(h): g for h, g in self.sending.items()}, "booking": self.booking,
+                "claimed_by": self.claimed_by}
 
     @classmethod
     def from_dict(cls, d):
@@ -94,6 +98,7 @@ class Job:
         job.retry_at = float(d["retry_at"]) if d.get("retry_at") is not None else None
         job.sending = slots(d.get("sending"))
         job.booking = bool(d.get("booking"))
+        job.claimed_by = d.get("claimed_by")
         job.restored = True
         return job
 
@@ -138,6 +143,26 @@ class LedgerStore:
                              "meanwhile")) % (bad_entries, self.path))
         return jobs, unconfirmed[-MAX_UNCONFIRMED:], "; ".join(notes), acknowledged
 
+    def read(self):
+        """(jobs, unconfirmed, acknowledged) as the file holds them now, for merging a save with what another window
+        wrote; nothing when it can't be read (a broken file was already set aside by load)."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return [], [], []
+        if not isinstance(data, dict) or data.get("version") != LEDGER_VERSION:
+            return [], [], []
+        jobs = []
+        for entry in data.get("jobs") if isinstance(data.get("jobs"), list) else []:
+            try:
+                jobs.append(Job.from_dict(entry))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+        entries = lambda k: [_with_id(u) for u in data.get(k) or () if isinstance(u, dict)] \
+            if isinstance(data.get(k), list) else []  # noqa: E731
+        return jobs, entries("unconfirmed"), entries("acknowledged")
+
     def _set_aside(self, why):
         aside = "%s.bad-%d" % (self.path, int(time.time()))
         try:
@@ -147,25 +172,29 @@ class LedgerStore:
         return tr("the print ledger was %s; it was kept as %s and not used. Check Spoolman for prints that "
                   "finished meanwhile.") % (why, aside)
 
-    def save(self, jobs, unconfirmed, acknowledged=()):
-        """Raises OSError when the file can't be written."""
+    def save(self, jobs, unconfirmed, acknowledged=(), merge=None):
+        """Raises OSError when the file can't be written. merge(jobs, unconfirmed, acknowledged) of the file as it is
+        now returns what to write instead, read and written under the file lock other windows take too."""
         folder = os.path.dirname(self.path) or "."
         os.makedirs(folder, exist_ok=True)
-        tmp = os.path.join(folder, ".%s.%d.tmp" % (os.path.basename(self.path), threading.get_ident()))
-        doc = {"version": LEDGER_VERSION, "jobs": [j.to_dict() for j in jobs], "unconfirmed": unconfirmed,
-               "acknowledged": list(acknowledged)}
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(doc, f, separators=(",", ":"))
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, self.path)
-        except OSError:
+        tmp = filelock.tmp_name(self.path)
+        with filelock.locked(self.path) if merge is not None else contextlib.nullcontext():   # a merge reads too
+            if merge is not None:
+                jobs, unconfirmed, acknowledged = merge(*self.read())
+            doc = {"version": LEDGER_VERSION, "jobs": [j.to_dict() for j in jobs], "unconfirmed": unconfirmed,
+                   "acknowledged": list(acknowledged)}
             try:
-                os.remove(tmp)
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(doc, f, separators=(",", ":"))
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.path)
             except OSError:
-                pass
-            raise
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise
 
 
 class Ledger:
@@ -178,13 +207,23 @@ class Ledger:
         self.seen = {}            # host -> time.monotonic() of the last observation
         self.save_error = ""
         self.restore_notice = ""
+        self._lost = set()
+        # Other windows share the file: a save merges with it. `_base` is what the file held at this Ledger's last
+        # read or write (job id -> claim; entry ids), `_held` every id this Ledger ever had, so an entry it dropped
+        # stays dropped and one only another window knows is kept.
+        self.owner = uuid.uuid4().hex
+        self._base = {"jobs": {}, "unconfirmed": set(), "acknowledged": set()}
+        self._held = {"jobs": set(), "unconfirmed": set(), "acknowledged": set()}
         if store is not None:
             jobs, self.unconfirmed, self.restore_notice, self.acknowledged = store.load()
+            self._base = self._ids(jobs, map(_with_id, self.unconfirmed), self.acknowledged)
+            self._held = {k: set(v) for k, v in self._base.items()}
             for job in jobs:
                 for slot, grams in sorted(job.sending.items()):   # closed or crashed during this call
                     self.unconfirmed.append(_unconfirmed(job, slot, job.per_slot.pop(slot, grams),
                                                          tr("OrcaSlicer closed while this was being recorded")))
                 job.sending = {}
+                job.claimed_by = None
                 key = ("retry", job.id) if job.retry_at is not None else ("restored", job.id) if job.booking else job.key
                 job.booking = False   # read back mid-booking: waits again, and restored + armed decides it
                 if job.per_slot:
@@ -193,16 +232,54 @@ class Ledger:
             self._save()
 
     def _save(self):   # caller holds self.lock (or is __init__)
-        """Write the ledger; False when it couldn't be (the change stays in memory, and is reported)."""
+        """Write the ledger, merged with what other windows saved meanwhile; False when it couldn't be (the change
+        stays in memory, and is reported). Jobs another window removed or is booking are dropped here too, their
+        ids left in self._lost."""
+        self._lost = set()
         if self.store is None:
             return True
+        self._written = self._base
         try:
-            self.store.save(list(self.jobs.values()), self.unconfirmed, self.acknowledged)
+            self.store.save(list(self.jobs.values()), self.unconfirmed, self.acknowledged, merge=self._merge)
         except OSError as e:
             self.save_error = tr("can't save the print ledger (%s); pending prints won't survive a restart") % e
             return False
+        self._base = self._written
         self.save_error = ""
         return True
+
+    @staticmethod
+    def _ids(jobs, unconfirmed, acknowledged):
+        return {"jobs": {j.id: j.claimed_by for j in jobs}, "unconfirmed": {u.get("id") for u in unconfirmed},
+                "acknowledged": {u.get("id") for u in acknowledged}}
+
+    def _merge(self, disk_jobs, disk_unconfirmed, disk_acknowledged):   # caller holds self.lock and the file lock
+        """What to write: this Ledger's entries, less those another window removed since this one last read the
+        file (and jobs another window claimed for booking), plus the entries only another window has."""
+        old = self._base
+        self._base = self._ids(disk_jobs, disk_unconfirmed, disk_acknowledged)   # if the write fails
+        theirs, base = {j.id: j for j in disk_jobs}, old["jobs"]
+        self._lost = {i for i in base if i not in theirs} | \
+            {i for i, j in theirs.items() if j.claimed_by not in (None, self.owner, base.get(i))}
+        self.jobs = {k: j for k, j in self.jobs.items() if j.id not in self._lost}
+        self._held["jobs"] |= {j.id for j in self.jobs.values()}
+        mine = list(self.jobs.values())
+        foreign = sorted((j for j in disk_jobs if j.id not in self._held["jobs"]), key=lambda j: j.created)
+        jobs = foreign[max(0, len(foreign) + len(mine) - MAX_JOBS):] + mine
+        self.unconfirmed, unconfirmed = self._merged(old, "unconfirmed", self.unconfirmed, disk_unconfirmed,
+                                                     MAX_UNCONFIRMED)
+        self.acknowledged, acknowledged = self._merged(old, "acknowledged", self.acknowledged, disk_acknowledged,
+                                                       MAX_ACKNOWLEDGED)
+        self._written = self._ids(jobs, unconfirmed, acknowledged)
+        return jobs, unconfirmed, acknowledged
+
+    def _merged(self, old, kind, mine, disk, cap):
+        """(this Ledger's entries still valid, entries to write) for the unconfirmed or acknowledged list."""
+        on_disk, base = {u["id"] for u in disk}, old[kind]
+        mine = [u for u in mine if u.get("id") in on_disk or u.get("id") not in base]
+        self._held[kind] |= {u.get("id") for u in mine}
+        foreign = [u for u in disk if u["id"] not in self._held[kind]]
+        return mine, (foreign + mine)[-cap:]
 
     def add(self, job):
         with self.lock:
@@ -236,11 +313,12 @@ class Ledger:
                 if outcome:
                     del self.jobs[key]
                     if outcome == "book":   # stays saved until booked: a restart now leaves it unconfirmed
-                        job.booking = True
+                        job.booking, job.claimed_by = True, self.owner
                         self.jobs[("booking", job.id)] = job
                     out.append((job, outcome))
             if changed:   # a status sample every few seconds rewrites the file only when something changed
-                self._save()
+                self._save()   # claims the jobs to book: one another window removed or claimed first is skipped
+                out = [(job, outcome) for job, outcome in out if job.id not in self._lost]
         return out
 
     def due(self, now=None):
@@ -251,24 +329,26 @@ class Ledger:
             for key, job in ready:
                 del self.jobs[key]
                 job.retry_at = None
-                job.booking = True
+                job.booking, job.claimed_by = True, self.owner
                 self.jobs[("booking", job.id)] = job
             self._save()
-        return [j for _, j in ready]
+            return [j for _, j in ready if j.id not in self._lost]
 
     def retry_later(self, job, now=None):
         job.retry_at = (time.time() if now is None else now) + RETRY_AFTER
         with self.lock:
             self.jobs.pop(("booking", job.id), None)
-            job.booking = False
+            job.booking, job.claimed_by = False, None
             self.jobs[("retry", job.id)] = job   # never replaces a newer send of the same file
             self._save()
 
     def begin_use(self, job, slot, grams):
-        """Save that `grams` of `slot` are about to be sent. False (send nothing) when that can't be saved."""
+        """Save that `grams` of `slot` are about to be sent and take it off the job. False (send nothing, the slot
+        stays) when that can't be saved."""
         with self.lock:
             job.sending[slot] = grams
             if self._save():
+                job.per_slot.pop(slot, None)   # under the lock: a save from another thread may be reading it
                 return True
             job.sending.pop(slot, None)
             return False
@@ -286,7 +366,7 @@ class Ledger:
         with self.lock:
             if self.jobs.get(("booking", job.id)) is job:
                 del self.jobs[("booking", job.id)]
-            job.booking = False
+            job.booking, job.claimed_by = False, None
             self._save()
 
     def unconfirmed_use(self, entry):
@@ -494,14 +574,14 @@ class UsageMixin:
         for slot in sorted(job.per_slot):
             grams, sid = job.per_slot[slot], bindings.get(slot)
             if not sid:
-                job.per_slot.pop(slot)
+                with self.ledger.lock:
+                    job.per_slot.pop(slot)
                 unlinked.append("S%d" % (slot + 1))
                 continue
             if not self.ledger.begin_use(job, slot, grams):
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
                 self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
                 return
-            job.per_slot.pop(slot)
             try:
                 client.use_weight(sid, grams)
             except (sm.SpoolmanError, OSError, ValueError) as e:

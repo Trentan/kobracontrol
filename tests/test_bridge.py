@@ -271,7 +271,7 @@ class Key(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, bridge.KEY_FILE)).st_mode), 0o600)
         self.assertNotEqual(bridge.write_key(folder, bridge.new_key()), key)
-        self.assertEqual(sorted(os.listdir(folder)), [bridge.KEY_FILE])   # replaced in place, no temp file left
+        self.assertEqual(sorted(n for n in os.listdir(folder) if not n.endswith(".lock")), [bridge.KEY_FILE])   # no temp file left
 
     def test_an_unreadable_key_file_is_kept(self):   # only a missing file makes a new key
         folder = tempfile.mkdtemp()

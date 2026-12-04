@@ -488,6 +488,7 @@ export const de: Record<MessageKey, string> = {
   'conn.source.preset': "aus dem Druckerprofil",
   'conn.source.remembered': "früher im Netzwerk gefunden",
   'conn.source.discovered': "im Netzwerk gefunden",
+  'conn.source.chosen': "der von Ihnen gewählte Drucker",
   'conn.smFromSpooler': "Leer, daher wird das Spoolman von Spooler verwendet: {url}.",
   'conn.smHelp': "Leer: Das Spoolman von Spooler wird verwendet, sofern Spooler eines hat.",
   'cert.builtIn': "Zertifikat: integriert.",

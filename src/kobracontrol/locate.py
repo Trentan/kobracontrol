@@ -282,7 +282,7 @@ def locate(override, preset_host, record=None, probe=probe, search=search, own_a
             if getattr(e, "code", None) == "cloud_mode":
                 errors.setdefault("cloud_mode", e)
             continue
-        if mine(info) or not record:
+        if mine(info) or not record.get("id"):   # no identity to compare: a printer without one is used again
             return Found(host, source, name=info["name"], identity=info.get("id", ""), model=info.get("model", ""),
                          expect_fp=record.get("fp", "") if mine(info) else "")
         different.append(info)

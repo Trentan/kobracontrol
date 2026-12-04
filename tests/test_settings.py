@@ -46,10 +46,15 @@ class StoreTests(unittest.TestCase):
             path = os.path.join(d, "settings.json")
             settings.Store(path).update({"spoolman_url": "box:7912"})
             self.assertEqual(settings.Store(path).effective()["spoolman_url"], "http://box:7912")
-            self.assertEqual([n for n in os.listdir(d)], ["settings.json"])
+            self.assertEqual([n for n in os.listdir(d) if n.endswith(".tmp")], [])
             with open(path, "w") as f:
                 f.write("{broken")
-            self.assertEqual(settings.Store(path).effective(), settings.DEFAULTS)
+            # the last good copy is used (test_windows.py); with no copy either, the defaults
+            self.assertEqual(settings.Store(path, log=lambda m: None).effective()["spoolman_url"], "http://box:7912")
+            os.remove(path + ".bak")
+            with open(path, "w") as f:
+                f.write("{broken")
+            self.assertEqual(settings.Store(path, log=lambda m: None).effective(), settings.DEFAULTS)
 
     def test_callables(self):
         box = []

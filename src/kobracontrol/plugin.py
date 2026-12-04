@@ -423,10 +423,9 @@ def is_bridge_host(print_host):
 
 def _cancel_check(ctx):
     """ctx.cancelled as a function that never raises (an attribute or a method, depending on OrcaSlicer)."""
-    flag = getattr(ctx, "cancelled", None) or getattr(ctx, "canceled", None)
-
-    def cancelled():
+    def cancelled():   # read each time: an attribute changes after this check is made
         try:
+            flag = getattr(ctx, "cancelled", None) or getattr(ctx, "canceled", None)
             return bool(flag() if callable(flag) else flag)
         except Exception:
             return False
@@ -1850,7 +1849,8 @@ def _show_print_dialog(page, host, cancel_fn, data, rebuild=None):
     def refresher():   # slots or state changed on the printer (touchscreen, ACE) show up in the open dialog
         while not stop.is_set():
             asked = wanted.wait(DIALOG_REFRESH)
-            wanted.clear()
+            if asked:   # cleared only after a wait that saw it: a refresh asked right after a timeout is kept
+                wanted.clear()
             if stop.is_set():
                 return
             picked = switch[0]
@@ -2137,8 +2137,9 @@ class KobraAgent(pa.PrinterAgentBase):
         """preferred(slot) for bambu.push_status: {"id", "type"}: the preset the slot card shows (slot_match: the
         spool's own preset, one picked by hand, Spooler's, else the Generic one) and the material it is matched on,
         the linked Spoolman spool's when it names one (the ACE says "PLA" for any spool without a tag)."""
-        if time.time() - self._catalog_at >= CATALOG_EVERY:   # this thread may read files, not presets
-            self._catalog_at = time.time()
+        now = time.time()
+        if not 0 <= now - self._catalog_at < CATALOG_EVERY:   # this thread may read files, not presets; also a clock set back
+            self._catalog_at = now
             # profiles.json is plain file I/O owned by this thread: it never waits for the UI queue. _storage() is
             # cached by connect_printer (plugin.storage() answers only inside a callback).
             self._profiles = spooler_bridge.read_json(spooler_bridge.data_dir(_storage()), spooler_bridge.PROFILES_FILE) or {}

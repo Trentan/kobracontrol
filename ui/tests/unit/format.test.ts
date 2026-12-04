@@ -80,3 +80,25 @@ test('Polish plurals: one, few and many forms by Intl.PluralRules(\'pl\')', () =
   assert.equal(pluralKey(de as Record<string, string>, 'de', 'videos.count', 1), 'videos.count_one');
   assert.equal(pluralKey(en as Record<string, string>, 'pt-BR', 'videos.count', 0), 'videos.count_other', 'Portuguese 0 is "one" by CLDR, but "_one" says 1');
 });
+
+test('edges: unknown and odd values, sizes at each unit, ages across the minute and hour', () => {
+  const f = fmtFor('en');
+  assert.equal(f.grams(null), '? g');
+  assert.equal(f.grams(undefined), '? g');
+  assert.equal(f.grams(-0.4), '-0 g');
+  assert.equal(f.bytes(null), '');
+  assert.equal(f.bytes(0), '0 kB');
+  assert.equal(f.bytes(1_500_000), '1.5 MB');
+  assert.equal(f.bytes(2_500_000_000), '2.5 GB');
+  assert.equal(f.duration(null), '—');
+  assert.equal(f.duration(NaN), '—');
+  assert.equal(f.duration(Infinity), '—');
+  assert.equal(f.ago(null), '');
+  assert.equal(f.ago(undefined), '');
+  const now = 1_700_000_000;
+  assert.equal(f.ago(now + 30, now), f.ago(now, now), 'a time in the future (clock skew) reads as now');
+  assert.notEqual(f.ago(now - 59, now), f.ago(now - 61, now));
+  assert.equal(f.ago(now - 7200, now), interpolate(en['age.at'], { time: f.time(now - 7200) }));
+  assert.equal(f.when(now, now), f.time(now));
+  assert.equal(f.when(now - 3 * 86400, now), f.date(now - 3 * 86400));
+});

@@ -135,8 +135,9 @@ class Connection:
         """Try again now (the user pressed Retry or Save, or a certificate was just saved); the retry delay
         starts again from RETRY_FIRST."""
         self.start()
-        self._fresh = True
-        self._retry.set()
+        if not self.connected:   # while connected a set flag would skip the backoff after the next drop
+            self._fresh = True
+            self._retry.set()
         self._wake.set()
 
     def wait_connected(self, timeout):
@@ -282,7 +283,8 @@ class Connection:
         """A one-client printer refused the MQTT login (after /ctrl answered): count it, and after HELD_AFTER in a
         row say that another app holds the printer and stop retrying on a timer. True when the failure was reported."""
         profile = profiles.get(self.state.view().get("mode_id"))
-        if self.http_failed or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied":
+        if self.http_failed or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied" \
+                or getattr(error, "no_certificate", False):
             return False
         self._refusals += 1
         if self._refusals < HELD_AFTER:

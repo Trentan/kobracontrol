@@ -97,6 +97,24 @@ class BookingTests(LedgerCase):
         self.assertEqual(self.saved()["jobs"], [])
         self.assertIn("Spoolman updated with this print's filament use", host.notices)   # one printer: not named
 
+    def test_booking_changes_the_job_only_under_the_ledger_lock(self):
+        """A print sent while another job books saves the ledger: it must never see per_slot change mid-save."""
+        host = self.start()
+        self.remember(host)
+        self.feed(host, ("printing", "part.gcode"))
+        lock = host.ledger.lock
+
+        class Guarded(dict):
+            def pop(self, *a):
+                assert lock.locked(), "per_slot changed outside the ledger lock"
+                return super().pop(*a)
+        FakeSpoolman.spools_list = []
+        for job, _ in host.ledger.observe(PRINTER, "finished", ""):
+            job.per_slot = Guarded(job.per_slot)
+            job.bindings = {0: 7}   # slot 1 unlinked: dropped too
+            host._book(job)
+        self.assertEqual(FakeSpoolman.uses, [(7, 2.0)])
+
     def test_terminal_state_with_the_file_name_still_shown_books_too(self):
         host = self.start()
         self.remember(host)

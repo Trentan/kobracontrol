@@ -136,7 +136,8 @@ def jwt_claims(token):
     """The (unverified) payload of a JWT, {} when it is not one."""
     try:
         part = token.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        return claims if isinstance(claims, dict) else {}
     except (IndexError, ValueError, TypeError, AttributeError):
         return {}
 
@@ -240,7 +241,10 @@ def find_slicer_token(dirs=None, now=None, seconds=TOKEN_SECONDS):
             break
         try:
             for token in _tokens_in(path):
-                exp = int(jwt_claims(token).get("exp") or 0)
+                try:
+                    exp = int(jwt_claims(token).get("exp") or 0)
+                except (TypeError, ValueError):   # an exp that is not a whole number: not a usable sign-in
+                    continue
                 if exp > now and exp > best_exp:
                     best, best_exp = token, exp
         except PermissionError:
