@@ -524,6 +524,8 @@ export const de: Record<MessageKey, string> = {
   'home.xyShort': "XY-Referenz",
   'home.zShort': "Z-Referenz",
   'cam.unavailable': "Kamera nicht verfügbar",
+  'cam.lanOnly': "Die Kamera funktioniert nur im LAN-Modus.",
+  'cam.lanOnlyHint': "Um sie hier zu sehen, den LAN-Modus am Drucker einschalten (Einstellungen > Netzwerk > LAN-Modus).",
   'cam.offTitle': "Kamera ist aus",
   'slot.notLinked': "Keine Spule verknüpft",
   'slot.low': "Knapp",

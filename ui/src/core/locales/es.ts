@@ -550,6 +550,8 @@ export const es: Record<MessageKey, string> = {
   'home.xyShort': "Origen XY",
   'home.zShort': "Origen Z",
   'cam.unavailable': "Cámara no disponible",
+  'cam.lanOnly': "La cámara solo funciona en modo LAN.",
+  'cam.lanOnlyHint': "Para verla aquí, active el modo LAN en la impresora (Ajustes > Red > Modo LAN).",
   'cam.offTitle': "La cámara está apagada",
   'slot.notLinked': "Ningún carrete vinculado",
   'slot.low': "Bajo",

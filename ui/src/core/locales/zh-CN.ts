@@ -524,6 +524,8 @@ export const zhCN: Record<MessageKey, string> = {
   'home.xyShort': "XY 回原点",
   'home.zShort': "Z 回原点",
   'cam.unavailable': "摄像头不可用",
+  'cam.lanOnly': "摄像头仅在局域网模式下可用。",
+  'cam.lanOnlyHint': "要在这里查看，请在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。",
   'cam.offTitle': "摄像头已关闭",
   'slot.notLinked': "未关联料盘",
   'slot.low': "余量低",

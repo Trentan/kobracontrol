@@ -1,7 +1,8 @@
 // The printer photo's spools: colour from Spoolman, else the ACE, else an empty reel.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { colourName, figureSpools, hexColour } from '../../src/core/figure.ts';
+import { colourName, figureSpools, hexColour, modelLabel, printerKind } from '../../src/core/figure.ts';
+const eq = (a: unknown, b: unknown, m?: string) => assert.equal(a, b, m);
 
 const slot = (g: number, box: number, i: number, o: Record<string, unknown> = {}) => ({ global_index: g, box_id: box, index: i, status: 5,
   color: [229, 72, 77], type: 'PLA', spool_id: null as number | null, ...o });
@@ -73,4 +74,24 @@ test('colour words', () => {
   const cases: Record<string, string> = { '#111111': 'black', '#fafafa': 'white', '#8a8a8a': 'grey', '#e5484d': 'red', '#6a2bc4': 'purple',
     '#c8c020': 'yellow', '#2850a8': 'blue', '#1e9e4a': 'green', '#ff8a1e': 'orange', '#6b4423': 'brown', '#ff9ec7': 'pink', '#20c0c8': 'cyan', 'x': '' };
   for (const [hex, name] of Object.entries(cases)) assert.equal(colourName(hex), name, hex);
+});
+
+test('the status picture per model: the Kobra X photo, a bed slinger, an enclosed printer, else a neutral one', () => {
+  eq(printerKind('20030'), 'kobra-x');
+  for (const id of ['20024', '20026', '20027', '20028', '20021', '20022', '20023']) eq(printerKind(id), 'bed', id);
+  for (const id of ['20025', '20029']) eq(printerKind(id), 'box', id);
+  for (const id of ['', undefined, null, '99999', 'x']) eq(printerKind(id as string), 'generic', String(id));
+  eq(printerKind('', 'Kobra X'), 'kobra-x', 'the model code not known yet: by the model name');
+  eq(printerKind(undefined, 'Anycubic Kobra S1 Max'), 'box');
+  eq(printerKind('', 'Kobra 3 Combo'), 'bed');
+  eq(printerKind('', 'Photon Mono'), 'generic');
+  eq(printerKind('20025', 'Kobra X'), 'box', 'the code wins over the name');
+});
+
+test('the model name under the picture: without "Anycubic", else the printer\'s own model, else nothing', () => {
+  eq(modelLabel('Anycubic Kobra 3 Max', 'Kobra 3 Max'), 'Kobra 3 Max');
+  eq(modelLabel('', 'Photon Mono'), 'Photon Mono');
+  eq(modelLabel('Anycubic', ''), 'Anycubic');
+  eq(modelLabel(undefined, undefined), '');
+  eq(modelLabel('  anycubic   Kobra S1  ', ''), 'Kobra S1');
 });

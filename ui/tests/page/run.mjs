@@ -34,7 +34,8 @@ const VIEW = extra => ({connected: true, state: 'idle', preparing: false, kobra_
   filename: '', progress: 0, layer: 0, total_layers: 0, elapsed_s: 0, remaining_s: 0, task_id: '', nozzle_temp: 25, nozzle_target: 0, bed_temp: 24, bed_target: 0,
   fan_pct: 30, light_on: false, speed_mode: 2, storage: {}, skipped_objects: [], pause_reason: null, last_error: null,
   box_set_failed: false, updated_at: 1700000000, mode: 'ace_hub', slots: SLOTS(), loaded_slot: 3,
-  ace_units: [{id: 0, auto_feed: false, drying: DRY0}], can: {pause: false, resume: false, stop: false, move: true, heat: true, feed: true, print: true}, ...extra});
+  ace_units: [{id: 0, auto_feed: false, drying: DRY0}], can: {pause: false, resume: false, stop: false, move: true, heat: true, feed: true, print: true},
+  profile: {known: true, verified: true, name: 'Anycubic Kobra X', mode_id: '20030', single_client: false}, ...extra});
 const PRINTING = extra => VIEW({state: 'printing', kobra_state: 'printing', filename: 'benchy.gcode', progress: 37, layer: 142, total_layers: 380, elapsed_s: 4100, remaining_s: 7000,
   nozzle_temp: 219.6, nozzle_target: 220, bed_temp: 59.8, bed_target: 60, can: {pause: true, resume: false, stop: true, move: false, heat: true, feed: false, print: false}, ...extra});
 const ASSIST = {'0': true, '3': false, '4': true, '5': false};
@@ -2755,6 +2756,12 @@ test('anycubic cloud: the dashboard says what the cloud gives; no controls, move
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
   eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input[id^="auto-"]')], [null, null, null, null, null, null],
     'nothing the cloud cannot do is offered');
+  const cam = byTest('cam-lan-only');
+  const empty = cam && cam.closest('.oui-empty');
+  assert(empty && text(empty).includes('The camera works only in LAN mode.') && text(cam).includes('LAN mode on the printer'), 'the camera card says why, plainly: ' + (empty && text(empty)));
+  eq(text(empty).split('The camera works only in LAN mode.').length, 2, 'said once');
+  assert(empty && empty.getAttribute('data-state') !== 'error' && empty.getAttribute('data-state') !== 'offline' && !cam.closest('[role="alert"]'), 'no error tone: ' + (empty && empty.outerHTML.slice(0, 200)));
+  assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
   assert(byTest('temps-card') && byTest('device'), 'the temperatures and the printer facts take their place');
   assert(!q('[data-feed]'), 'no Feed or Retract to grey out');
   await click(byTest('pause'));
@@ -2770,6 +2777,42 @@ test('anycubic cloud: the dashboard says what the cloud gives; no controls, move
   assert(dialogText().includes('Resume the print on Bench Kobra?'), 'resume asks: ' + dialogText());
   await yes();
   eq(cmds('resume').length, 1, 'confirmed resume sent');
+`);
+test('status: the printer picture is the printer\'s own model, LAN or cloud; an unknown model gets a neutral one', `
+  const prof = (name, mode_id) => ({known: !!mode_id, verified: false, name, mode_id, single_client: true});
+  await ready(VIEW());
+  assert(byTest('printer-figure') && !byTest('printer-sketch'), 'the Kobra X: its photo, with the spools');
+  const cases = [
+    [{profile: prof('Anycubic Kobra 3 Max', '20026'), transport: 'cloud'}, 'bed', 'Kobra 3 Max'],
+    [{profile: prof('Anycubic Kobra 3', '20024')}, 'bed', 'Kobra 3'],
+    [{profile: prof('Anycubic Kobra 3 V2', '20027')}, 'bed', 'Kobra 3 V2'],
+    [{profile: prof('Anycubic Kobra S1', '20025')}, 'box', 'Kobra S1'],
+    [{profile: prof('Anycubic Kobra S1 Max', '20029'), transport: 'cloud'}, 'box', 'Kobra S1 Max'],
+    [{profile: prof('Anycubic Kobra 2 Max', '20023'), transport: 'cloud'}, 'bed', 'Kobra 2 Max'],
+    [{profile: prof('Anycubic Kobra X', '20030'), transport: 'cloud'}, null, ''],
+    [{profile: prof('Photon Mono', ''), model: 'Photon Mono'}, 'generic', 'Photon Mono'],
+    [{profile: undefined, model: ''}, 'generic', ''],
+    [{profile: prof('', ''), model: 'Kobra X'}, null, ''],
+  ];
+  for (const [extra, kind, name] of cases) {
+    await post({type: 'status', data: VIEW(extra)});
+    await settle();
+    const sketch = byTest('printer-sketch');
+    if (kind === null) { assert(byTest('printer-figure') && !sketch, 'the Kobra X photo over the cloud too'); continue; }
+    assert(sketch && !byTest('printer-figure'), name + ': a drawing, not the Kobra X photo');
+    eq(sketch.getAttribute('data-kind'), kind, name + ' shape');
+    eq(sketch.getAttribute('role'), 'img', 'an image');
+    assert(sketch.getAttribute('aria-label').startsWith(name || 'The printer'), 'labelled with its model: ' + sketch.getAttribute('aria-label'));
+    eq(text(byTest('printer-sketch-name')), name, 'its name under it');
+    const box = sketch.closest('.oui-job-thumb').getBoundingClientRect(), pic = sketch.getBoundingClientRect();
+    assert(pic.height <= box.height + 0.5 && pic.width <= box.width + 0.5, name + ' fits the picture box: ' + pic.width + 'x' + pic.height);
+  }
+  await post({type: 'status', data: VIEW({profile: prof('Anycubic Kobra S1', '20025')})});
+  await settle();
+  const dots = qa('[data-test="printer-sketch"] [data-figure-slot]');
+  eq(dots.length, 4, 'the four print head slots, as on the Kobra X photo');
+  eq(dots[0].getAttribute('data-colors'), '#3e63dd', 'coloured like the slot card');
+  assert(dots[1].hasAttribute('data-empty'), 'an empty slot is drawn empty');
 `);
 test('anycubic cloud: on the LAN there is no tag and Pause asks nothing', `
   await ready(PRINTING());

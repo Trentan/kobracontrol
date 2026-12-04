@@ -28,10 +28,11 @@ const n = (v: number) => ({ value: v, label: String(v) });
 // A widget that is not `fill` is at least as tall as its content: its rows grow to fit it at any window width, so its
 // least height only keeps it from being dragged to nothing. The camera keeps its picture's shape (OuiCamera's own box),
 // so its card hugs the picture; only the activity log fills what it gets.
-// Over Anycubic Cloud the printer takes no heat, move, light or camera commands (cloud.py): those widgets are left out,
-// and the temperatures it reports take the controls' place.
+// Over Anycubic Cloud the printer takes no heat, move or light commands (cloud.py): those widgets are left out, and the
+// temperatures it reports take the controls' place. The camera stays, saying it works in LAN mode only (Anycubic's cloud
+// camera is a video call through its own servers, nothing a plugin can join).
 const onCloud = computed(() => s.status?.transport === 'cloud');
-const NOT_ON_CLOUD = new Set(['controls', 'camera', 'motion']);
+const NOT_ON_CLOUD = new Set(['controls', 'motion']);
 const widgets = computed<OuiWidget[]>(() => [
   { id: 'job', title: t('status.title'), icon: printer, component: markRaw(JobCard), w: 6, h: 2, minW: 4, minH: 2 },
   { id: 'ace', title: t('ace.title'), icon: ace, component: markRaw(AceCard), w: 6, h: 16, minW: 5, minH: 4 },
@@ -53,9 +54,11 @@ const DEFAULT_ITEMS = [
   { id: 'job', x: 0, y: 0, w: 7, h: 2 }, { id: 'ace', x: 0, y: 2, w: 7, h: 8 },
   { id: 'camera', x: 7, y: 0, w: 5, h: 9 }, { id: 'controls', x: 7, y: 9, w: 5, h: 4 },
   { id: 'motion', x: 7, y: 13, w: 5, h: 4 }, { id: 'printer', x: 7, y: 17, w: 5, h: 8 }];
-const CLOUD_ITEMS = [{ id: 'temps', x: 7, y: 0, w: 5, h: 4 }];
+// Over the cloud: the temperatures at the top right, the camera's one line under them.
+const CLOUD_ITEMS = [{ id: 'temps', x: 7, y: 0, w: 5, h: 4 }, { id: 'camera', x: 7, y: 4, w: 5, h: 3 }, { id: 'printer', x: 7, y: 7, w: 5, h: 8 }];
 const defaults = computed(() => { const ids = new Set(widgets.value.map(w => w.id));
-  return { name: t('layout.default'), items: [...DEFAULT_ITEMS, ...(onCloud.value ? CLOUD_ITEMS : [])].filter(i => ids.has(i.id)) }; });
+  const items = onCloud.value ? [...DEFAULT_ITEMS.filter(i => !CLOUD_ITEMS.some(c => c.id === i.id)), ...CLOUD_ITEMS] : DEFAULT_ITEMS;
+  return { name: t('layout.default'), items: items.filter(i => ids.has(i.id)) }; });
 // Earlier defaults: a layout still exactly as one of them is given today's.
 const RETIRED = [[{ id: 'job', x: 0, y: 0, w: 6, h: 2 }, { id: 'ace', x: 0, y: 2, w: 6, h: 8 },
   { id: 'controls', x: 6, y: 0, w: 6, h: 4 }, { id: 'temps', x: 6, y: 4, w: 3, h: 4 }, { id: 'printer', x: 6, y: 8, w: 3, h: 4 },

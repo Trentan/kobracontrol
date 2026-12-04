@@ -558,6 +558,8 @@ export const pl: Record<PolishKey, string> = {
   'home.xyShort': 'Bazuj XY',
   'home.zShort': 'Bazuj Z',
   'cam.unavailable': 'Kamera niedostępna',
+  'cam.lanOnly': "Kamera działa tylko w trybie LAN.",
+  'cam.lanOnlyHint': "Aby ją tu zobaczyć, włącz tryb LAN na drukarce (Ustawienia > Sieć > Tryb LAN).",
   'cam.offTitle': 'Kamera jest wyłączona',
   'slot.notLinked': "Brak przypisanej szpuli",
   'slot.low': 'Niski stan',

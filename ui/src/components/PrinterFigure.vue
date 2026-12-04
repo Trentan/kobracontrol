@@ -3,8 +3,8 @@ import { computed, useId } from 'vue';
 import photo from '../assets/kobra-x.webp';
 import filamentMask from '../assets/kobra-x-mask.png';
 import shading from '../assets/kobra-x-shade.webp';
-import { t, fmt } from '../core/i18n';
-import { colourName, type FigureSpool } from '../core/figure';
+import { type FigureSpool } from '../core/figure';
+import { spoolsLabel } from '../core/figureLabel';
 
 // The Kobra X, photographed (Anycubic product image, NOTICE.md), with its four spools recoloured live, slot 1..4 left
 // to right. The photo's filament areas are neutral grey; each spool's area (kobra-x-mask) is filled with the slot's
@@ -35,16 +35,7 @@ const empties = computed(() => reels.value.filter(r => r.sp.empty));
 const active = computed(() => reels.value.find(r => r.sp.active && !r.sp.empty) ?? null);
 const tone = computed(() => (props.state === 'error' ? 'error' : props.state === 'paused' ? 'paused' : props.state === 'printing' || props.state === 'busy' ? 'busy' : 'idle'));
 
-const NAMES = { black: 'figure.colour.black', white: 'figure.colour.white', grey: 'figure.colour.grey', red: 'figure.colour.red',
-  orange: 'figure.colour.orange', brown: 'figure.colour.brown', yellow: 'figure.colour.yellow', green: 'figure.colour.green',
-  cyan: 'figure.colour.cyan', blue: 'figure.colour.blue', purple: 'figure.colour.purple', pink: 'figure.colour.pink' } as const;
-const label = computed(() => t('figure.label', { slots: fmt.list(props.spools.map(sp => {
-  if (sp.empty) return t('figure.slotEmpty', { n: sp.n });
-  const name = colourName(sp.colors[0] ?? '');
-  const colour = sp.colors.length > 1 ? t('figure.colour.multi') : name ? t(NAMES[name]) : t('figure.colour.unknown');
-  const one = t('figure.slot', { n: sp.n, colour, material: sp.material }).replace(/\s+/g, ' ').trim();
-  return sp.active ? t('figure.feeding', { slot: one }) : one;
-})) }));
+const label = computed(() => spoolsLabel(props.spools));
 </script>
 
 <template>
