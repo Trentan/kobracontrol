@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "kobracontrol" / "ui"
-MAX_BUILT_BYTES = 775_000   # the wheel measures ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
+MAX_BUILT_BYTES = 791_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
 
 
 class UiAssets(unittest.TestCase):
