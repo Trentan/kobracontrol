@@ -48,6 +48,8 @@ const msg = computed(() => {
   if (s.camReason === 'no_stream') return t('cam.reason.no_stream');
   return t('cam.reason.failed', { error: s.camError });
 });
+// Over Anycubic Cloud there is no camera to show: a plain note, not an error (the printer is fine).
+const onCloud = computed(() => s.status?.transport === 'cloud');
 // No ffmpeg: the camera can't run at all, so it shows as off with that one reason (the plugin does not start it).
 const off = computed(() => noFfmpeg.value || (link.value !== 'connected' && !s.camOn));
 // While a re-check runs the last answer stands; say it is being looked at again rather than only "missing".
@@ -64,11 +66,14 @@ const alt = computed(() => t('cam.alt', { printer: printerName.value }));
   <OuiPanel class="cam-card" :icon="camera" tone="sky" flush aria-labelledby="cam-h">
     <template #title><span id="cam-h">{{ t('cam.title') }}</span></template>
     <template #actions>
-      <Button v-if="shown" severity="secondary" size="small" :label="t('cam.stop')" data-focus-key="camera" data-test="camera" @click="toggle"><template #icon><OuiIcon :icon="cameraOff" :size="14" /></template></Button>
+      <Button v-if="shown && !onCloud" severity="secondary" size="small" :label="t('cam.stop')" data-focus-key="camera" data-test="camera" @click="toggle"><template #icon><OuiIcon :icon="cameraOff" :size="14" /></template></Button>
       <OuiWidgetMaximize />
     </template>
     <!-- The same reason as every other control: the page shows one connection state. -->
-    <OuiEmpty v-if="off" compact :state="noFfmpeg ? 'empty' : 'offline'" :icon="cameraOff" :title="t('cam.unavailable')">
+    <OuiEmpty v-if="onCloud" compact :icon="cameraOff" :title="t('cam.lanOnly')">
+      <span data-test="cam-lan-only">{{ t('cam.lanOnlyHint') }}</span>
+    </OuiEmpty>
+    <OuiEmpty v-else-if="off" compact :state="noFfmpeg ? 'empty' : 'offline'" :icon="cameraOff" :title="t('cam.unavailable')">
       <span data-test="cam-why">{{ why }}</span>
       <template v-if="noFfmpeg" #actions><Button size="small" severity="secondary" text :label="t('cam.ffmpegSettings')" data-test="cam-req" @click="openSettings('needs-h')" /></template>
     </OuiEmpty>

@@ -5,12 +5,13 @@ import Checkbox from 'primevue/checkbox';
 import { OuiEmpty, OuiHint, OuiIcon, OuiJob, OuiPanel, OuiReadout, OuiStatus, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause as pauseIcon, play, stop as stopIcon, x } from '@orca-plugins/ui-foundation/src/icons';
 import PrinterFigure from './PrinterFigure.vue';
+import PrinterSketch from './PrinterSketch.vue';
 import * as bridge from '../core/bridge';
 import { s, run, tracker, controlsOff, link, printing, printerName, stale, bindings, whyId, whyText } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, tMaybe, fmt } from '../core/i18n';
 import { finishAt, skippable } from '../core/logic';
-import { figureSpools } from '../core/figure';
+import { figureSpools, modelLabel, printerKind } from '../core/figure';
 import { message } from '../core/tracker';
 
 // The status block across the top of the dashboard: the printer's small picture, the state, the print (file, layer,
@@ -51,6 +52,9 @@ const eta = computed(() => {
 });
 // The drawing's four spools: the Spoolman spool bound to each slot (listed by Spoolman or by the stock view), else the ACE.
 const spools = computed(() => figureSpools(st.value?.slots ?? [], [...s.spools, ...(s.stock?.stock.rows ?? [])], bindings.value, st.value?.loaded_slot ?? -1));
+// The Kobra X has its photo; every other model a drawing of its kind with its name, LAN or cloud.
+const kind = computed(() => printerKind(st.value?.profile?.mode_id, st.value?.profile?.name || st.value?.model));
+const model = computed(() => modelLabel(st.value?.profile?.name, st.value?.model));
 
 // ---------------------------------------------------------------- print controls
 type Kind = 'pause' | 'resume' | 'stop';
@@ -117,7 +121,8 @@ async function skip() {
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
 
     <OuiJob v-else class="kc-job" :stale="stale" :name="jobName" :progress="job ? pct : undefined" :progress-label="t('status.progress')" :detail="job ? layer : undefined" :data-idle="!job || undefined">
-      <template #thumb><PrinterFigure :spools="spools" :state="state" :stale="stale" /></template>
+      <template #thumb><PrinterFigure v-if="kind === 'kobra-x'" :spools="spools" :state="state" :stale="stale" />
+        <PrinterSketch v-else :kind="kind" :name="model" :spools="spools" :stale="stale" /></template>
       <template #status>
         <span class="kc-state"><OuiStatus :state="chip" data-test="state">{{ stateName }}</OuiStatus>
           <span v-if="detail || lastKnown" class="kc-state-detail" data-test="state-detail">{{ detail || lastKnown }}</span></span>
