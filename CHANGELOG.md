@@ -4,6 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.5] - 2026-12-04
+
+### Fixed
+
+- **Some G-code sizes were refused as "malformed upload".** When the end of the upload fell on a particular byte inside the bridge's read buffer (about one size in 65,536), the upload bridge refused it. Every size goes through now.
+- **Restarting the upload bridge no longer breaks an upload in progress.** Changing its port or switching it off and on deleted the temp file of an upload that was still arriving; only leftovers older than an hour are removed now.
+- **A key file that can't be read for a moment no longer locks OrcaSlicer out.** The bridge answers "try again" without counting it as a wrong key, and keeps the key file instead of making a new key (only a missing file makes one). The Device tab page does the same (shared Orca UI foundation 5.19.3).
+- **An upload bridge you turned off stays off.** When the selected preset already sends to the bridge, Kobra Control no longer turns the bridge back on in the next session.
+- **A key that can't be saved is no longer reported as "port could not be opened".**
+- Settings no longer risk an error when the bridge stops while its state is being shown.
+
 ## [0.23.4] - 2026-12-04
 
 ### Fixed
