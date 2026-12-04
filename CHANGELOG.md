@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Send a file while the printer prints, start it later.** When the printer is busy, Kobra print setup offers **Upload only**: OrcaSlicer's upload then stores the file on the printer without printing it, even with Upload and Print, and you start it from **Files** when the current print ends. OrcaSlicer's Send (printer agent) and the bridge's Upload already stored files during a print. Printing while the printer is busy is still refused, and the file being printed is never overwritten.
+
 ## [0.23.10] - 2026-12-04
 
 ### Fixed

@@ -363,6 +363,8 @@ def _bridge_upload(path, filename, plate_index, start):
     except Exception as e:
         raise bridge.Refused(503, str(e)) from None
     setup = take_setup(printsetup.read_setup(path))   # an Upload (no print) drops the choice too
+    if setup is not None and setup.get("upload_only"):   # chosen while the printer printed: stored, never started
+        return svc.bridge_upload(path, filename, plate_index, False, get_store().effective())
     if setup is not None and start:   # Kobra print setup chose the slots: print with them now, no Start in the tab
         return _print_setup_job(svc, path, filename, setup)
     return svc.bridge_upload(path, filename, plate_index, start, get_store().effective())
@@ -497,8 +499,8 @@ def print_setup(ctx):
     trays = [-1] * (max(plate["filaments"], default=-1) + 1)
     name = re.sub(r"(\.(gcode|3mf))+$", "", os.path.basename(clean(getattr(ctx, "output_name", "")) or path), flags=re.I)
     task = {k: bool(cfg[k]) for k in printsetup.OPTIONS}
-    if cfg["print_dialog"]:
-        choice = ask_print(name, 1, plate, host, trays, [], task, _cancel_check(ctx))
+    if cfg["print_dialog"]:   # while the printer prints, the window offers Upload only (OrcaSlicer's upload, no print)
+        choice = ask_print(name, 1, plate, host, trays, [], task, _cancel_check(ctx), upload_only=True)
     else:   # the loaded slots in order (the no-mapping print), still checked again before the start
         choice = {"host": host, "trays": trays, "filaments": [], "task": task, "auto_feed": None, "name": name,
                   "remember": lambda: None}
@@ -506,7 +508,13 @@ def print_setup(ctx):
     key = keep_setup({**choice, "weights": {i: f["grams"] for i, f in plate["filaments"].items()}})
     with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write("\n" + printsetup.setup_line({"id": key}))
+    if choice.get("upload_only"):
+        return tr(UPLOAD_ONLY_DONE)
     return tr("Kobra print setup done: the print starts once OrcaSlicer has uploaded it.")
+
+
+UPLOAD_ONLY_DONE = lazy("Kobra print setup: the file is stored on the printer and not printed. Start it from Files in "
+                        "Kobra Control when the current print ends.")
 
 
 class KobraPrintSetup(orca.slicing.SlicingPipelineCapabilityBase):
@@ -1772,7 +1780,7 @@ _open_dialogs = set()   # one Event per open print setup window; the agent's on_
 _open_dialogs_lock = threading.Lock()
 
 
-def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn):
+def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn, upload_only=False):
     """Kobra Control's print dialog, on the print job's or the slicing thread (never OrcaSlicer's UI thread:
     create_window queues the window there and returns). Starts from OrcaSlicer's dialog's choice (none from a print
     host upload), the printer's slots and the Spoolman links; plate: printsetup.plate_summary / gcode_summary. Returns
@@ -1796,8 +1804,11 @@ def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn)
         units = data.get("ace_units") or []
         auto_feed = all(u.get("auto_feed") for u in units) if units else None
         ctx.update(host=at, id=cfg["active_printer"], start=start, options=options, auto_feed=auto_feed)
+        # upload_only: Kobra print setup before OrcaSlicer's upload offers storing the file while the printer is busy
+        ctx["upload_only"] = upload_only and not data["can"]["print"]
         printer = {"name": settings.printer_label(cfg.get("printer_name")), "host": at, "state": data["state"],
-                   "can_print": data["can"]["print"], "model": model_of(data), "id": cfg["active_printer"],
+                   "can_print": data["can"]["print"], "upload_only": ctx["upload_only"], "model": model_of(data),
+                   "id": cfg["active_printer"],
                    "choices": [{"id": p["id"], "name": p["name"], "address": p["host"] or ("Anycubic Cloud" if p["cloud"] else "")}
                                for p in cfg["printers"]] if settings.active(cfg) else []}
         return printsetup.page_data(printer, job, fils, data, names, start, options, auto_feed,
@@ -1808,6 +1819,11 @@ def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn)
     host, start, options, auto_feed = ctx["host"], ctx["start"], ctx["options"], ctx["auto_feed"]
     if isinstance(answer, dict) and not answer.get("cancelled") and answer.get("printer", ctx["id"]) != ctx["id"]:
         raise kobra.KobraError(tr("the printer changed while the print setup was open; nothing was sent"))
+    if isinstance(answer, dict) and answer.get("upload_only") and not answer.get("cancelled"):
+        if not ctx["upload_only"]:   # offered only while the printer was busy, and never for the agent's Print
+            raise printsetup.Cancelled()
+        return {"host": host, "upload_only": True, "trays": [], "filaments": [], "task": {}, "auto_feed": None,
+                "name": job["name"], "remember": lambda: None, "remember_args": None}
     choice = printsetup.read_answer(answer, fils, data["slots"], data["mode"], start, options, auto_feed)
     ids, described = printsetup.tray_list(choice["trays"], fils, len(trays))
     feed = choice["auto_feed"] if auto_feed is not None and choice["auto_feed"] != auto_feed else None

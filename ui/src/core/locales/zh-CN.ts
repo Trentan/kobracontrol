@@ -652,6 +652,8 @@ export const zhCN: Record<MessageKey, string> = {
   'pd.blocked': "每种耗材都需要一个装有相同材料的可用槽位。",
   'pd.sending': "正在发送到打印机……",
   'pd.busy': "打印机正忙（{state}）：打印期间无法更改设置。请等待完成或取消。",
+  'pd.busyUpload': "打印机正忙（{state}）。现在上传文件，待本次打印结束后在“文件”中开始打印，或取消。",
+  'pd.uploadOnly': "仅上传",
   'pd.settings': "插件设置",
   'pd.settingsSent': "Kobra Control 的设置已在其标签页中打开；关闭此窗口后即可看到。",
   'printdef.dialog': "发送前显示打印设置",
