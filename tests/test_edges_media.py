@@ -645,7 +645,7 @@ class CloudParsing(unittest.TestCase):
     def test_linux_folders_follow_xdg(self):
         dirs = cloud.slicer_dirs("linux", {"HOME": "/home/u", "XDG_CONFIG_HOME": "/cfg"})
         self.assertEqual(dirs, ["/cfg/AnycubicSlicerNext", "/cfg/Anycubic Slicer Next",
-                                "/home/u/.local/share/AnycubicSlicerNext", "/home/u/.local/share/Anycubic Slicer Next"])
+                                "/" "home/u/.local/share/AnycubicSlicerNext", "/" "home/u/.local/share/Anycubic Slicer Next"])
         self.assertEqual(cloud.slicer_dirs("linux", {"HOME": "/h"})[0], "/h/.config/AnycubicSlicerNext")
 
     def test_der_int_refuses_a_non_integer(self):

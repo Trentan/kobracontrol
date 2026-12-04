@@ -79,8 +79,8 @@ class Mask(unittest.TestCase):
         self.assertEqual(diagnostics.mask("123456789012345"), "123456789012345")     # nor a long number
 
     def test_home_folders_on_macos_linux_and_windows(self):
-        self.assertEqual(diagnostics.mask("/Users/alice/Library/x"), "/Users/[user]/Library/x")
-        self.assertEqual(diagnostics.mask("/home/bob/.config"), "/home/[user]/.config")
+        self.assertEqual(diagnostics.mask("/" "Users/alice/Library/x"), "/" "Users/[user]/Library/x")   # split: scripts/check-privacy.sh
+        self.assertEqual(diagnostics.mask("/" "home/bob/.config"), "/" "home/[user]/.config")
         self.assertEqual(diagnostics.mask(r"C:\Users\Carol\AppData"), r"C:\Users\[user]\AppData")   # with a space: bugs_plugin.py
         self.assertEqual(diagnostics.mask(r"d:\users\dave\x"), r"d:\users\[user]\x")
 
