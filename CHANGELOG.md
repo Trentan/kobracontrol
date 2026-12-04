@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.14] - 2026-12-04
+
+### Fixed
+
+- **PA6-CF and PA12-CF spools are reported as their own presets.** A nylon-CF spool showed no preset on its slot card; it now gets its own PA6-CF or PA12-CF preset, never plain PA or the other nylon. A preset without the spool's filler (CF, GF) ranks below one with it. Shared Orca UI foundation 5.19.9.
+
 ## [0.23.13] - 2026-12-04
 
 ### Fixed
