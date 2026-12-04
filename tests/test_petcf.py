@@ -1,5 +1,5 @@
-"""Regression (ui-foundation 5.19.7 filmatch): a PET-CF spool is reported as a PET-CF preset when one exists, never
-plain PETG. Run: python3 -m unittest tests/test_petcf.py -v"""
+"""Regressions (ui-foundation 5.19.7 filmatch): a PET-CF spool is reported as a PET-CF preset when one exists, never
+plain PETG; a PA6-CF or PA12-CF spool as its own preset, never plain PA or the other nylon (5.19.9). Run: python3 -m unittest tests/test_petcf.py -v"""
 
 import os
 import sys
@@ -39,6 +39,16 @@ class PetCf(unittest.TestCase):
     def test_the_ranking_puts_pet_cf_first(self):
         ranked = filmatch.rank_filament_presets(["Generic PETG", PET_CF, PETG], {"type": "PET-CF"}, None, "Kobra X")
         self.assertEqual(ranked[0]["name"], PET_CF)
+
+
+class PaCf(unittest.TestCase):
+    PRESETS = {"Generic PA6-CF @Anycubic Kobra X": "a", "Generic PA @Anycubic Kobra X": "b",
+               "Generic PA12-CF @Anycubic Kobra X": "c"}
+
+    def test_each_nylon_cf_picks_its_own(self):
+        for kind, want in (("PA6-CF", "Generic PA6-CF @Anycubic Kobra X"), ("PA12-CF", "Generic PA12-CF @Anycubic Kobra X")):
+            match = sb.slot_match(ctx(self.PRESETS), {"type": kind, "color": [0, 0, 0], "global_index": 0, "status": 5}, None)
+            self.assertEqual(match["name"], want, kind)
 
 
 if __name__ == "__main__":
