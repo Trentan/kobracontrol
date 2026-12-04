@@ -1,0 +1,234 @@
+"""The plugin mesh (ui-foundation mesh.py) and the start wizard (wizard.py) in Kobra Control: joined as
+"kobracontrol" with its LAN printers, the legacy presence file kept for older Spooler versions, and a setup guide that
+opens right after install only when nothing was set up yet. Fake orca host, FakeKobra on 127.0.0.1.
+Run: python3 -m unittest tests/test_wizard.py -v"""
+
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "tests")]
+
+import test_plugin  # noqa: E402  (installs the fake orca module first)
+from test_service import wait  # noqa: E402
+import i18n  # noqa: E402
+import mesh  # noqa: E402
+import peers  # noqa: E402
+import plugin  # noqa: E402
+import wizard  # noqa: E402
+
+orca = test_plugin.orca
+
+
+def storage(case):
+    """A storage folder inside an OrcaSlicer-like data folder: <data>/orca_plugins/kobracontrol."""
+    data = tempfile.mkdtemp()
+    folder = os.path.join(data, "orca_plugins", "kobracontrol")
+    os.makedirs(folder)
+    return data, folder
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        test_plugin.isolate(self)
+        self.data, self.folder = storage(self)
+        plugin._storage_dir, plugin._store = self.folder, None
+        self.addCleanup(setattr, plugin, "_storage_dir", None)
+        reg = mesh._registry()
+        self.addCleanup(lambda: setattr(reg, "entries", {}))
+        self.addCleanup(plugin.leave_mesh)
+        self.addCleanup(i18n.set_language, "en")
+        self.enterContext(mock.patch.object(plugin, "GUIDE_AFTER_INSTALL", True))
+
+    def register(self, asked=None):
+        asked = asked if asked is not None else []
+        self.activated = []   # the guide's own after-install thread: run by hand in the tests that want it
+        with mock.patch.object(orca, "request_permissions", lambda **kw: asked.append(kw)), \
+                mock.patch.object(wizard.Wizard, "activate", lambda guide, test=None, **kw: self.activated.append(test)):
+            plugin.KobraControl().register_capabilities()
+        return asked
+
+
+class Mesh(Base):
+    def test_joined_as_kobracontrol_with_its_lan_printers(self):
+        self.register()
+        entry = mesh._registry().entries["kobracontrol"]
+        self.assertEqual((entry["name"], entry["version"], entry["foundation"]), ("Kobra Control", plugin.VERSION, plugin.FOUNDATION))
+        self.assertEqual(entry["caps"]["printers"], {"v": 1, "family": "kobra-lan"})
+        plugin.publish_printers([{"host": "192.0.2.10", "name": "KX", "connected": True},
+                                 {"host": "cloud:123", "name": "Cloud", "connected": True}])
+        self.assertEqual(mesh._registry().entries["kobracontrol"]["printers"],
+                         [{"host": "192.0.2.10", "name": "KX", "family": "kobra-lan", "connected": True}])   # LAN only
+
+    def test_nothing_is_written_before_the_permissions(self):
+        writes, asked = [], []
+
+        def hook(event, args):
+            if asked or not args or not isinstance(args[0], (str, bytes, os.PathLike)):
+                return
+            path = os.fsdecode(args[0])
+            if not path.startswith(self.data):
+                return
+            if event == "open" and isinstance(args[1], str) and any(c in args[1] for c in "wax+"):
+                writes.append((event, path))
+            elif event in ("os.mkdir", "os.replace", "os.rename", "os.remove", "os.unlink"):
+                writes.append((event, path))
+        sys.addaudithook(hook)
+        try:
+            self.register(asked)
+        finally:
+            asked.append("done")
+        self.assertEqual(writes, [])
+
+    def test_legacy_presence_keeps_the_fields_spooler_reads(self):
+        self.register()
+        link = plugin.start_link()
+        self.addCleanup(plugin.stop_link)
+        link.presence.links = 1234
+        link.presence.printers = lambda: [{"host": "192.0.2.10", "device": "d", "connected": True, "boxes": []}]
+        link.presence.write()
+        with open(peers.peer_file(self.data, peers.SELF), encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual((doc["schema"], doc["version"], doc["plugin"], doc["state"]), (peers.SCHEMA, 1, "kobracontrol", "active"))
+        for key in ("links", "wants", "printers", "locations", "session", "pid", "ts"):
+            self.assertIn(key, doc)
+        self.assertEqual(doc["links"], 1234)
+        plugin.stop_link()
+        with open(peers.peer_file(self.data, peers.SELF), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["state"], "stopped")
+
+    def test_a_failing_beat_never_stops_the_presence_file(self):
+        self.register()
+        link = plugin.start_link()
+        self.addCleanup(plugin.stop_link)
+        link.presence.on_beat = mock.Mock(side_effect=KeyError("name"))
+        self.assertTrue(link.presence.write())
+        with open(peers.peer_file(self.data, peers.SELF), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["state"], "active")
+
+    def test_a_wizard_request_from_another_plugin_opens_the_guide(self):
+        self.register()
+        with mock.patch.object(plugin, "open_guide") as opened:
+            plugin.on_mesh_request({"from": "spooler", "action": "wizard", "args": {}})
+        opened.assert_called_once_with()
+
+
+class NeedsSetup(Base):
+    def test_a_fresh_install_needs_setup(self):
+        self.register()
+        self.assertTrue(plugin.needs_setup())
+
+    def test_an_existing_user_never_sees_it(self):
+        for name, text in (("settings.json", "{}"), (plugin.ADDRESSES_FILE, "{}"), (plugin.LEDGER_FILE, "{}"),
+                           ("bridge_key.txt", "k" * 32)):
+            with self.subTest(name=name):
+                for old in os.listdir(self.folder):
+                    os.remove(os.path.join(self.folder, old))
+                with open(os.path.join(self.folder, name), "w") as f:
+                    f.write(text)
+                plugin._store = None
+                self.register()
+                self.assertFalse(plugin.needs_setup())
+
+    def test_a_printer_set_up_meanwhile_ends_it(self):
+        self.register()
+        plugin.get_store().update({"host": "192.0.2.10"})
+        self.assertFalse(plugin.needs_setup())
+
+    def test_opens_once_after_install_and_not_for_an_existing_user(self):
+        orca.windows.clear()
+        self.register()
+        self.assertEqual(self.activated, [plugin.needs_setup])   # handed the strict test
+        plugin._guide.activate(plugin.needs_setup, wait=5, delay=0).join(5)
+        self.assertEqual(len(orca.windows), 1)
+        orca.windows.clear()
+        with open(os.path.join(self.folder, "settings.json"), "w") as f:   # an existing user
+            f.write("{}")
+        plugin._store = None
+        self.register()
+        self.assertEqual(self.activated, [])   # not even its thread for an existing user
+        plugin._guide.activate(plugin.needs_setup, wait=5, delay=0).join(5)
+        self.assertEqual(orca.windows, [])
+
+
+class Guide(Base):
+    def test_the_guide_is_valid_in_every_language(self):
+        self.register()
+        for lang in ("en", "pt-BR", "es", "de", "zh-CN", "pl"):
+            i18n.set_language(lang)
+            spec = plugin.guide_spec()
+            clean = wizard.validate(spec, plugin.guide_actions())
+            self.assertEqual([s["kind"] for s in clean["steps"]], ["info", "scan", "check", "form", "companions", "done"])
+            if lang != "en":
+                self.assertNotEqual(clean["title"], "Set up Kobra Control", lang)
+
+    def test_find_offers_the_printers_on_the_network_and_saves_the_pick(self):
+        self.register()
+        with mock.patch.object(plugin.locate, "search", return_value=[("192.0.2.10", {"USN": "x"}), ("192.0.2.11", {})]):
+            found = plugin.guide_actions()["find_printers"]({})
+        self.assertTrue(found["ok"])
+        self.assertEqual([i["id"] for i in found["data"]["items"]], ["192.0.2.10", "192.0.2.11"])
+        self.assertTrue(plugin.guide_actions()["use_printer"]({"item": {"id": "192.0.2.11"}})["ok"])
+        self.assertEqual(plugin.get_store().effective()["host"], "192.0.2.11")
+        self.assertTrue(plugin.guide_actions()["use_printer"]({"typed": " 192.0.2.12 "})["ok"])
+        self.assertEqual(plugin.get_store().effective()["host"], "192.0.2.12")
+        bad = plugin.guide_actions()["use_printer"]({"typed": "not an address"})
+        self.assertFalse(bad["ok"])
+        self.assertTrue(bad["text"])
+
+    def test_nothing_found_says_so(self):
+        self.register()
+        with mock.patch.object(plugin.locate, "search", return_value=[]):
+            found = plugin.guide_actions()["find_printers"]({})
+        self.assertEqual(found["data"]["items"], [])
+        self.assertTrue(found["text"])
+
+    def test_the_bridge_form_saves_the_switch(self):
+        self.register()
+        actions = plugin.guide_actions()
+        self.assertEqual(actions["bridge_values"]({})["data"]["values"], {"bridge": False})
+        self.assertTrue(actions["save_bridge"]({"values": {"bridge": True}})["ok"])
+        self.assertTrue(plugin.get_store().effective()["bridge_enabled"])
+
+    def test_plugins_run_and_settings_open_it(self):
+        self.register()
+        orca.windows.clear()
+        self.assertIn(plugin.SetUpKobraControl, orca.registered)
+        plugin.SetUpKobraControl().execute()
+        self.assertEqual(len(orca.windows), 1)
+        page = plugin.KobraControlPage()
+        page.posted = []
+        page.on_message({"type": "open_wizard", "id": 3})
+        self.assertEqual([m for m in page.posted if m.get("id") == 3][0]["result"], {"opened": False})   # already open
+        page.handle({"type": "open_wizard", "id": 4}, browser=True)   # the Device tab's page: its own tab only
+        self.assertEqual([m for m in page.posted if m.get("id") == 4][0]["error"], str(plugin.TabOnly()))
+
+
+class Check(test_plugin.Base):
+    """The Connection step reaches the printer the way Check printer connection does."""
+
+    def setUp(self):
+        super().setUp()
+        plugin.get_store().update({"host": self.fake.host})
+
+    def test_rows_for_a_reachable_printer(self):
+        out = plugin.guide_actions()["check_printer"]({})
+        self.assertTrue(out["ok"])
+        self.assertTrue(all(r["ok"] for r in out["data"]["rows"]))
+        self.assertGreaterEqual(len(out["data"]["rows"]), 2)
+
+    def test_rows_for_no_printer(self):
+        plugin.get_store().update({"host": "192.0.2.250"})
+        with mock.patch.object(plugin, "CHECK_SECONDS", 0.5):
+            out = plugin.guide_actions()["check_printer"]({})
+        self.assertFalse(out["ok"])
+        self.assertFalse(out["data"]["rows"][0]["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

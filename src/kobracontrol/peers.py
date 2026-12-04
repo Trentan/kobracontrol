@@ -257,6 +257,15 @@ class Presence:
         self.printer = {}   # {"host", "name"} of the printer the tab shows: Spooler writes and reads links with this name
         self.printers = lambda: []   # the LAN printers Kobra Control holds (Service.shared_printers), for Spooler
         self.locations = lambda: []   # [{"host", "name"}] of every printer it knows (plugin.presence_locations)
+        # With the plugin mesh (ui-foundation mesh.py): the file is written through mesh.sync_legacy, by one window
+        # only; each refresh is also the mesh's beat (on_beat: its mailbox and the printers it publishes).
+        self.mesh = None
+        self.on_beat = lambda: None
+
+    def fields(self):
+        """What this plugin adds to the presence file (the rest is the file's own: schema, session, pid, ts...)."""
+        return {"links": self.links, **({"printer": self.printer} if self.printer else {}),
+                "wants": self.wants(), "printers": self._listed(self.printers), "locations": self._listed(self.locations)}
 
     def doc(self, state="active"):
         return {"schema": SCHEMA, "version": VERSION, "plugin": self.plugin, "plugin_version": self.version,
@@ -275,6 +284,23 @@ class Presence:
     def write(self, state="active"):
         if not self.path:
             return False
+        if self.mesh is not None:
+            try:
+                if state != "active":
+                    return self.mesh.stop_legacy()
+                self.mesh.touch()
+                self.mesh.sync_legacy(self.fields())   # False: another window writes the file, nothing wrong
+                self._failed = False
+            except Exception as e:   # the presence must never stop the plugin; said once
+                if not self._failed:
+                    self.log("kobracontrol: can't write %s (%r); Spooler won't see Kobra Control" % (self.path, e))
+                self._failed = True
+                return False
+            try:   # the mesh's mailbox and the printers it publishes: never in the way of the file above
+                self.on_beat()
+            except Exception as e:
+                self.log("kobracontrol: mesh beat failed (%r)" % (e,))
+            return True
         try:
             write_json(self.path, self.doc(state))
         except OSError as e:

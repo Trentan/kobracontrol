@@ -21,12 +21,26 @@ import type { LangPref } from '../core/i18n-core';
 import { boot } from '../core/boot';
 import { fingerprintText } from '../core/logic';
 import * as bridge from '../core/bridge';
+import { deviceTab } from '../core/host';
 
 // Settings in six pages, by what they are about: Connection (the printer's name and address, its certificate, Anycubic
 // Cloud), Printers (the saved printers to switch between), Printing (print defaults, camera), Spoolman, the upload bridge, and General (requirements, language, version).
 // One saving rule (app/settings.ts): a switch or a choice saves at once; what is typed waits for the save bar, which is
 // only live while something typed is not saved.
 // How often the page re-reads Spoolman (stored by the plugin as spoolman_refresh_s; 0 = off).
+// Settings > General > Setup guide: the start wizard again. Opened, or said that it already is (a toast, no error tone).
+const opening = ref(false);
+async function openGuide(): Promise<void> {
+  opening.value = true;
+  try {
+    const r = await bridge.request({ type: 'open_wizard' });
+    if (!r?.opened) tracker.notify('info', t('guide.alreadyOpen'));
+  } catch (e) {
+    tracker.notify('error', t('msg.plugin', { error: String((e as Error)?.message ?? e) }));
+  } finally {
+    opening.value = false;
+  }
+}
 const EVERY = computed(() => [0, 10, 15, 30, 60, 120, 300].map(n => ({ value: n, label: n ? t('sm.everyOption', { n }) : t('sm.everyOff') })));
 
 const cert = computed(() => s.certificate ?? config.value?.certificate ?? null);
@@ -160,6 +174,14 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
         </OuiFormSection>
 
         <Diagnostics />
+
+        <!-- The start wizard (ui-foundation wizard.py), in a window of OrcaSlicer's own: not in the Device tab's page. -->
+        <OuiFormSection id="guide-h" :icon="play" tone="cobalt" :title="t('guide.title')" :description="t('guide.help')">
+          <template #actions>
+            <Button size="small" severity="secondary" :label="t('guide.open')" :disabled="deviceTab" :title="deviceTab ? t('devicetab.tabOnly') : undefined"
+                    :loading="opening" data-test="open-wizard" @click="openGuide" />
+          </template>
+        </OuiFormSection>
 
         <OuiFormSection id="lang-h" :icon="languages" tone="neutral" :title="t('lang.title')">
           <OuiFormRow :label="t('lang.label')" :hint="t('lang.help')">

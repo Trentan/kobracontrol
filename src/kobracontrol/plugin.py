@@ -21,8 +21,10 @@ import certs
 import cloud
 import diagnostics
 import gcode_check
+import guide
 import i18n
 import locate
+import mesh
 import kobra
 import peers
 import printsetup
@@ -34,6 +36,7 @@ import projectsync
 import requirements
 import settings
 import spooler_bridge
+import wizard
 from i18n import lazy, tr
 from service import (LIMITS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
                      find_and_save_certificate, status_data)
@@ -878,6 +881,8 @@ def start_link():
             return None
         _link = peers.SpoolerLink(root, VERSION, log)
         _link.presence.locations = presence_locations
+        _link.presence.mesh = _mesh
+        _link.presence.on_beat = _mesh_beat
         _link.presence.start()
         if _service is not None:
             _service.peers = _link
@@ -1478,6 +1483,138 @@ def other_agent(target, browser=False):
     return agent if (_agent_seen if browser else note_agent()) else ""
 
 
+# ====================================================================== plugin mesh and start wizard
+
+FOUNDATION = "5.21.0"   # the ui-foundation tag mesh.py and wizard.py come from
+_mesh = None
+_guide = None
+_fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
+GUIDE_AFTER_INSTALL = True   # tests turn it off: the guide's own thread would outlive the test that activated it
+
+
+def _fresh_install(folder):
+    """No file Kobra Control writes in use yet (settings, addresses found, print ledger, bridge key): a new install,
+    read before anything is written. People who already used Kobra Control never see the guide by itself."""
+    if not folder:
+        return False
+    return not any(os.path.exists(os.path.join(folder, name))
+                   for name in ("settings.json", ADDRESSES_FILE, LEDGER_FILE, bridge.KEY_FILE, TLS_DIR, "wizard.json"))
+
+
+def needs_setup():
+    """The guide opens by itself after install only on a new install with no printer chosen yet."""
+    if not _fresh:
+        return False
+    cfg = get_store().effective()
+    return not (cfg.get("host") or cfg.get("printers") or cfg.get("cloud_printer"))
+
+
+def guide_spec():
+    return guide.spec()
+
+
+def _check_rows(host):
+    """(label, ok, detail) rows for the guide's Connection step: the printer answers, and its login works."""
+    svc = service()
+    svc.set_target(_target(_last_hints))
+    try:
+        svc.ready(svc.wait_located(CHECK_SECONDS).host, timeout=CHECK_SECONDS)
+    except Exception as e:
+        return [(tr("Printer at %s") % host, False, str(e)), (tr("Login"), False, "")]
+    view = svc.view_for(host) or {}
+    return [(tr("Printer at %s") % host, True, view.get("printer_name") or model_of(view)),
+            (tr("Login"), bool(view.get("connected")), tr("Connected") if view.get("connected") else "")]
+
+
+def guide_actions():
+    return guide.actions(get_store(), check=_check_rows,
+                         on_saved=lambda: service().set_target(_target(_last_hints), retry=True))
+
+
+class _HostUi:
+    """orca.host.ui read when the guide opens, not at activation (the host is not touched while plugins load)."""
+
+    def __getattr__(self, name):
+        return getattr(orca.host.ui, name)
+
+
+def make_guide():
+    return wizard.Wizard(guide_spec(), _HostUi(), os.path.join(_storage(), "wizard.json"), actions=guide_actions(),
+                         mesh=_mesh, lang=i18n.language(), log=log)
+
+
+_guide_lock = threading.Lock()
+
+
+def open_guide():
+    """Plugins > Run, Settings, another plugin's mesh request: the guide in the plugin's language now. False when it
+    is already open, or there is no storage folder for its state. (create_window queues the window on OrcaSlicer's
+    UI thread, so any thread may call this.)"""
+    global _guide
+    if not _storage():
+        return False
+    sync_language(False)
+    with _guide_lock:
+        if _guide is not None and _guide.window is not None and wizard._is_open(_guide.window):
+            return False
+        _guide = make_guide()
+        _guide.ready()
+        return _guide.open()
+
+
+def publish_printers(printers):
+    """The LAN printers Kobra Control holds, for the other plugins (cloud printers are not on this network)."""
+    if _mesh is None:
+        return
+    m = _mesh
+    if m is None:
+        return
+    lan = [{"host": p["host"], "name": str(p.get("name") or ""), "family": "kobra-lan", "connected": bool(p.get("connected"))}
+           for p in printers if p.get("host") and not cloud.printer_id(p["host"])]
+    try:
+        m.update(printers=lan)
+    except (RuntimeError, TypeError, ValueError, AttributeError) as e:
+        log("mesh: printers not published (%s)" % e)
+
+
+def on_mesh_request(request):
+    """Another plugin asked (mesh mailbox): "wizard" opens the guide; the tab can't be brought forward from here."""
+    if request.get("action") == "wizard":
+        open_guide()
+
+
+def _mesh_beat():
+    """The presence thread, every few seconds: other plugins' requests, and the printers this window holds."""
+    m = _mesh
+    if m is None:
+        return
+    for request in m.drain_inbox():
+        on_mesh_request(request)
+    svc, cfg = _service, get_store().effective()
+    names = {host_of(p.get("host")): p.get("name") for p in cfg["printers"] if p.get("host")}
+    held = svc.shared_printers() if svc is not None else []
+    publish_printers([{"host": p.get("host"), "connected": p.get("connected"),
+                       "name": names.get(p.get("host")) or settings.printer_label(cfg.get("printer_name"))} for p in held])
+
+
+def leave_mesh():
+    global _mesh
+    m, _mesh = _mesh, None
+    if m is not None:
+        m.leave()
+    if _guide is not None:   # unloaded: no guide window left behind
+        _guide.close()
+
+
+class SetUpKobraControl(orca.script.ScriptPluginCapabilityBase):
+    def get_name(self):
+        return "Set up Kobra Control"
+
+    def execute(self):
+        opened = open_guide()
+        return orca.ExecutionResult.success(tr("The setup guide is open.") if opened else tr("The setup guide is already open."))
+
+
 # ====================================================================== Kobra Control tab
 
 class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
@@ -1546,6 +1683,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 if plan:
                     threading.Thread(target=apply_agent_host, args=(plan,), name="kobracontrol-preset", daemon=True).start()
                 automagic()   # Print and Send without printer agents: the bridge and Kobra print setup
+                if get_store(self).effective()["bridge_enabled"] != (_bridge is not None):   # set in the setup guide
+                    sync_bridge(lambda: self._post(self._config_message()))
                 svc.set_target(target)   # locates the printer and starts its connection on their own threads
                 svc.touch(camera=False)
                 svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})   # only Retry skips the backoff
@@ -1585,6 +1724,10 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 bridge_key(renew=True)
                 self._post(self._config_message())
                 self._post({"type": "reply", "id": data.get("id"), "result": {"renewed": True}})
+            elif kind == "open_wizard":   # Settings > General: the setup guide again (a window of OrcaSlicer's)
+                if browser:
+                    raise TabOnly()
+                self._post({"type": "reply", "id": data.get("id"), "result": {"opened": open_guide()}})
             elif kind == "ui_language":
                 get_store(self).update({"ui_language": data.get("value")})
                 sync_language(not browser)
@@ -1736,6 +1879,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         _page_cap = None
         stop_bridge()
         stop_link()
+        leave_mesh()
         _unuse("page")
 
 
@@ -2603,7 +2747,17 @@ class KobraControl(orca.base):
             settings.WRITES_ALLOWED = True
 
     def _register(self):
-        _storage()
+        global _mesh, _guide, _fresh
+        folder = _storage()
+        _fresh = _fresh_install(folder)   # read before anything is written
+        sync_language(False)
+        root = mesh.data_root(folder)
+        _mesh = mesh.Mesh("kobracontrol", "Kobra Control", VERSION, root, foundation=FOUNDATION, log=log)
+        try:   # the guide is a help: never in the way of the plugin itself
+            _guide = make_guide() if folder else None
+        except Exception as e:
+            log("setup guide not available (%r)" % (e,))
+            _guide = None
         hosts = known_hosts()
         _granted.update(hosts)
         try:   # the upload bridge listens on 127.0.0.1: asked for at load only when it is on
@@ -2626,10 +2780,20 @@ class KobraControl(orca.base):
             orca.request_permissions(**grants, tools=True)
         except TypeError:   # OrcaSlicer 2.5: no such permission; Sync to project sets the presets only
             orca.request_permissions(**grants)
+        # From here on the mesh and the guide may write: joined with this window's LAN printers, the guide opened once
+        # after a new install (needs_setup).
+        _mesh.ready()
+        _mesh.join(caps={"printers": {"v": 1, "family": "kobra-lan"}}, page={"kind": "tab"},
+                   wizard={"done": bool(_guide and _guide.state().get("done")), "version": guide.VERSION})
+        if _guide is not None:
+            if _fresh and GUIDE_AFTER_INSTALL:   # only a new install can need it: no waiting thread for anyone else
+                _guide.activate(needs_setup)
+            _guide.ready()
         orca.register_capability(KobraAgent)
         orca.register_capability(KobraControlPage)
         orca.register_capability(KobraPrintSetup)
         orca.register_capability(CheckConnection)
         orca.register_capability(SyncSlotsToProject)
         orca.register_capability(FindCertificate)
+        orca.register_capability(SetUpKobraControl)
 

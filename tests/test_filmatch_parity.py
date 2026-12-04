@@ -33,7 +33,7 @@ class FilmatchParityTest(unittest.TestCase):
 
     def test_committed_copies_are_the_foundations(self):
         self.assertTrue(os.path.exists(SHARED), "run npm ci in ui/")
-        for name in ("filmatch.py", "projectsync.py", "pagehost.py"):
+        for name in ("filmatch.py", "projectsync.py", "pagehost.py", "mesh.py", "wizard.py"):
             self.assertEqual(_read(os.path.join(ROOT, "src", "kobracontrol", name)), _read(os.path.join(os.path.dirname(SHARED), name)),
                              "src/kobracontrol/%s differs from ui-foundation's; run `npm run build` in ui/" % name)
 

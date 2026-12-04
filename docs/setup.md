@@ -13,6 +13,10 @@ kobracontrol targets stock OrcaSlicer 2.5 or newer. It does not need a patched b
 
 ## 1. Install the plugin
 
+Right after a new install a short setup guide opens: it finds the printer, checks the connection and turns on Print
+and Send from OrcaSlicer. Open it again from Plugins > Run > Set up Kobra Control or Settings > General > Setup guide.
+The steps below are the same, done by hand.
+
 Build the wheel and install it:
 
 ```sh

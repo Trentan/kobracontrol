@@ -2391,7 +2391,7 @@ class Register(PluginCase):
         self.patch(plugin, "get_store", _Raises(OSError("settings.json: permission denied")))
         plugin.KobraControl().register_capabilities()
         self.assertEqual(orca.permissions[-1]["network"], ["http://" + locate.SSDP_GROUP])
-        self.assertEqual(len(orca.registered), 6)
+        self.assertEqual(len(orca.registered), 7)   # SetUpKobraControl too
 
 
 # ====================================================================== plugin.py: the print setup window

@@ -38,6 +38,20 @@ class WheelTests(unittest.TestCase):
     def read(self, name):
         return self.zip.read(name).decode("utf-8")
 
+    def test_vendored_docstrings_are_stripped_and_lines_kept(self):
+        src = 'def f(a):\n    """one\n    two"""\n    return a\n\ndef g():\n    """§ é"""\n    return 2\n'
+        out = build.strip_docstrings(src)
+        self.assertEqual(len(out.splitlines()), len(src.splitlines()))
+        self.assertNotIn("one", out)
+        ns = {}
+        exec(out, ns)
+        self.assertEqual((ns["f"](3), ns["g"]()), (3, 2))
+        for name in build.MODULES:
+            text = (build.SRC / (name + ".py")).read_text("utf-8")
+            stripped = build.strip_docstrings(text)
+            self.assertEqual(len(stripped.splitlines()), len(text.splitlines()), name)
+            compile(stripped, name, "exec")
+
     def test_every_source_module_is_packed(self):
         sources = {p.stem for p in (ROOT / "src" / "kobracontrol").glob("*.py")} - {"plugin"}
         self.assertEqual(sources, set(build.MODULES))
@@ -99,7 +113,7 @@ class WheelTests(unittest.TestCase):
         ns["KobraControl"]().register_capabilities()
         self.assertEqual([c.__name__ for c in orca.registered],
                          ["KobraAgent", "KobraControlPage", "KobraPrintSetup", "CheckConnection", "SyncSlotsToProject",
-                      "FindCertificate"])
+                      "FindCertificate", "SetUpKobraControl"])
         self.assertEqual(ns["KobraAgent"]().get_agent_info().id, "kobracontrol")
         page = ns["KobraControlPage"]().get_ui()
         self.assertNotIn("__BOOT__", page)

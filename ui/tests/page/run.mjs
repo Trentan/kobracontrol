@@ -2836,6 +2836,19 @@ test('anycubic cloud: Files lists the cloud storage, prints without options, no 
   await click(byTest('print-start')); await yes();
   eq(cmds('file_print').map(m => m.args.name), ['cover.gcode'], 'printed by name');
 `);
+test('settings: Setup guide opens the start wizard; already open is said plainly', `
+  await ready();
+  await tab('settings');
+  await click(q('.oui-settings-link[data-section="needs-h"]'));
+  const btn = byTest('open-wizard');
+  assert(btn && text(q('#guide-h')).includes('Setup guide'), 'a Setup guide section: ' + (q('#guide-h') && text(q('#guide-h'))));
+  await click(btn);
+  await reply(last('open_wizard'), {opened: true});
+  eq(sent().filter(m => m.type === 'open_wizard').length, 1, 'asked once');
+  await click(btn);
+  await reply(last('open_wizard'), {opened: false});
+  assert(toasts().includes('already open'), 'says it is already open: ' + toasts());
+`);
 test('settings: Save diagnostics shows where the report is and opens its folder', `
   await ready();
   await tab('settings');
