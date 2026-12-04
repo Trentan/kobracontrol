@@ -629,6 +629,14 @@ class Agent(Base):
                 queued[0]()   # nothing escapes a queued call
         self.assertIsNone(self.agent._user_presets)
 
+    def test_the_catalog_is_read_again_after_the_clock_went_back(self):
+        """A wall clock set back (by hand or a large NTP step) must not stop the tray presets refreshing."""
+        queued = []
+        self.agent.set_queue_on_main_fn(queued.append)
+        self.agent._catalog_at = time.time() + 3600
+        self.agent._preferred()
+        self.assertEqual(len(queued), 1)
+
     def test_user_presets_lists_own_compatible_and_incompatible_presets(self):
         meta = {"Generic PLA @System": {}, "_local/spooler/X": {"is_user": True},
                 "My PLA": {"is_user": True, "file": "/u/My PLA.json", "inherits": '"Generic PLA @System"'},

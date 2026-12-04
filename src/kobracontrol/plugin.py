@@ -2137,8 +2137,9 @@ class KobraAgent(pa.PrinterAgentBase):
         """preferred(slot) for bambu.push_status: {"id", "type"}: the preset the slot card shows (slot_match: the
         spool's own preset, one picked by hand, Spooler's, else the Generic one) and the material it is matched on,
         the linked Spoolman spool's when it names one (the ACE says "PLA" for any spool without a tag)."""
-        if time.time() - self._catalog_at >= CATALOG_EVERY:   # this thread may read files, not presets
-            self._catalog_at = time.time()
+        now = time.time()
+        if not 0 <= now - self._catalog_at < CATALOG_EVERY:   # this thread may read files, not presets; also a clock set back
+            self._catalog_at = now
             # profiles.json is plain file I/O owned by this thread: it never waits for the UI queue. _storage() is
             # cached by connect_printer (plugin.storage() answers only inside a callback).
             self._profiles = spooler_bridge.read_json(spooler_bridge.data_dir(_storage()), spooler_bridge.PROFILES_FILE) or {}

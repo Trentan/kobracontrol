@@ -910,10 +910,12 @@ def _merge_boxes(old, new):
     """The known boxes updated with a report's boxes, by id: fields it carries replace the old ones, boxes it
     leaves out stay. ponytail: an unplugged ACE shows until the printer reconnects (a fresh State); a report
     that omits a box is not proof the box is gone."""
-    out = {b.get("id"): b for b in old}
-    for b in new:
-        prev = out.get(b.get("id"))
-        out[b.get("id")] = {**prev, **b, "slots": _merge_slots(prev.get("slots") or [], b.get("slots"))} \
+    def key(n, b):   # a box without an id is keyed by its position, so several of them stay apart
+        return b.get("id", ("at", n))
+    out = {key(n, b): b for n, b in enumerate(old)}
+    for n, b in enumerate(new):
+        prev = out.get(key(n, b))
+        out[key(n, b)] = {**prev, **b, "slots": _merge_slots(prev.get("slots") or [], b.get("slots"))} \
             if prev is not None else b
     return list(out.values())
 

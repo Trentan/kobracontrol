@@ -488,6 +488,7 @@ export const zhCN: Record<MessageKey, string> = {
   'conn.source.preset': "来自打印机预设",
   'conn.source.remembered': "之前在网络中找到",
   'conn.source.discovered': "在网络中找到",
+  'conn.source.chosen': "你选择的打印机",
   'conn.smFromSpooler': "留空，因此使用 Spooler 的 Spoolman：{url}。",
   'conn.smHelp': "留空：若 Spooler 设置了 Spoolman，则使用 Spooler 的。",
   'cert.builtIn': "证书：内置。",

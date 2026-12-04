@@ -54,9 +54,8 @@ def clean_url(url, strict=True):
     text = str(url or "").strip().rstrip("/")
     if not text:
         return ""
-    if "://" not in text and not re.match(r"[^:/]+:\d+(/|$)", text):
-        text = "http://" + text if ":" not in text else text   # "file:x", "javascript:x" keep their scheme and fail below
-    elif "://" not in text:
+    # "file:x", "javascript:x" keep their scheme and fail below; "box:7912" and "[fd00::5]:7912" are a host and port
+    if "://" not in text and (":" not in text or text.startswith("[") or re.match(r"[^:/]+:\d+(/|$)", text)):
         text = "http://" + text
     try:
         parts = urllib.parse.urlsplit(text)

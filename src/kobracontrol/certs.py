@@ -325,7 +325,7 @@ def load(folder):
             with open(path, encoding="ascii") as f:
                 result.append(f.read())
         return tuple(result)
-    except OSError:
+    except (OSError, ValueError):   # ValueError: not ASCII (a BOM, a damaged file)
         raise CertError(tr("no saved Anycubic Slicer client certificate in %s") % folder) from None
 
 

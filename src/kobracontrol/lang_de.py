@@ -54,6 +54,7 @@ TEXT = {
     'cannot read the sliced file %s (%s)': 'die geslicte Datei %s kann nicht gelesen werden (%s)',
     'the G-code is larger than 1 GB': 'der G-code ist größer als 1 GB',
     'the sliced file has no G-code for plate %d: slice it first': 'die geslicte Datei enthält keinen G-code für Platte %d: Slicen Sie sie zuerst',
+    'the sliced file is damaged: slice it again': 'die geslicte Datei ist beschädigt: Slicen Sie erneut',
     'the printer at %s did not answer': 'der Drucker unter %s hat nicht geantwortet',
     'the printer has not announced its upload address yet; try again': 'der Drucker hat seine Upload-Adresse noch nicht angekündigt; versuchen Sie es erneut',
     'print cancelled; the file stays on the printer': 'Druck abgebrochen; die Datei bleibt auf dem Drucker',

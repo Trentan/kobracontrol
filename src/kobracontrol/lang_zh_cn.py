@@ -54,6 +54,7 @@ TEXT = {
     'cannot read the sliced file %s (%s)': '无法读取切片文件 %s（%s）',
     'the G-code is larger than 1 GB': 'G-code 大于 1 GB',
     'the sliced file has no G-code for plate %d: slice it first': '切片文件中没有盘 %d 的 G-code：请先切片',
+    'the sliced file is damaged: slice it again': '切片文件已损坏：请重新切片',
     'the printer at %s did not answer': '%s 上的打印机无响应',
     'the printer has not announced its upload address yet; try again': '打印机尚未提供上传地址；请重试',
     'print cancelled; the file stays on the printer': '打印已取消；文件仍保留在打印机上',

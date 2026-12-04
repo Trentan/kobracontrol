@@ -519,6 +519,7 @@ export const pl: Record<PolishKey, string> = {
   'conn.source.preset': 'z profilu drukarki',
   'conn.source.remembered': 'znaleziony wcześniej w sieci',
   'conn.source.discovered': 'znaleziony w sieci',
+  'conn.source.chosen': 'wybrana przez Ciebie drukarka',
   'conn.smFromSpooler': 'Puste, więc używany jest Spoolman Spoolera: {url}.',
   'conn.smHelp': 'Puste: używany jest Spoolman Spoolera, jeśli Spooler go ma.',
   'cert.builtIn': 'Certyfikat: wbudowany.',

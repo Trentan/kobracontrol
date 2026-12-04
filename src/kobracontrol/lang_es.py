@@ -54,6 +54,7 @@ TEXT = {
     'cannot read the sliced file %s (%s)': 'no se puede leer el archivo laminado %s (%s)',
     'the G-code is larger than 1 GB': 'el G-code ocupa más de 1 GB',
     'the sliced file has no G-code for plate %d: slice it first': 'el archivo laminado no tiene G-code para la placa %d: lamínela primero',
+    'the sliced file is damaged: slice it again': 'el archivo laminado está dañado: lamínelo de nuevo',
     'the printer at %s did not answer': 'la impresora en %s no respondió',
     'the printer has not announced its upload address yet; try again': 'la impresora aún no ha anunciado su dirección de subida; vuelva a intentarlo',
     'print cancelled; the file stays on the printer': 'impresión cancelada; el archivo se queda en la impresora',

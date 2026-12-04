@@ -55,6 +55,9 @@ def plate_source(path, plate_index=1):
     with _open_job_file(path) as raw:
         if not zipfile.is_zipfile(raw):
             raw.seek(0)
+            if raw.read(4) == b"PK\x03\x04" or path.lower().endswith(".3mf"):   # a damaged archive is never G-code
+                raise kobra.KobraError(tr("the sliced file is damaged: slice it again"))
+            raw.seek(0)
             size = os.fstat(raw.fileno()).st_size
             if size > GCODE_MAX:
                 raise kobra.KobraError(tr("the G-code is larger than 1 GB"))

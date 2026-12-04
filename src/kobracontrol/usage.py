@@ -265,10 +265,12 @@ class Ledger:
             self._save()
 
     def begin_use(self, job, slot, grams):
-        """Save that `grams` of `slot` are about to be sent. False (send nothing) when that can't be saved."""
+        """Save that `grams` of `slot` are about to be sent and take it off the job. False (send nothing, the slot
+        stays) when that can't be saved."""
         with self.lock:
             job.sending[slot] = grams
             if self._save():
+                job.per_slot.pop(slot, None)   # under the lock: a save from another thread may be reading it
                 return True
             job.sending.pop(slot, None)
             return False
@@ -494,14 +496,14 @@ class UsageMixin:
         for slot in sorted(job.per_slot):
             grams, sid = job.per_slot[slot], bindings.get(slot)
             if not sid:
-                job.per_slot.pop(slot)
+                with self.ledger.lock:
+                    job.per_slot.pop(slot)
                 unlinked.append("S%d" % (slot + 1))
                 continue
             if not self.ledger.begin_use(job, slot, grams):
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
                 self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
                 return
-            job.per_slot.pop(slot)
             try:
                 client.use_weight(sid, grams)
             except (sm.SpoolmanError, OSError, ValueError) as e:

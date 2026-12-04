@@ -58,3 +58,11 @@ test('Chinese uses full-width punctuation inside Chinese text', () => {
     assert.doesNotMatch(v, /[\u4e00-\u9fff][,;?!:]|[\u4e00-\u9fff]\.(\s|$)/, k);
   }
 });
+
+test('every address source the plugin sends has a text (locating.py ORIGIN_TEXT)', () => {
+  const py = readFileSync(fileURLToPath(new URL('../../../src/kobracontrol/locating.py', import.meta.url)), 'utf8');
+  const block = py.slice(py.indexOf('ORIGIN_TEXT = {'), py.indexOf('}', py.indexOf('ORIGIN_TEXT = {')));
+  const sources = [...block.matchAll(/"(\w+)":/g)].map(m => m[1]);
+  assert.ok(sources.includes('chosen'), 'ORIGIN_TEXT not read');
+  for (const s of sources) assert.ok(`conn.source.${s}` in en, `conn.source.${s} missing`);
+});

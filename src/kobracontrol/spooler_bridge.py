@@ -109,7 +109,7 @@ def _label_lookup(entry, printer_label):
         if key == label:
             return name
     for key, name in names:  # "Anycubic Kobra X 0.4" style labels when the model is duplicated
-        if label and key.startswith(label):
+        if label and re.match(r" \d", key[len(label):]) and key.startswith(label):   # not "... Kobra 3 Max" for "... Kobra 3"
             return name
     return None
 
