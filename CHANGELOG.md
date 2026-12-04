@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- The wheel's size cap goes from 775,000 to 791,000 bytes, to make room for the shared start wizard that comes next.
+
 ## [0.23.14] - 2026-12-04
 
 ### Fixed
