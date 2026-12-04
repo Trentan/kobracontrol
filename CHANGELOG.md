@@ -4,8 +4,16 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- Shared Orca UI foundation 5.19.5: filament matching saves made from two OrcaSlicer windows no longer overwrite each other.
+
 ### Fixed
 
+- **Two OrcaSlicer windows no longer overwrite each other's settings.** A change made in one window (a printer added, Spoolman's address) was lost when the other window saved anything. Each save now starts from the file as it is, under a lock both windows share.
+- **A damaged or empty settings file no longer loses your printers.** Kobra Control keeps the last good copy (settings.json.bak) and uses it, sets the damaged file aside and notes it in the log.
+- **Two windows starting together share one upload-bridge key**, so neither rejects the key the other wrote into the printer preset.
+- **Two windows no longer drop each other's print records** in the print ledger or in the print list Spooler reads, and a finished print is booked in Spoolman once, not once per window.
 - **A damaged sliced file is refused instead of printed.** A .3mf that was cut short (a full disk, an interrupted copy) was sent to the printer as G-code and started. Kobra Control now says the file is damaged and sends nothing.
 - **A damaged saved certificate no longer blocks the connection.** A saved client certificate with a byte-order mark or other non-ASCII bytes stopped every connection attempt with "unexpected answer from the printer". The bundled certificate is used instead, as for a missing one.
 - **A missing certificate on a one-client printer (Kobra S1 and others) is reported as a missing certificate**, not as "another app holds the printer", and retrying doesn't stop.

@@ -41,6 +41,7 @@ import threading
 import time
 import urllib.parse
 
+import filelock
 from i18n import lazy
 
 SCHEMA = "orca-plugin-presence"
@@ -357,7 +358,7 @@ class SpoolerLink:
         left as it is. Never raises."""
         path = peer_file(self.root, SELF, PRINTS_FILE)
         record = {**record, "spoolman": normalize_origin(record.get("spoolman"))}
-        with self._prints_lock:
+        with self._prints_lock, filelock.locked(path):   # another OrcaSlicer window may add one at the same time
             doc, _ = read_json(path)
             prints = doc.get("prints") if isinstance((doc or {}).get("prints"), list) else []
             if any(isinstance(p, dict) and p.get("id") == record["id"] for p in prints):

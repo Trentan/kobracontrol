@@ -2,10 +2,13 @@
 No secrets are kept here: the printer's MQTT credentials live in memory only, the upload bridge's key in its own
 file (bridge.py)."""
 
+import contextlib
 import json
 import os
 import threading
+import time
 
+import filelock
 import i18n
 import printsetup
 import spoolman
@@ -193,46 +196,104 @@ def _clean(key, value):
     return value.strip() if isinstance(value, str) else value
 
 
+@contextlib.contextmanager
+def _nothing():
+    yield False
+
+
 def invalid(changes):
     """The known keys of changes whose value would not be stored, sorted."""
     return sorted(k for k, v in changes.items() if k in DEFAULTS and _clean(k, v) is None)
 
 
 class Store:
-    """JSON file at `path`, or load() -> text / save(text) callables when no path is available."""
+    """JSON file at `path`, or load() -> text / save(text) callables when no path is available. Several OrcaSlicer
+    windows may share the file: what another one saved is read back before showing or changing anything, a change is
+    made on the file as it is now (under filelock), and the last good file is kept as <path>.bak, so a damaged or
+    empty settings.json never loses the saved printers."""
 
-    def __init__(self, path=None, load=None, save=None):
-        self.path, self._load, self._save = path, load, save
+    def __init__(self, path=None, load=None, save=None, log=print):
+        self.path, self._load, self._save, self.log = path, load, save, log
         self.lock = threading.RLock()
+        self._stamp = None
         self.data = self._read()
 
-    def _read(self):
+    def _stat(self):
         try:
-            if self.path:
-                with open(self.path, encoding="utf-8") as f:
-                    text = f.read()
-            elif self._load:
-                text = self._load()
-            else:
+            st = os.stat(self.path)
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None
+
+    @staticmethod
+    def _parse(path):
+        """The object in the file; None when it is missing; raises ValueError when it is damaged or empty."""
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.loads(f.read())
+        except FileNotFoundError:
+            return None
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        return data
+
+    def _read(self):
+        if not self.path:
+            try:
+                data = json.loads(self._load()) if self._load else {}
+            except (OSError, ValueError, TypeError):
                 return {}
-            data = json.loads(text)
-        except (OSError, ValueError, TypeError):
-            return {}
-        return data if isinstance(data, dict) else {}
+            return data if isinstance(data, dict) else {}
+        self._stamp = self._stat()
+        try:
+            data = self._parse(self.path)
+            return {} if data is None else data
+        except (OSError, ValueError) as e:
+            why = e
+        aside = "%s.bad-%d" % (self.path, int(time.time()))
+        try:   # kept for a look, never overwritten by the next save
+            os.replace(self.path, aside)
+        except OSError:
+            aside = ""
+        self._stamp = None
+        try:
+            data = self._parse(self.path + ".bak") or {}
+        except (OSError, ValueError):
+            data = {}
+        self.log("kobracontrol: settings.json could not be read (%s)%s; %s" % (
+            why, "; kept as %s" % aside if aside else "",
+            "the last good copy (settings.json.bak) is used" if data else "the defaults are used"))
+        return data
+
+    def _refresh(self):
+        """Read the file again when another window changed it since this one last read or wrote it."""
+        if self.path and self._stat() != self._stamp:
+            self.data = self._read()
 
     def _write(self, data):
         text = json.dumps(data, indent=1, sort_keys=True)
         if self.path:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, self.path)
+            for path in (self.path + ".bak", self.path):   # .bak first: it never holds less than the file
+                tmp = filelock.tmp_name(path)
+                try:
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        f.write(text)
+                    os.replace(tmp, path)
+                except OSError:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    if path == self.path:
+                        raise
+            self._stamp = self._stat()
         elif self._save:
             self._save(text)
         self.data = data
 
     def effective(self):
         with self.lock:
+            self._refresh()
             return self._effective(self.data)
 
     @staticmethod
@@ -250,12 +311,14 @@ class Store:
 
     def raw(self):
         with self.lock:
+            self._refresh()
             return dict(self.data)
 
     def update(self, changes):
         """Validate and persist {key: value}; unknown or invalid keys are ignored. Returns effective(). While a saved
         printer is in use, its name, address and cloud printer id (PER_PRINTER) are saved on that printer."""
-        with self.lock:
+        with self.lock, filelock.locked(self.path) if self.path else _nothing():
+            self._refresh()
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
                 clean = _clean(key, value) if key in DEFAULTS else None

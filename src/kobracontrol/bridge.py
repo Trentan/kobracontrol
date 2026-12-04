@@ -32,6 +32,7 @@ import tempfile
 import threading
 import time
 
+import filelock
 import pagehost
 from i18n import tr
 
@@ -95,9 +96,14 @@ def write_key(folder, key):
 
 
 def key_for(folder):
-    """The saved key, a new saved one when there is no key file ("" when it is there but unreadable: kept)."""
+    """The saved key, a new saved one when there is no key file ("" when it is there but unreadable: kept). Looked at
+    again under the folder's lock before writing, so two OrcaSlicer windows starting together share one key."""
     key = read_key(folder, missing=None)
-    return write_key(folder, new_key()) if key is None else key
+    if key is not None:
+        return key
+    with filelock.locked(os.path.join(folder, KEY_FILE)):
+        key = read_key(folder, missing=None)
+        return write_key(folder, new_key()) if key is None else key
 
 
 # ---------------------------------------------------------------------- multipart, streamed

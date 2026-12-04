@@ -1349,11 +1349,11 @@ class SyncCloud(PluginCase):
 class TempGrants(PluginCase):
     def test_windows_temp_folder_is_the_root(self):
         with mock.patch.object(plugin.os, "name", "nt"), \
-                mock.patch.object(plugin.tempfile, "gettempdir", lambda: "C:\\Users\\X\\AppData\\Local\\Temp\\"):
+                mock.patch.dict(plugin.os.environ, {"TMP": "C:\\Users\\X\\AppData\\Local\\Temp\\"}):
             self.assertEqual(plugin.slicer_temp_root(), "C:\\Users\\X\\AppData\\Local\\Temp")
 
     def test_a_root_temp_folder(self):
-        with mock.patch.object(plugin.tempfile, "gettempdir", lambda: "/"):
+        with mock.patch.dict(plugin.os.environ, {"TMPDIR": "/"}):
             self.assertEqual(plugin.slicer_temp_root(), os.path.join(os.sep, "orcaslicer_%d" % os.getuid()))
 
     def test_one_grant_when_the_real_path_is_the_same(self):
