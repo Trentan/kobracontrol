@@ -4,6 +4,16 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.7] - 2026-12-04
+
+### Fixed
+
+- **The dashboard shows your printer, not always a Kobra X.** The picture in the status card was the Kobra X photo for every model. A Kobra 3, 3 V2, 3 Max or 4 (and the Kobra 2 series) now gets a drawing of a bed-slinger printer, a Kobra S1 or S1 Max an enclosed printer, each with its four slot colours and its model name, over the LAN and Anycubic Cloud alike. A model Kobra Control doesn't know gets a neutral printer. The Kobra X keeps its photo. Reported on Orca Cloud on a Kobra 3 Max.
+
+### Changed
+
+- **Over Anycubic Cloud the Camera card stays and says why there is no picture:** the camera works only in LAN mode, and how to turn it on. Anycubic's cloud camera is a video call through Anycubic's own servers, which a plugin can't join.
+
 ## [0.23.6] - 2026-12-04
 
 ### Fixed
