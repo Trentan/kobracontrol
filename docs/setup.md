@@ -225,7 +225,9 @@ What the bridge does and does not do:
   (`bridge_key.txt`, readable by your user only), never in the settings file. **New key** replaces it at once;
   paste the new key into OrcaSlicer afterwards.
 - It accepts one upload at a time and at most 8 connections, 30 upload requests a minute, and locks out for a
-  minute after 5 wrong keys. Uploads larger than 1 GB are refused. Requests whose Host is not 127.0.0.1 or
+  minute after 5 wrong keys (the answer then says so). A request without a key is refused but not counted as a
+  wrong key, and a path the bridge doesn't serve (a printer agent polling `/server/info`, say) gets "not found"
+  before any key check, so neither can lock out OrcaSlicer's uploads. Uploads larger than 1 GB are refused. Requests whose Host is not 127.0.0.1 or
   localhost are refused, and so are upload requests from web pages (an `Origin` or `Sec-Fetch-Site` header).
 - The page for the Device tab (section 6a) is served at `/`, and its messages use `/orca/message` and `/orca/poll`.
   These paths accept the page's own requests only: the same Host rules apply, and any `Origin`, `Referer` or

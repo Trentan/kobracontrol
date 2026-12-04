@@ -336,4 +336,6 @@ TEXT = {
     'Kobra print setup added to the process preset %s. Save the preset to keep it.': '已将 Kobra 打印设置添加到工艺预设 %s。保存预设即可保留。',
     'OrcaSlicer did not answer in time; try again': 'OrcaSlicer 未及时响应；请重试',
     'This works in the Kobra Control tab.': '此操作在 Kobra Control 标签页中可用。',
+    'locked for a minute after several wrong API keys; check the key in the printer preset, then try again': '多次 API 密钥错误，已锁定一分钟；请检查打印机预设中的密钥，然后重试',
+    'API key missing: copy it from Kobra Control > Settings > Upload bridge': '缺少 API 密钥：请在 Kobra Control > 设置 > 上传桥接 中复制',
 }

@@ -99,9 +99,9 @@ class Server(unittest.TestCase):
         self.assertEqual(self.calls[0][0], data)
 
     def test_key_required(self):
-        for key in (None, "", "wrong"):
+        for key, want in ((None, 401), ("", 401), ("wrong", 403)):
             status, data, _ = self.request("GET", "/api/version", key=key)
-            self.assertEqual(status, 403, key)
+            self.assertEqual(status, want, key)
             self.assertIn("API key", data["error"])
         status, _, _ = self.request("POST", "/api/files/local", orca_body(), key="wrong")
         self.assertEqual(status, 403)
@@ -110,7 +110,39 @@ class Server(unittest.TestCase):
     def test_wrong_keys_lock_out(self):
         for _ in range(bridge.WRONG_KEYS_PER_MINUTE):
             self.request("GET", "/api/version", key="wrong")
-        self.assertEqual(self.request("GET", "/api/version")[0], 429)   # even the right key, for a minute
+        status, data, _ = self.request("GET", "/api/version")   # even the right key, for a minute
+        self.assertEqual(status, 429)
+        self.assertIn("wrong API keys", data["error"])   # says why: the key, not uploads or a busy printer
+        self.assertNotIn("upload", data["error"])
+        status, data, _ = self.request("POST", "/api/files/local", orca_body())
+        self.assertEqual(status, 429)
+        self.assertIn("wrong API keys", data["error"])
+
+    def test_missing_keys_are_not_wrong_keys(self):   # OrcaSlicer's first requests, a printer agent's polls
+        for _ in range(bridge.WRONG_KEYS_PER_MINUTE * 3):
+            self.assertEqual(self.request("GET", "/api/version", key=None)[0], 401)
+        self.assertEqual(self.request("GET", "/api/version")[0], 200)
+
+    def test_a_printer_agent_polling_does_not_lock_out_uploads(self):
+        """OrcaSlicer's Moonraker printer agent polls the preset's print host (this bridge) without a key, every 1 to
+        32 s, with printer agents off too (U1 Control 0.30.0's bridge locked itself that way). 5 such polls, and far
+        more than a minute's request budget, then OrcaSlicer's keyed check and upload go through."""
+        for n in range(5):
+            status, _, _ = self.request("GET", "/server/info", key=None)
+            self.assertEqual(status, 404, n)
+        for _ in range(bridge.REQUESTS_PER_MINUTE + 5):
+            self.request("GET", "/server/info", key=None)
+            self.request("GET", "/printer/objects/query?print_stats", key=None)
+        self.assertEqual(self.request("GET", "/api/version")[0], 200)
+        status, data, _ = self.request("POST", "/api/files/local", orca_body())
+        self.assertEqual((status, data["done"]), (201, True))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_unserved_paths_answer_404_before_the_key(self):
+        for key in (None, "wrong"):
+            self.assertEqual(self.request("GET", "/server/info", key=key)[0], 404, key)
+            self.assertEqual(self.request("POST", "/printer/gcode/script", orca_body(), key=key)[0], 404, key)
+        self.assertEqual(self.request("GET", "/api/version")[0], 200)   # the wrong keys there were not counted
 
     def test_request_budget(self):
         with mock.patch.object(bridge, "REQUESTS_PER_MINUTE", 3):
