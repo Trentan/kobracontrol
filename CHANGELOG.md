@@ -4,6 +4,14 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.4] - 2026-12-04
+
+### Fixed
+
+- **Uploads can no longer be locked out by requests without a key.** A printer agent that polls the printer preset's address without a key (OrcaSlicer's Moonraker agent asks for `/server/info`, with printer agents off too) counted as wrong keys: after 5 polls the upload bridge refused everything for a minute, OrcaSlicer's own upload included, and polls kept it locked. A request without a key is now refused without counting, a path the bridge doesn't serve gets "not found" before the key check, and only a key that is present and wrong counts.
+- **The lockout says why.** After 5 wrong keys the bridge answers "locked for a minute after several wrong API keys; check the key in the printer preset, then try again", in every language.
+- **A printer preset on the upload bridge no longer keeps a Printer Agent.** When such a preset is selected, Kobra Control clears its Printer Agent field (save the preset to keep it), so OrcaSlicer runs no agent against the bridge.
+
 ## [0.23.3] - 2026-12-03
 
 ### Fixed
