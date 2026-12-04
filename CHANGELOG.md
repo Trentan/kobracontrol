@@ -4,6 +4,21 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.23.10] - 2026-12-04
+
+### Fixed
+
+- **Two OrcaSlicer windows never save over each other.** When another window holds a shared file (settings, the print ledger, the upload bridge key) for more than a few seconds, the save now fails and says so ("another OrcaSlicer window is saving …; try again") instead of writing without the lock and maybe losing what the other window saved.
+- **A print sent from two OrcaSlicer windows is booked in Spoolman once.**
+- **Prints over Anycubic Cloud are booked in Spoolman.** The cloud only says busy or free: a print that goes free at 95 % or more is booked; one that goes free earlier is listed under the prints to check, with a note.
+- **A Kobra 3 no longer gets a preset made for a Kobra 3 Max** from Spooler (only a nozzle size may follow the printer's name).
+- **An https camera stream plays** (through ffmpeg) instead of retrying "no stream" forever.
+- A connection error right after the printer accepted the session no longer leaves that session open (a one-app printer stays free), and a session dropped at the last moment of connecting no longer shows as connected.
+
+### Changed
+
+- Shared Orca UI foundation 5.19.7: material matching no longer takes PE for PETG, and "PLA Matte" finds its own preset first.
+
 ## [0.23.9] - 2026-12-04
 
 ### Fixed

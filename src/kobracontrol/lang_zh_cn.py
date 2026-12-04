@@ -342,4 +342,8 @@ TEXT = {
     "the upload bridge's API key can't be read; try again, or make a new one in Kobra Control > Settings > Upload bridge": '无法读取上传桥接的 API 密钥；请重试，或在 Kobra Control > 设置 > 上传桥接 中生成新密钥',
     'the API key could not be saved (%s)': '无法保存 API 密钥（%s）',
     'not a number': '不是数字',
+    'ended over Anycubic Cloud before it was near its end': '通过 Anycubic Cloud 在接近完成前结束',
+    "%s ended before it was near its end, and Anycubic Cloud doesn't say whether it finished, so its filament use was not recorded. Check Spoolman.": '%s 在接近完成前结束，Anycubic Cloud 没有说明是否已完成，因此未记录其耗材用量。请在 Spoolman 中检查。',
+    'another OrcaSlicer window is saving %s; nothing was saved, try again': '另一个 OrcaSlicer 窗口正在保存 %s；未保存任何内容，请重试',
+    '%s could not be locked (%s); nothing was saved': '无法锁定 %s（%s）；未保存任何内容',
 }

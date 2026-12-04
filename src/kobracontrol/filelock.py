@@ -1,12 +1,18 @@
 """One lock for every OrcaSlicer window or process that uses the same storage folder: an exclusive lock on a sidecar
 "<file>.lock", opened by path (OrcaSlicer's audit hook prompts for a file object on a bare descriptor). Read-modify-
 write of a shared file (settings, the print ledger, the bridge key) runs under it, so a second window never
-overwrites what the first one just saved. Also the unique temporary name each writer uses."""
+overwrites what the first one just saved. Also the unique temporary name each writer uses.
+
+Nothing is written without the lock: when another window holds it past WAIT_S (a window hung mid-save; a window that
+quit or crashed has let go, flock and msvcrt locks end with the process) or the lock file can't be made, locked()
+raises Busy, an OSError, and the caller reports a failed save."""
 
 import contextlib
 import os
 import threading
 import time
+
+from i18n import tr
 
 try:
     import fcntl
@@ -14,7 +20,11 @@ except ImportError:   # Windows
     fcntl = None
     import msvcrt
 
-WAIT_S = 5.0   # ponytail: past this the write goes ahead unlocked; a hung window never blocks saving for good
+WAIT_S = 5.0   # s another window may hold the lock before a save here fails (Busy)
+
+
+class Busy(OSError):
+    """The lock was not had: nothing was written."""
 
 
 def tmp_name(path):
@@ -46,23 +56,23 @@ def _release(f):
 
 
 @contextlib.contextmanager
-def locked(path, wait=WAIT_S):
-    """Hold "<path>.lock" while the block runs. True is yielded when the lock is held; False when the lock file can't
-    be opened or another process kept it past `wait` (the block still runs)."""
+def locked(path, wait=None):
+    """Hold "<path>.lock" while the block runs (True is yielded). Raises Busy, before the block runs, when the lock
+    file can't be made or another process kept the lock past `wait`."""
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         f = open(path + ".lock", "a+b")
-    except OSError:
-        yield False
-        return
+    except OSError as e:
+        raise Busy(tr("%s could not be locked (%s); nothing was saved") % (os.path.basename(path), e)) from None
     with f:
-        deadline = time.monotonic() + wait
+        deadline = time.monotonic() + (WAIT_S if wait is None else wait)   # WAIT_S read now: tests lower it
         held = _try(f)
         while not held and time.monotonic() < deadline:
             time.sleep(0.02)
             held = _try(f)
+        if not held:
+            raise Busy(tr("another OrcaSlicer window is saving %s; nothing was saved, try again") % os.path.basename(path))
         try:
-            yield held
+            yield True
         finally:
-            if held:
-                _release(f)
+            _release(f)

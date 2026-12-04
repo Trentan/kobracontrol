@@ -103,6 +103,7 @@ class Connection:
         self.firmware_name = ""
         self._listeners = []
         self._lock = threading.Lock()
+        self._drops = 0   # sessions dropped (_dropped, the reader thread): _open sees one in its last moment
         self._wake = threading.Event()      # ends the poll wait: a drop, a retry or stop
         self._retry = threading.Event()     # ends a backoff wait: only a retry (the user's) or stop
         self._opened_at = None
@@ -261,9 +262,15 @@ class Connection:
             self._fail(tr("A different Anycubic printer answered at %s: its certificate is not the one of the printer Kobra Control "
                        "knows. It was not used.") % self.host, False)
             return False
-        self._note_certificate(printer.tls_fingerprint)
-        self.printer = printer
-        self._poll(initial=True)   # the first snapshot, before anyone sees the printer as connected
+        try:
+            self._note_certificate(printer.tls_fingerprint)
+            self.printer = printer
+            self._poll(initial=True)   # the first snapshot, before anyone sees the printer as connected
+        except BaseException:   # whatever it was, the open session is not left behind (a one-client printer stays free)
+            self.printer = None
+            printer.close()
+            raise
+        drops = self._drops
         if not printer.connected:
             if self._one_client_refused(None):
                 return False
@@ -271,6 +278,9 @@ class Connection:
                        "be the cause"), False)
             return False
         self.state.connected = True
+        if self._drops != drops or not printer.connected:   # dropped on the reader thread meanwhile: _dropped said so
+            self.state.connected = False
+            return False
         self._refusals = 0
         self._opened_at = time.monotonic()
         self.error, self.no_certificate, self.denied = "", False, False
@@ -345,6 +355,7 @@ class Connection:
         self._notify()
 
     def _dropped(self, reason):
+        self._drops += 1
         self.state.connected = False
         self._connected.clear()
         opened = self._opened_at

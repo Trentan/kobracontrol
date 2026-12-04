@@ -687,7 +687,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             self._capture = key
             threading.Thread(target=printer.start_camera, name="kobracontrol-capture", daemon=True).start()
         url = self._camera_url()
-        if self.camera_mse and not url.lower().startswith("rtsp://") and not self._refused(url):   # "" -> no_stream
+        # Relay reads http only ("" -> its no_stream); an rtsp or https stream goes to ffmpeg
+        if self.camera_mse and not url.lower().startswith(("rtsp://", "https://")) and not self._refused(url):
             self.camera.stop()
             self.relay.start()
             self._told_no_ffmpeg = False

@@ -108,10 +108,13 @@ def _label_lookup(entry, printer_label):
     for key, name in names:
         if key == label:
             return name
-    for key, name in names:  # "Anycubic Kobra X 0.4" style labels when the model is duplicated
-        if label and key.startswith(label):
+    for key, name in names:  # "Anycubic Kobra X 0.4" style labels: the model and a nozzle size, never another model
+        if label and key.startswith(label) and _NOZZLE_SUFFIX.match(key[len(label):]):
             return name
     return None
+
+
+_NOZZLE_SUFFIX = re.compile(r"\s+\d+(\.\d+)?(\s*mm)?(\s+nozzle)?\s*$")
 
 
 def as_list(value):
