@@ -216,7 +216,7 @@ class Automagic(test_plugin.Base):
     def test_empty_preset_points_at_the_bridge(self):
         self.assertTrue(self.run_plan())
         self.assertEqual(orca.printer_calls, [{"host_type": "octoprint", "print_host": "127.0.0.1:%d" % self.port,
-                                               "printhost_apikey": plugin.bridge_key()}])
+                                               "printhost_apikey": plugin.bridge_key()}])   # no Printer Agent to clear
         self.assertEqual(orca.process_calls[-1][1], {"slicing_pipeline_plugin": '"Kobra print setup"'})
         self.assertTrue(plugin.get_store().effective()["bridge_enabled"])
         self.assertIsNotNone(plugin._bridge)
@@ -250,6 +250,27 @@ class Automagic(test_plugin.Base):
             self.preset = {"name": "Anycubic Kobra X 0.4 nozzle", "printer_model": "Anycubic Kobra X", "print_host": ""}
         self.assertEqual((orca.printer_calls, orca.process_calls), ([], []))
         self.assertFalse(plugin.get_store().effective()["bridge_enabled"])
+
+    def test_a_saved_bridge_preset_loses_its_printer_agent(self):
+        """A preset saved on the bridge with a Printer Agent (moonraker, kobracontrol): OrcaSlicer runs that agent with
+        printer agents off too, and a Moonraker one polls the bridge without a key. Cleared when it is selected."""
+        plugin.get_store().update({"bridge_enabled": True})
+        for agent in ("moonraker", "kobracontrol"):
+            plugin._bridge_done.clear()
+            orca.printer_calls.clear()
+            self.preset = {"name": "My Kobra X", "printer_model": "Anycubic Kobra X", "host_type": "octoprint",
+                           "print_host": "127.0.0.1:%d" % self.port, "printhost_apikey": plugin.bridge_key(),
+                           "printer_agent": agent}
+            page = plugin.KobraControlPage()
+            page.posted = []
+            event = types.SimpleNamespace(msg="printer")
+            plans = []
+            with mock.patch.object(plugin, "apply_bridge_plan", plans.append):
+                page.on_lifecycle_event(orca.LifecycleEvent.PresetSelected, event)   # a preset switch
+                wait(lambda: plans)
+            with mock.patch.object(orca.host.preset.printer, "begin_update", self.printer_tx):
+                plugin.apply_bridge_plan(plans[0])
+            self.assertEqual(orca.printer_calls, [{"printer_agent": ""}], agent)
 
     def test_preset_on_the_bridge_already_only_adds_the_pipeline(self):
         plugin.get_store().update({"bridge_enabled": True})
@@ -370,3 +391,13 @@ class OtherAgentNote(unittest.TestCase):
         self.assertEqual(self.note("moonraker", kobra=True, agents_on=True, browser=True), "moonraker")
         self.assertEqual(self.note("kobracontrol", kobra=True, agents_on=True), "")
         self.assertEqual(self.note("", kobra=True, agents_on=True), "")
+
+
+class AgentsAndTheBridge(unittest.TestCase):
+    def test_the_kobracontrol_agent_never_talks_to_the_bridge_port(self):
+        """OrcaSlicer creates the preset's printer agent with printer agents off too (GUI_App::switch_printer_agent).
+        The kobracontrol agent takes only the host of print_host, never its port, so a preset on the bridge never makes
+        it poll 127.0.0.1:8765 (Kobra's printer ports are its own). Only a Moonraker-type agent would; Automagic
+        clears the Printer Agent of a preset on the bridge, and the bridge answers such polls with 404."""
+        self.assertEqual(plugin.host_of("127.0.0.1:%d" % plugin.bridge.DEFAULT_PORT), "127.0.0.1")
+        self.assertEqual(plugin.host_of("http://localhost:%d/" % plugin.bridge.DEFAULT_PORT), "localhost")

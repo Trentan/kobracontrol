@@ -501,9 +501,12 @@ def bridge_plan():
     bundle = orca.host.preset_bundle()
     preset = bundle.current_printer_preset()
     value = lambda key: clean(preset.config_value(key)) or clean(bundle.full_config_value(key))   # noqa: E731
-    if value("printer_agent") or not is_kobra(preset.config_value("printer_model"), preset.name, preset.config_value("inherits")):
+    if not is_kobra(preset.config_value("printer_model"), preset.name, preset.config_value("inherits")):
         return None
-    if value("print_host") and not is_bridge_host(value("print_host")):
+    bridged = is_bridge_host(value("print_host"))
+    if value("printer_agent") and not bridged:
+        return None   # a printer agent of its own (kobracontrol, Kobralink's moonraker): not ours to change
+    if value("print_host") and not bridged:
         return None   # another print host (Kobralink's, say): not ours to change
     store, printer = get_store(), None
     if preset.name not in _bridge_done:   # once per preset per session: a bridge turned off in Settings stays off
@@ -511,8 +514,10 @@ def bridge_plan():
         if not store.effective()["bridge_enabled"]:
             store.update({"bridge_enabled": True})
         sync_bridge()
+        # The Printer Agent is cleared: OrcaSlicer runs the preset's agent with printer agents off too
+        # (GUI_App::switch_printer_agent), and a Moonraker one polls the print host, this bridge, without a key.
         want = {"host_type": "octoprint", "print_host": "%s:%d" % (bridge.HOST, store.effective()["bridge_port"]),
-                "printhost_apikey": bridge_key()}
+                "printhost_apikey": bridge_key(), "printer_agent": ""}
         changes = {k: v for k, v in want.items() if value(k) != v}
         printer = (preset.name, changes) if changes else None
     process = bundle.current_process_preset().name

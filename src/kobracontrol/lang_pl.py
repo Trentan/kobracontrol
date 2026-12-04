@@ -336,4 +336,6 @@ TEXT = {
     'Kobra print setup added to the process preset %s. Save the preset to keep it.': 'Dodano ustawienia druku Kobra do profilu procesu %s. Zapisz profil, aby to zachować.',
     'OrcaSlicer did not answer in time; try again': 'OrcaSlicer nie odpowiedział na czas; spróbuj ponownie',
     'This works in the Kobra Control tab.': 'To działa w karcie Kobra Control.',
+    'locked for a minute after several wrong API keys; check the key in the printer preset, then try again': 'zablokowano na minutę po kilku błędnych kluczach API; sprawdź klucz w profilu drukarki i spróbuj ponownie',
+    'API key missing: copy it from Kobra Control > Settings > Upload bridge': 'brak klucza API: skopiuj go z Kobra Control > Ustawienia > Mostek wysyłania',
 }

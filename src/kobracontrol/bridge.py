@@ -357,8 +357,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._drain()
         self._answer(status, {"error": message})
 
-    def _admitted(self):
-        """Host, rate and key checks for every request; answers the refusal itself."""
+    def _admitted(self, served):
+        """Host, path, rate and key checks for every request; answers the refusal itself. served: the path is one this
+        bridge answers. A path it doesn't serve (OrcaSlicer's printer agents poll a preset's print host, for example
+        Moonraker's GET /server/info, with printer agents off too) is a 404 before the budget and the key, and counts
+        for nothing; so is a request without a key (401). Only a key that is present and wrong counts towards the
+        lockout."""
         owner = self.owner
         if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):   # a browser; OrcaSlicer sends neither
             self._refuse(403, tr("requests from web pages are not accepted"))
@@ -367,10 +371,19 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if host not in ("%s:%d" % (HOST, owner.port), "localhost:%d" % owner.port):
             self._refuse(403, tr("use http://127.0.0.1:%d as the OctoPrint host") % owner.port)
             return False
+        if not served:
+            self._refuse(404, tr("not found"))
+            return False
+        if owner.limiter.locked():
+            self._refuse(429, tr("locked for a minute after several wrong API keys; check the key in the printer preset, then try again"))
+            return False
         if not owner.limiter.allow():
             self._refuse(429, tr("too many requests; wait a minute"))
             return False
         key = (self.headers.get("X-Api-Key") or "").encode()
+        if not key:
+            self._refuse(401, tr("API key missing: copy it from Kobra Control > Settings > Upload bridge"))
+            return False
         expected = (owner.key() or "").encode()
         if not expected or not hmac.compare_digest(key, expected):
             owner.limiter.wrong_key()
@@ -390,19 +403,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         pages.handle(self, self.owner.port)
         return True
 
+    def _path(self):
+        return self.path.split("?", 1)[0]
+
     def do_GET(self):
-        if self._page() or not self._admitted():
+        if self._page() or not self._admitted(self._path() == "/api/version"):
             return
-        if self.path.split("?", 1)[0] == "/api/version":
-            self._answer(200, VERSION)
-        else:
-            self._refuse(404, tr("not found"))
+        self._answer(200, VERSION)
 
     def do_POST(self):
-        if self._page() or not self._admitted():
-            return
-        if self.path.split("?", 1)[0] != "/api/files/local":
-            self._refuse(404, tr("not found"))
+        if self._page() or not self._admitted(self._path() == "/api/files/local"):
             return
         try:
             with self.owner.uploading:
