@@ -4,6 +4,13 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-04
+
+### Fixed
+
+- **The setup guide's Spools step no longer says Spooler isn't installed** and no longer makes OrcaSlicer report that it blocked Kobra Control. The guide read OrcaSlicer's plugin install records, which OrcaSlicer doesn't let plugins read; it now only looks at what is running, and a Spooler that isn't running here shows as "Not running here" with its Orca Cloud page. A Spooler that ran in an earlier OrcaSlicer session no longer looks like it runs in another window. Shared Orca UI foundation 5.21.5.
+- The setup guide follows the system's light or dark theme.
+
 ## [0.24.0] - 2026-12-04
 
 ### Added

@@ -118,6 +118,50 @@ class Mesh(Base):
         opened.assert_called_once_with()
 
 
+class InstallStateDenied(unittest.TestCase):
+    """OrcaSlicer refuses every plugin access to .install_state.json (and shows it blocked the plugin). In a child
+    process whose audit hook refuses it, the guide's Spools step (companions) reads no such file and shows a Spooler
+    that isn't running as "absent", with its listing: never "not installed"."""
+
+    def test_the_companions_step_never_reads_install_state(self):
+        import subprocess
+        data, folder = storage(self)
+        spooler = os.path.join(data, "orca_plugins", "spooler")
+        os.makedirs(spooler)
+        with open(os.path.join(spooler, ".install_state.json"), "w") as f:
+            json.dump({"plugin_name": "Spooler", "version": "0.40.0", "enabled": True}, f)
+        code = r"""
+import json, os, sys
+sys.path[:0] = [%r, %r]
+touched = []
+def hook(event, args):
+    if event == "open" and args and isinstance(args[0], str) and args[0].endswith(".install_state.json"):
+        touched.append(args[0])
+        raise PermissionError("OrcaSlicer: access denied")
+sys.addaudithook(hook)
+import test_plugin, plugin, wizard
+orca = test_plugin.orca
+plugin._storage_dir, plugin._store = %r, None
+orca.request_permissions = lambda **kw: None
+plugin.GUIDE_AFTER_INSTALL = False
+plugin.KobraControl().register_capabilities()
+plugin.open_guide()
+guide = plugin._guide
+guide._companions("spools")
+rows = [m["wizard"] for m in orca.windows[-1].posted if m["wizard"].get("op") == "companions"][0]["rows"]
+print(json.dumps({"touched": touched, "rows": rows}))
+""" % (os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "tests"), folder)
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, cwd=ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        out = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["touched"], [])
+        self.assertEqual([(r["id"], r["state"]) for r in out["rows"]], [("spooler", "absent")])
+        self.assertTrue(out["rows"][0]["url"].startswith("https://cloud.orcaslicer.com/p/"))
+
+    def test_the_wizard_follows_the_system_theme(self):
+        self.assertEqual(plugin.GUIDE_THEME, "auto")
+
+
 class NeedsSetup(Base):
     def test_a_fresh_install_needs_setup(self):
         self.register()
