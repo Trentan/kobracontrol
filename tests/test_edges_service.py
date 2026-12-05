@@ -1693,7 +1693,8 @@ class SpoolmanEdges(unittest.TestCase):
         exact = sm.match_score(slot, {"material": "pla", "colour": "#FF0000"})
         near = sm.match_score(slot, {"material": "PLA Matte", "colour": "#FF0000"})
         self.assertEqual(exact, 0)
-        self.assertEqual(near, exact + 50)
+        self.assertEqual(near, exact + sm.OTHER_SPELLING)   # +50 on the old redmean scale, x 15/120
+        self.assertEqual(sm.OTHER_SPELLING, 6.25)
 
 
 # ---------------------------------------------------------------------------------------------- certs.py

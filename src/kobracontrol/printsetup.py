@@ -12,13 +12,14 @@ import zipfile
 
 import ace
 import kobra
+from filmatch import DELTA_E_FAR, delta_e
 from i18n import tr
 
 OPTIONS = ("auto_leveling", "vibration_compensation", "flow_calibration", "timelapse")
 FEATURES = {"auto_leveling": "auto_leveling_support", "vibration_compensation": "vibration_compensation_support",
             "flow_calibration": "flow_calibration_support", "timelapse": "camera_timelapse_support"}
 UNTESTED = ("flow_calibration", "timelapse")   # sent only when the Kobra Control setting is on (jobs.job_task)
-COLOUR_FAR = 0.25        # colour distance (0..1) above which a slot's colour "differs" from the filament's
+COLOUR_FAR = DELTA_E_FAR  # delta_e above which a slot's colour "differs" from the filament's (was plain RGB 0.25)
 THUMB_MAX = 512 * 1024   # bytes: a larger plate image is left out of the dialog
 INFO_MAX = 8 * 1024 * 1024
 MEMORY_MAX = 16          # printers whose last choices are remembered
@@ -177,22 +178,28 @@ def hex6(text):
     return "#%02X%02X%02X" % tuple(rgba[:3]) if rgba else ""
 
 
+def _hex(c):
+    """'#RRGGBB' for a '#RRGGBB'-ish text or [r, g, b]; white when it is neither (as before)."""
+    if isinstance(c, (list, tuple)) and len(c) >= 3:
+        try:
+            return "#%02X%02X%02X" % tuple(max(0, min(255, int(x))) for x in c[:3])
+        except (TypeError, ValueError):
+            return "#FFFFFF"
+    return hex6(c) or "#FFFFFF"
+
+
 def colour_distance(a, b):
-    """0 (same) .. 1 (black vs white) between two colours given as '#RRGGBB' or [r, g, b]."""
-    def rgb(c):
-        if isinstance(c, (list, tuple)) and len(c) >= 3:
-            return [float(x) for x in c[:3]]
-        parsed = ace._parse_hex(c)
-        return [float(x) for x in parsed[:3]] if parsed else [255.0, 255.0, 255.0]
-    x, y = rgb(a), rgb(b)
-    return (sum((p - q) ** 2 for p, q in zip(x, y)) ** 0.5) / (3 * 255 ** 2) ** 0.5
+    """How different two colours look (filmatch.delta_e: 0 the same, 100 black against white) for colours given as
+    '#RRGGBB' or [r, g, b]; one that is neither counts as white."""
+    return delta_e(_hex(a), _hex(b))
 
 
 def _cost(f, slot):
-    """Lower is better: same material, then same family, then the nearest colour."""
+    """Lower is better: same material, then same family, then the nearest colour (a tuple: the material always
+    outweighs the colour, whatever its scale)."""
     same = ace.normalize_material(f["type"]) == ace.normalize_material(slot["type"])
     family = ace.material_family(f["type"]) == ace.material_family(slot["type"])
-    return colour_distance(f["colour"], slot["color"]) + (0 if same else 10 if family else 100)
+    return (0 if same else 1 if family else 2, colour_distance(f["colour"], slot["color"]))
 
 
 def auto_match(filaments, slots, mode):
