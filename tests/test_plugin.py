@@ -406,6 +406,82 @@ class Registration(unittest.TestCase):
             self.assertEqual(plugin.host_of(raw), want)
 
 
+class StorageRefusedAtRegister(unittest.TestCase):
+    """OrcaSlicer 2.5.3 runs register_capabilities with no plugin context: plugin.storage() raises "must be called
+    from a plugin callback" (PluginHost.cpp) and orca.base has no get_config. U1 Control then read no settings at
+    load, so neither its printers nor http://127.0.0.1 for its bridge were asked for, and the bridge failed later
+    with "socket.__new__ without permission"."""
+
+    REFUSED = RuntimeError("plugin.storage() must be called from a plugin callback")
+
+    def setUp(self):
+        isolate(self)
+        plugin._granted.clear()
+        saved = (plugin._storage_dir, plugin._store, plugin._bridge, plugin._bridge_error)
+        self.addCleanup(self._restore, saved)
+        plugin._storage_dir, plugin._store = None, None
+        self.data = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.data, True)
+
+    @staticmethod
+    def _restore(saved):
+        plugin.stop_bridge()
+        plugin._storage_dir, plugin._store, plugin._bridge, plugin._bridge_error = saved
+
+    def _install(self, rel, key_dir):
+        """A wheel extracted under <data>/orca_plugins/<rel>, settings saved in plugin_data/<key_dir>."""
+        package = os.path.join(self.data, "orca_plugins", *rel, "__whl_extracted__", "kobracontrol", "kobracontrol",
+                               "plugin.py")
+        folder = os.path.join(self.data, "orca_plugins", "plugin_data", *key_dir)
+        os.makedirs(folder)
+        with open(os.path.join(folder, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump({"host": "192.168.1.9", "bridge_enabled": True}, f)
+        return package, folder
+
+    def _register(self, package):
+        orca.permissions.clear()
+        with mock.patch.object(orca.host.plugin, "storage", side_effect=self.REFUSED), \
+                mock.patch.object(plugin, "__file__", package):
+            plugin.KobraControl().register_capabilities()
+        return orca.permissions[-1]["network"]
+
+    def test_cloud_install_asks_for_saved_printer_and_bridge(self):
+        package, folder = self._install(["_subscribed", "user-1", "uuid-1"], ["_subscribed", "user-1", "uuid-1"])
+        self.assertEqual(plugin.storage_from_package(package), folder)
+        network = self._register(package)
+        self.assertIn("http://192.168.1.9", network)
+        self.assertIn("http://127.0.0.1", network)
+
+    def test_local_install_asks_for_saved_printer_and_bridge(self):
+        package, folder = self._install(["kobracontrol-0.24.2-py3-none-any.whl"], ["kobracontrol-0.24.2-py3-none-any"])
+        self.assertEqual(plugin.storage_from_package(package), folder)
+        network = self._register(package)
+        self.assertIn("http://192.168.1.9", network)
+        self.assertIn("http://127.0.0.1", network)
+
+    def test_no_folder_known_still_loads(self):
+        network = self._register(os.path.join(self.data, "elsewhere", "kobracontrol", "plugin.py"))
+        self.assertEqual(network, ["http://239.255.255.250"])
+        self.assertEqual(plugin.storage_from_package(os.path.join(self.data, "elsewhere", "plugin.py")), "")
+
+    def test_capability_without_get_config(self):
+        with mock.patch.object(orca.host.plugin, "storage", side_effect=self.REFUSED), \
+                mock.patch.object(plugin, "__file__", os.path.join(self.data, "plugin.py")):
+            self.assertFalse(plugin.get_store(object()).effective()["bridge_enabled"])
+
+    def test_denied_socket_reports_the_reason(self):
+        plugin._storage_dir = self.data
+        plugin.get_store().update({"bridge_enabled": True})
+        denied = PermissionError('Plugin attempted audited operation "socket.__new__" without permission: '
+                                 'audit permission required')
+        with mock.patch("socket.socket", side_effect=denied):
+            plugin.sync_bridge()
+        state = plugin.bridge_state()
+        self.assertFalse(state["running"])
+        self.assertIn(str(state["port"]), state["error"])
+        self.assertIn("audit permission required", state["error"])
+
+
 class Agent(Base):
     def test_connect_pushes_status_with_trays(self):
         msg = self.connect()["print"]
