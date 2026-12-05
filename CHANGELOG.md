@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-05
+
 ### Changed
 
 - **Colour matching works more like your eyes do, so some automatic choices change.** Kobra Control now compares colours with CIEDE2000, a measure of how different two colours look to people, instead of a plain RGB distance. This changes:
