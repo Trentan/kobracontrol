@@ -151,6 +151,21 @@ class PluginModelId(unittest.TestCase):
             agent.bind_detect("192.0.2.5", "", detect)
         self.assertEqual(detect.model_id, IDS_26["Anycubic Kobra X"])
 
+    def test_a_data_folder_without_system_asks_for_nothing(self):
+        """u1control#196: a data folder taken from a repository path has no system/: no grant under it, at load or
+        in the job grants."""
+        package = os.path.join(self.data, "orca_plugins", "kobracontrol", "__whl_extracted__", "kobracontrol",
+                               "kobracontrol", "plugin.py")
+        with mock.patch.object(plugin, "__file__", package), mock.patch.object(plugin, "resources_dir", return_value=""):
+            self.assertEqual(plugin.data_dir(), self.data)
+            self.assertEqual(plugin.model_profile_grants(), [])
+            orca.permissions.clear()
+            plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
+            self.addCleanup(shutil.rmtree, plugin._storage_dir, True)
+            plugin.KobraControl().register_capabilities()
+        grants = orca.permissions[-1]["fs_read"] + plugin.job_read_grants()
+        self.assertEqual([g for g in grants if g.startswith(self.data)], [])
+
     def test_profiles_are_asked_for_at_load(self):
         with mock.patch.object(plugin, "model_profile_dirs", return_value=["/d/system"]):
             grants = plugin.model_profile_grants()
