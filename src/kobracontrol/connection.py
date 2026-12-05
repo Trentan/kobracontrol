@@ -351,6 +351,8 @@ class Connection:
         self._notify()
 
     def _report(self, suffix, payload):
+        if self.raw_reports is not None:
+            self.raw_reports.note(suffix, payload)
         self.state.apply(suffix, payload)
         self._notify()
 
@@ -369,8 +371,14 @@ class Connection:
         self._notify()
         self._wake.set()
 
+    raw_reports = None   # diagnostics.RawReports, set by the service: raw reports for Save diagnostics when on
+    holders = None   # holder.Holders, set by the service: the spool holder material kept for a printer with no box
+
     def view(self):
-        return self.state.view()
+        view = self.state.view()
+        creds = getattr(self.printer, "creds", None)
+        held = self.holders.get(creds.device_id) if self.holders is not None and creds is not None else None
+        return {**view, "holder": held} if held else view
 
     def __repr__(self):
         return "Connection(%r, connected=%r)" % (self.host, self.connected)

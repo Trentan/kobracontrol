@@ -846,4 +846,6 @@ export const zhCN: Record<MessageKey, string> = {
   'diag.help': "用于问题反馈的文本报告。密码、令牌、序列号和地址均已隐藏；不会发送任何内容。",
   'diag.save': "保存诊断信息",
   'diag.open': "打开文件夹",
+  'diag.raw': "添加打印机原始报告",
+  'diag.rawHint': "在报告中加入打印机自身关于槽位和打印辅助的消息，帮助支持尚未用 Kobra Control 试过的打印机。与其他内容一样隐藏敏感信息；不需要时请关闭。",
 };

@@ -195,6 +195,7 @@ TEXT = {
     'the new name': 'nombre nuevo',
     'speed mode is 1 (quiet) to 3 (sport)': 'el modo de velocidad va de 1 (silencioso) a 3 (deportivo)',
     'the speed mode applies to a running print': 'el modo de velocidad se aplica a una impresión en curso',
+    'the printer has not said its serial number yet; try again in a moment': 'la impresora aún no ha indicado su número de serie; inténtelo de nuevo en un momento',
     'the printer connection dropped; nothing was sent': 'se cayó la conexión con la impresora; no se envió nada',
     'axis is x, y or z': 'el eje es x, y o z',
     'no distance given': 'no se indicó ninguna distancia',

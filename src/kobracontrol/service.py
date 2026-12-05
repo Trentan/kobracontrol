@@ -32,6 +32,7 @@ import camera
 import checkup
 import cloud
 import diagnostics
+import holder
 import certs
 import connection
 from connection import camera_url_for, find_and_save_certificate  # noqa: F401  (plugin.py imports them here)
@@ -180,6 +181,8 @@ def status_data(view, units_before=(), bindings=None, pending_load=-1):
     boxes = view.get("multi_color_box") or []
     mode = ace.detect_filament_mode(boxes, view.get("head_tools_model"))
     slots, loaded = ace.aggregate_slots(boxes, mode)
+    if holder.own_holder(boxes, mode):   # the printer keeps no material for it: Kobra Control's (holder.py)
+        slots = holder.overlay(slots, view.get("holder"))
     profile = profiles.get(view.get("mode_id"))
     if mode == "toolhead" and profile and profile["feeder"] != "head+ace":
         # Only the Kobra X has a filament hub in its head. Another model without an ACE prints from its spool holder
@@ -226,8 +229,10 @@ def _finite(value):
 class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
     def __init__(self, publish, log=print, cert_dir="", tls=None, http_port=18910, mqtt_port=9883,
                  fetch=kobra.fetch_credentials, ledger_path=None, spools_path=None, camera_factory=camera.Camera, relay_factory=camera.Relay,
-                 spoolman_factory=sm.Spoolman, addresses_path=None, search=locate.search, probe=None, granted=None):
+                 spoolman_factory=sm.Spoolman, addresses_path=None, search=locate.search, probe=None, granted=None,
+                 holder_path=None):
         self.publish, self.log = publish, log
+        self.holders = holder.Holders(holder_path, log)
         self.cert_dir = cert_dir
         self.tls = tls or connection.tls_from(cert_dir)
         self.pins = certs.Pins(os.path.join(cert_dir, certs.PINS_FILE)) if cert_dir else None
@@ -261,6 +266,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         # Save diagnostics: plugin.py sets the folder (under its storage), the plugin and OrcaSlicer versions and the
         # log tail; the folder opener is replaceable for tests.
         self.diag_dir, self.about, self.log_tail = "", {}, diagnostics.LogTail()
+        self.raw_reports = diagnostics.RawReports()   # plugin.py turns it on from Settings (raw_reports)
         self.open_folder = open_folder
         self.camera = camera_factory(self._camera_url, self._on_frame, "", self._on_camera_error, log=log)
         self.relay = relay_factory(self._camera_url, self._on_video, self._on_relay_error, log=log)
@@ -307,6 +313,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             elif fresh:
                 conn = connection.Connection(host, self.tls, self.log, self.http_port, self.mqtt_port, self.fetch,
                                              pins=self.pins)
+                conn.holders, conn.raw_reports = self.holders, self.raw_reports
                 if identity is None and self.addresses is not None:
                     # Any path (the printer agent's too): an address known in the address book has its printer's
                     # pin checked under that identity. Warn-only there, as for every address the user gave.
@@ -1111,7 +1118,22 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not m:
             raise ValueError(tr("colour is #RRGGBB"))
         rgb = [int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)]
+        if found["box_id"] == -1 and holder.own_holder(data.get("multi_color_box"), data["mode"]):
+            return self._keep_holder(material, rgb)   # no box -1 on this printer: setInfo would be refused
         return self._sent(self._printer().set_ams_slot_info(found["box_id"], found["index"], material, rgb))
+
+    def _keep_holder(self, material, rgb):
+        conn = self._conn()
+        serial = getattr(getattr(conn, "printer", None), "creds", None)
+        serial = getattr(serial, "device_id", "")
+        if not serial:
+            raise kobra.KobraError(tr("the printer has not said its serial number yet; try again in a moment"))
+        try:
+            self.holders.set(serial, material, rgb)
+        except OSError as e:
+            self.log("spool holder material kept for this session only (%s)" % e)
+        self._on_change(conn)
+        return True
 
     def _feed(self, slot, kind):
         data = self._allowed("feed", tr("loading filament") if kind == 1 else tr("unloading filament"))
@@ -1242,7 +1264,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 raise kobra.KobraError("not asked: OrcaSlicer has not allowed this address yet (Find printers > Allow and use)")
             return self.probe(ip)
         lan = diagnostics.lan_check(self.search, probe, extra)
-        text = diagnostics.report(facts, lan, self.log_tail.lines())
+        text = diagnostics.report(facts, lan, self.log_tail.lines(),
+                                  self.raw_reports.lines() if self.raw_reports.enabled else None)
         try:
             path = diagnostics.save(self.diag_dir, text)
         except OSError as e:

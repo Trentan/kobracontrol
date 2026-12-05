@@ -3,14 +3,21 @@ firmware 1.2.1.3: setting the holder's material failed with "The printer refused
 alert also showed around Sync to project. No Kobra 4 has been seen by Kobra Control: these tests drive kobra.State
 and Service with the reports such a printer sends by the model table (feeder "ace": no head box -1)."""
 
+import json
 import os
+import shutil
 import sys
+import tempfile
+import types
 import unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "tests")]
 
+import connection  # noqa: E402
+import diagnostics  # noqa: E402
+import holder  # noqa: E402
 import kobra  # noqa: E402
 import service  # noqa: E402
 from test_edges_service import HOST, FakeConn, attach, bare_service  # noqa: E402
@@ -38,6 +45,7 @@ class HolderWithoutAce(unittest.TestCase):
         self.svc, _, _ = bare_service(self)
         self.printer = mock.Mock()
         self.printer.set_ams_slot_info.return_value = True
+        self.printer.creds = types.SimpleNamespace(device_id="SN-K4")
         self.conn = FakeConn(view=view_of(self.state), printer=self.printer)
         attach(self.svc, self.conn)
 
@@ -55,6 +63,83 @@ class HolderWithoutAce(unittest.TestCase):
             pass   # refusing with a clear reason is fine; sending setInfo for box -1 is not
         sent = [c.args for c in self.printer.set_ams_slot_info.call_args_list]
         self.assertNotIn(-1, [args[0] for args in sent], "setInfo sent for box -1: %r" % sent)
+
+    def test_the_material_is_kept_per_serial_and_shown(self):
+        self.assertTrue(self.svc.call(HOST, "slot_set", slot=0, type="petg", colour="#00ff00"))
+        self.printer.set_ams_slot_info.assert_not_called()
+        held = self.svc.holders.get("SN-K4")
+        self.assertEqual(held, {"type": "PETG", "color": [0, 255, 0]})
+        self.assertIsNone(self.svc.holders.get("another"))
+        slot = service.status_data({**view_of(self.state), "holder": held})[0]["slots"][0]
+        self.assertEqual((slot["type"], slot["color"], slot["external"]), ("PETG", [0, 255, 0], True))
+
+    def test_a_reported_head_box_still_takes_set_info(self):
+        """A printer that lists box -1 keeps its holder's material itself: setInfo, as before."""
+        self.state.apply("multiColorBox/report", {"action": "getInfo", "state": "success", "data": {
+            "multi_color_box": [{"id": -1, "slots": [{"index": 0, "status": 5, "type": "PLA", "color": [1, 2, 3]}]}]}})
+        self.conn._view = view_of(self.state)
+        self.svc.call(HOST, "slot_set", slot=0, type="PETG", colour="#00FF00")
+        self.printer.set_ams_slot_info.assert_called_once_with(-1, 0, "PETG", [0, 255, 0])
+        self.assertIsNone(self.svc.holders.get("SN-K4"))
+        held = {"type": "ABS", "color": [9, 9, 9]}   # never laid over a slot the printer reports
+        self.assertEqual(service.status_data({**view_of(self.state), "holder": held})[0]["slots"][0]["type"], "PLA")
+
+
+class KeptAcrossRestarts(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.path = os.path.join(self.dir, "holder.json")
+
+    def test_survives_a_restart(self):
+        holder.Holders(self.path).set("SN1", "PETG", [0, 255, 0])
+        self.assertEqual(holder.Holders(self.path).get("SN1"), {"type": "PETG", "color": [0, 255, 0]})
+
+    def test_a_damaged_file_starts_empty(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("{nope")
+        logs = []
+        self.assertIsNone(holder.Holders(self.path, logs.append).get("SN1"))
+        self.assertTrue(logs)
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "printers": {"SN1": {"type": "PLA", "color": [300, 0, 0]}, "SN2": "x"}}, f)
+        self.assertIsNone(holder.Holders(self.path).get("SN1"))
+
+    def test_bounded(self):
+        h = holder.Holders(self.path)
+        for i in range(holder.MAX_PRINTERS + 5):
+            h.set("SN%d" % i, "PLA", [1, 2, 3])
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(len(json.load(f)["printers"]), holder.MAX_PRINTERS)
+
+    def test_the_connection_view_carries_it(self):
+        conn = connection.Connection("192.0.2.9", lambda: None, lambda *a: None)
+        conn.holders = holder.Holders(self.path)
+        conn.holders.set("SN1", "PETG", [0, 255, 0])
+        self.assertNotIn("holder", conn.view())   # no printer logged in yet: no serial
+        conn.printer = types.SimpleNamespace(creds=types.SimpleNamespace(device_id="SN1"))
+        self.assertEqual(conn.view()["holder"]["type"], "PETG")
+
+
+class RawReports(unittest.TestCase):
+    def test_off_by_default_bounded_and_masked(self):
+        raw = diagnostics.RawReports()
+        raw.note("multiColorBox/report", {"state": "failed"})
+        self.assertEqual(raw.lines(), [])
+        raw.enabled = True
+        raw.note("print/report", {"progress": 1})   # not a type kept
+        for i in range(diagnostics.RAW_KEPT + 3):
+            raw.note("multiColorBox/report", {"n": i, "pad": "x" * 5000})
+        lines = raw.lines()
+        self.assertEqual(len(lines), diagnostics.RAW_KEPT)
+        self.assertTrue(all(len(line) < diagnostics.RAW_CHARS + 60 for line in lines))
+        raw.clear()
+        raw.note("properties/report", {"ip": "10.0.0.5", "token": "abcdef123456"})
+        text = diagnostics.mask(diagnostics.report([], [], [], raw.lines()))
+        self.assertIn("properties/report", text)
+        self.assertNotIn("10.0.0.5", text)
+        self.assertNotIn("abcdef123456", text)
+        self.assertNotIn("Raw printer reports", diagnostics.report([], [], []))
 
 
 class SlotChangeAlert(unittest.TestCase):

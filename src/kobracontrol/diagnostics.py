@@ -10,9 +10,11 @@ the `orca` module.
 
 The report is masked as a whole before it is written; nothing in it is sent anywhere."""
 
+import json
 import os
 import platform
 import re
+import threading
 import time
 from collections import deque
 
@@ -86,8 +88,39 @@ def lan_check(search, probe, extra=()):
     return out
 
 
-def report(facts, lan, lines):
-    """The report text (unmasked: save() masks it). facts: [(label, value)]; lan: lan_check(); lines: log lines."""
+RAW_KEPT, RAW_CHARS = 40, 2000   # the raw printer reports kept for a report (Settings > Diagnostics, off by default)
+RAW_TYPES = ("multiColorBox/", "properties/", "info/")   # what an unknown model's support needs: slots, Print Assist
+
+
+class RawReports:
+    """The newest raw MQTT reports of the RAW_TYPES, only while `enabled`: RAW_KEPT of them, each cut to RAW_CHARS.
+    They go into the report, which save() masks as a whole."""
+
+    def __init__(self):
+        self.enabled, self._items, self._lock = False, deque(maxlen=RAW_KEPT), threading.Lock()
+
+    def note(self, suffix, payload):
+        if not self.enabled or not str(suffix).startswith(RAW_TYPES):
+            return
+        try:
+            text = json.dumps(payload, separators=(",", ":"), default=str)
+        except (TypeError, ValueError):
+            text = repr(payload)
+        with self._lock:
+            self._items.append("%s %s %s" % (time.strftime("%H:%M:%S"), suffix, text[:RAW_CHARS]))
+
+    def lines(self):
+        with self._lock:
+            return list(self._items)
+
+    def clear(self):
+        with self._lock:
+            self._items.clear()
+
+
+def report(facts, lan, lines, raw=None):
+    """The report text (unmasked: save() masks it). facts: [(label, value)]; lan: lan_check(); lines: log lines;
+    raw: RawReports.lines() when that option is on."""
     head = [("Kobra Control diagnostics", time.strftime("%Y-%m-%d %H:%M:%S %z")),
             ("System", "%s %s (%s), Python %s" % (platform.system(), platform.release(), platform.machine(),
                                                    platform.python_version()))]
@@ -96,6 +129,9 @@ def report(facts, lan, lines):
     text += ["", "LAN check (read only: SSDP search, then GET /info at each address):"]
     text += ["  %s: %s" % (ip, result) for ip, result in lan] or ["  (not run)"]
     text += ["", "Last kobracontrol log lines:"] + (["  " + line for line in lines] or ["  (none yet)"])
+    if raw is not None:
+        text += ["", "Raw printer reports (slots, Print Assist, info; newest last):"] + (
+            ["  " + line for line in raw] or ["  (none yet: keep Kobra Control connected a minute, then save again)"])
     return "\n".join(text) + "\n"
 
 

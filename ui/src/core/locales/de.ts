@@ -846,4 +846,6 @@ export const de: Record<MessageKey, string> = {
   'diag.help': "Ein Textbericht für Fehlermeldungen. Passwörter, Tokens, Seriennummern und Adressen sind ausgeblendet; nichts wird gesendet.",
   'diag.save': "Diagnose speichern",
   'diag.open': "Ordner öffnen",
+  'diag.raw': "Rohmeldungen des Druckers hinzufügen",
+  'diag.rawHint': "Fügt dem Bericht die eigenen Meldungen des Druckers zu Slots und Druckassistent hinzu, um einen Drucker zu unterstützen, mit dem Kobra Control noch nicht ausprobiert wurde. Wie der Rest unkenntlich gemacht; ausschalten, wenn Sie es nicht brauchen.",
 };
