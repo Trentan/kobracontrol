@@ -25,6 +25,7 @@ import guide
 import i18n
 import locate
 import mesh
+import modelid
 import kobra
 import peers
 import printsetup
@@ -126,6 +127,74 @@ def model_of(view, fallback=""):
     printer_model before the printer answers), else MODEL."""
     profile = profiles.get((view or {}).get("mode_id"))
     return profile["name"] if profile else (view or {}).get("model") or fallback or MODEL
+
+
+def model_id_of(view, fallback=""):
+    """OrcaSlicer's model_id for the printer's model (modelid.py): what the Device tab matches, never the name on 2.6."""
+    return orca_model_id(model_of(view, fallback))
+
+
+_model_ids = {}         # model name -> model_id, once a profile or OrcaSlicer's version settled it
+_orca_app_version = ""  # orca.host.app_info()["version"], read once on the UI thread
+_app_version_tried = False
+
+
+def data_dir():
+    """OrcaSlicer's data folder, from the installed package (<data>/orca_plugins/...); "" when unknown."""
+    for path in (os.path.abspath(__file__), _storage_dir or ""):
+        base, found, _ = path.rpartition(os.sep + "orca_plugins" + os.sep)
+        if found:
+            return base
+    return ""
+
+
+def resources_dir():
+    """OrcaSlicer's bundled resources, where it finds them from its own binary: <app>/Contents/Resources on macOS,
+    <exe folder>/resources on Windows, <bin>/../resources elsewhere; "" when not found."""
+    here = os.path.dirname(os.path.realpath(sys.executable or ""))
+    for folder in (os.path.join(os.path.dirname(here), "Resources"), os.path.join(here, "resources"),
+                   os.path.join(os.path.dirname(here), "resources")):
+        if os.path.isdir(os.path.join(folder, "profiles")):
+            return folder
+    return ""
+
+
+def model_profile_dirs():
+    """Where the Anycubic machine profiles are: the vendor profiles OrcaSlicer loaded (<data>/system), the bundled ones."""
+    data, res = data_dir(), resources_dir()
+    dirs = (os.path.join(data, "system") if data else "", os.path.join(res, "profiles") if res else "")
+    return [d for d in dirs if d and os.path.isdir(os.path.join(d, modelid.VENDOR))]
+
+
+def model_profile_grants():
+    """fs_read grants for the machine profiles model_id reads (already readable on 2.5.3: no prompt)."""
+    return [os.path.join(d, modelid.profile_path(name)) for d in model_profile_dirs() for name in modelid.WITH_PROFILE]
+
+
+def note_app_version():
+    """UI thread only (app_info): OrcaSlicer's version, for a model with no readable profile."""
+    global _orca_app_version, _app_version_tried
+    if _app_version_tried or threading.current_thread() is not threading.main_thread():
+        return
+    _app_version_tried = True
+    try:
+        _orca_app_version = str((orca.host.app_info() or {}).get("version") or "")
+    except Exception as e:   # no app_info on this OrcaSlicer
+        log("OrcaSlicer version not read (%r)" % (e,))
+
+
+def orca_model_id(name):
+    """modelid.model_id for `name`, worked out once a profile or OrcaSlicer's version settles it; until then (a worker
+    thread before the UI thread read the version) the name, as Kobra Control always sent."""
+    if name in _model_ids:
+        return _model_ids[name]
+    note_app_version()
+    from_profile = modelid.from_profiles(name, model_profile_dirs())
+    found = modelid.model_id(name, (), _orca_app_version) if not from_profile else from_profile
+    if from_profile or _orca_app_version:
+        _model_ids[name] = found
+        log("%s model id: %s (%s)" % (name, found, "profile" if from_profile else "version %s" % _orca_app_version))
+    return found
 
 
 def nozzle_diameter_of(value):
@@ -2277,7 +2346,7 @@ class KobraAgent(pa.PrinterAgentBase):
             fn = self._cb.get("ssdp")
         if fn is not None:
             call_safely("ssdp", fn, json.dumps({
-                "dev_name": view.get("printer_name") or model, "dev_id": dev_id or host, "dev_ip": host, "dev_type": model,
+                "dev_name": view.get("printer_name") or model, "dev_id": dev_id or host, "dev_ip": host, "dev_type": orca_model_id(model),
                 "dev_signal": "0", "connect_type": "lan", "bind_state": "free", "sec_link": "secure", "ssdp_version": "v1"}))
 
     def get_user_selected_machine(self):
@@ -2291,7 +2360,7 @@ class KobraAgent(pa.PrinterAgentBase):
         view = service().view_for(host_of(dev_ip)) or {}
         detect.dev_id = self.dev_id if self.host and self.host == host_of(dev_ip) else dev_ip
         detect.dev_name = view.get("printer_name") or model_of(view, self._preset_model)
-        detect.model_id = model_of(view, self._preset_model)
+        detect.model_id = model_id_of(view, self._preset_model)
         detect.version = view.get("firmware") or ""
         detect.connect_type = "lan"
         detect.bind_state = "free"
@@ -2494,7 +2563,7 @@ class KobraAgent(pa.PrinterAgentBase):
         unknown = not view.get("boxes_reported") and view.get("transport") != "cloud"
         self._message(bambu.push_status(view, None if unknown else data["slots"], data["mode"], data["limits"]["nozzle_max"],
                                           data["limits"]["bed_max"], self._preferred(),
-                                          model_of(view, self._preset_model), self._nozzle))
+                                          model_id_of(view, self._preset_model), self._nozzle))
 
     # commands -------------------------------------------------------------------------------------------
     def send_message(self, dev_id, json_str, qos, flag):
@@ -2814,7 +2883,7 @@ class KobraControl(orca.base):
             network += ["https://" + h for h in cloud_hosts()] if get_store().effective()["cloud_enabled"] else []
         except Exception:
             pass
-        grants = {"threading": True, "fs_read": job_read_grants(), "network": list(dict.fromkeys(network))}
+        grants = {"threading": True, "fs_read": job_read_grants() + model_profile_grants(), "network": list(dict.fromkeys(network))}
         try:   # tools: project filament colours and slot count, on an OrcaSlicer that has orca.host.tools
             orca.request_permissions(**grants, tools=True)
         except TypeError:   # OrcaSlicer 2.5: no such permission; Sync to project sets the presets only
