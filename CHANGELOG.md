@@ -4,6 +4,15 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- **Colour matching works more like your eyes do, so some automatic choices change.** Kobra Control now compares colours with CIEDE2000, a measure of how different two colours look to people, instead of a plain RGB distance. This changes:
+  - **The print setup's automatic slot choice.** When several slots hold the same material, a different colour may now be picked as the nearest. The material still always comes first.
+  - **The "colour differs" note in the print setup.** It now shows for some pairs that look clearly different but were close in RGB (two distinct blues), and no longer shows for some that look alike (gold and honey, light and mid grey).
+  - **Which Spoolman spool is linked to a slot automatically, and which of Spooler's filament presets is used for a spool.** Some near colours now match that didn't, and some distant colours no longer match.
+
+  Shared Orca UI foundation 5.22.1. Nothing to set; a choice you made yourself is kept.
+
 ## [0.24.4] - 2026-12-05
 
 ### Fixed

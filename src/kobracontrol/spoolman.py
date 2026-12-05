@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from filmatch import colour_distance, norm_colour  # noqa: F401  (shared with Spooler and U1 Control)
+from filmatch import DELTA_E_NEAR, colour_distance, delta_e, norm_colour  # noqa: F401  (shared with Spooler and U1 Control)
 from filmatch import material_base as material_family  # noqa: F401
 from i18n import lazy, tr
 
@@ -208,13 +208,16 @@ def match_score(slot, spool):
         return None
     if material_family(slot["type"]) != material_family(spool["material"]):
         return None
-    score = colour_distance(slot_colour(slot), spool.get("colour"))
+    score = delta_e(slot_colour(slot), spool.get("colour"))
     if slot["type"].upper() != spool["material"].upper():
-        score += 50
+        score += OTHER_SPELLING
     return score
 
 
-def best_spool(slot, spools, exclude=(), max_score=120.0):
+OTHER_SPELLING = 50 * DELTA_E_NEAR / 120   # 6.25: the redmean +50 on the delta_e scale (foundation 5.22 notes)
+
+
+def best_spool(slot, spools, exclude=(), max_score=DELTA_E_NEAR):
     """Closest compatible spool for a slot, or None when nothing is close enough."""
     ranked = sorted((s for s in ((match_score(slot, sp), sp) for sp in spools if sp["id"] not in exclude)
                      if s[0] is not None), key=lambda x: x[0])
