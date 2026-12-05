@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.24.3] - 2026-12-05
+
 ### Fixed
 
 - **Setting the spool holder's material works on printers without an ACE that keep none themselves** (reported on a Kobra 4). Kobra Control asked the printer to store it, and the printer refused: "The printer refused the last slot change". Kobra Control now keeps the material and colour you choose for that printer's spool holder itself, also after a restart, and uses them on the slot card, in OrcaSlicer's Device tab, for print mapping and for Sync to project.
