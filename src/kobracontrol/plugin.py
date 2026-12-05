@@ -170,8 +170,35 @@ def _storage():
     try:
         _storage_dir = orca.host.plugin.storage() or None
     except Exception as e:
+        found = storage_from_package()   # register_capabilities: not kept, the first callback's answer is
+        if found:
+            return found
         log("no storage folder (%s)" % e)
     return _storage_dir or ""
+
+
+def storage_from_package(path=None):
+    """The storage folder OrcaSlicer gives this plugin, found from where the package is: for register_capabilities,
+    which OrcaSlicer 2.5.3 runs with no plugin context ("plugin.storage() must be called from a plugin callback").
+    PluginManager::get_storage_dir: <data>/orca_plugins/plugin_data/<key> for a local install (folder <data>/
+    orca_plugins/<file name>, key: its stem), plugin_data/_subscribed/<user>/<key> for Orca Cloud's (folder
+    orca_plugins/_subscribed/<user>/<key>); the wheel runs from <folder>/__whl_extracted__. "" when not found."""
+    parts = os.path.abspath(path or __file__).split(os.sep)
+    if "__whl_extracted__" not in parts:
+        return ""
+    root = parts[:parts.index("__whl_extracted__")]
+    if "orca_plugins" not in root:
+        return ""
+    top = len(root) - 1 - root[::-1].index("orca_plugins")
+    rel = root[top + 1:]
+    if len(rel) == 3 and rel[0] == "_subscribed":
+        key = rel
+    elif len(rel) == 1:
+        key = [os.path.splitext(rel[0])[0]]
+    else:
+        return ""
+    folder = os.sep.join(root[:top + 1] + ["plugin_data"] + key)
+    return folder if os.path.isdir(folder) else ""
 
 
 def _storage_or_raise():
@@ -206,7 +233,7 @@ def get_store(cap=None):
 def _cap_config(cap):
     try:
         data = json.loads(cap.get_config())
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):   # AttributeError: orca.base in 2.5.3 has no get_config
         return {}
     return data if isinstance(data, dict) else {}
 
