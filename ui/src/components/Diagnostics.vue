@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import Button from 'primevue/button';
-import { OuiFormSection, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
+import ToggleSwitch from 'primevue/toggleswitch';
+import { OuiFormRow, OuiFormSection, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { clipboard, folder, save } from '@orca-plugins/ui-foundation/src/icons';
 import { run, tracker } from '../app/store';
+import * as bridge from '../core/bridge';
+import { config } from '../app/settings';
 import { t } from '../core/i18n';
 
 // Save diagnostics (service.cmd_diagnostics): one masked text report a tester sends instead of hunting for log files or
@@ -13,6 +16,9 @@ async function saveReport(): Promise<void> {
   const r = await run({ key: 'diagnostics', label: t('diag.save'), cmd: 'diagnostics', timeoutMs: 60000 });
   if (r.ok) saved.value = r.result?.path ?? '';
 }
+// Raw printer reports (settings raw_reports, off by default): the plugin keeps the newest ones while this is on.
+const raw = computed(() => !!config.value?.settings.raw_reports);
+const setRaw = (on: boolean) => bridge.post({ type: 'save_settings', settings: { raw_reports: on } });
 const openFolder = () => run({ key: 'diag-open', label: t('diag.open'), cmd: 'open_diagnostics' });
 </script>
 
@@ -22,6 +28,9 @@ const openFolder = () => run({ key: 'diag-open', label: t('diag.open'), cmd: 'op
       <Button severity="secondary" size="small" :label="t('diag.save')" :loading="tracker.isBusy('diagnostics')" data-test="diag-save" @click="saveReport">
         <template #icon><OuiIcon :icon="save" :size="14" /></template></Button>
     </template>
+    <OuiFormRow :label="t('diag.raw')" for="c-diag-raw" :hint="t('diag.rawHint')">
+      <ToggleSwitch :model-value="raw" input-id="c-diag-raw" data-test="diag-raw" @update:model-value="setRaw" />
+    </OuiFormRow>
     <!-- what the save answered: where the report is, and the folder one click away (the success is this line, no toast) -->
     <div v-if="saved" class="dg-saved" role="status" data-test="diag-path">
       <span class="oui-meta oui-mono dg-path">{{ saved }}</span>

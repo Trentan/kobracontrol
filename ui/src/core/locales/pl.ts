@@ -895,4 +895,6 @@ export const pl: Record<PolishKey, string> = {
   'diag.help': "Raport tekstowy do zgłoszeń błędów. Hasła, tokeny, numery seryjne i adresy są ukryte; nic nie jest wysyłane.",
   'diag.save': "Zapisz diagnostykę",
   'diag.open': "Otwórz folder",
+  'diag.raw': "Dodaj surowe komunikaty drukarki",
+  'diag.rawHint': "Dodaje do raportu własne komunikaty drukarki o slotach i Asystencie druku, aby pomóc we wsparciu drukarki, na której Kobra Control nie był jeszcze testowany. Ukryte jak reszta; wyłącz, gdy nie jest potrzebne.",
 };

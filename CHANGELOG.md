@@ -4,6 +4,15 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Setting the spool holder's material works on printers without an ACE that keep none themselves** (reported on a Kobra 4). Kobra Control asked the printer to store it, and the printer refused: "The printer refused the last slot change". Kobra Control now keeps the material and colour you choose for that printer's spool holder itself, also after a restart, and uses them on the slot card, in OrcaSlicer's Device tab, for print mapping and for Sync to project.
+- The "refused the last slot change" alert no longer appears when no slot was changed. A printer without filament boxes could raise it on every status check.
+
+### Added
+
+- **Settings > General > Diagnostics: Add raw printer reports.** Off by default. While it's on, Save diagnostics also includes the printer's own messages about its slots and Print Assist, which helps add support for a printer Kobra Control hasn't been tried on. Passwords, serial numbers and addresses in them are hidden like the rest of the report.
+
 ## [0.24.2] - 2026-12-04
 
 ### Fixed

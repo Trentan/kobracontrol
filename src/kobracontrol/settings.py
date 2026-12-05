@@ -35,6 +35,7 @@ DEFAULTS = {
     "remember_print_options": True,      # its options start from the last ones chosen for that printer
     "print_memory": {},                  # printer -> {option: bool}, the last options chosen (printsetup.remember)
     "bridge_enabled": False,             # Upload-and-Print bridge (bridge.py): opt-in
+    "raw_reports": False,                # Save diagnostics adds the printer's raw slot/Print Assist reports (opt-in)
     "bridge_port": 8765,
     "dashboard": {},   # the Dashboard's layouts (clean_dashboard); {} = the page's default
     "cloud_enabled": False,              # Anycubic Cloud (cloud.py): opt-in; its tokens live in cloud.json, not here

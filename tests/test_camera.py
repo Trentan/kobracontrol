@@ -59,16 +59,41 @@ def _kernel32():
     return k
 
 
-def open_handles():
-    """This process's open file descriptors (POSIX) or kernel handles (Windows, which has no /dev/fd)."""
-    if os.name != "nt":
-        return len(os.listdir("/dev/fd"))
-    import ctypes
-    from ctypes import wintypes
-    kernel32, count = _kernel32(), wintypes.DWORD()
-    if not kernel32.GetProcessHandleCount(kernel32.GetCurrentProcess(), ctypes.byref(count)):
-        raise ctypes.WinError(ctypes.get_last_error())
-    return count.value
+class PipeTracker:
+    """Patches camera.os.pipe and camera.os.close: the pipe ends the camera makes and which of them it closed. Tracks
+    the camera's own descriptors, never the process's open file count, which other tests' threads change meanwhile
+    (a publish run failed on 11 != 12). Ends still open at exit are closed, so a leak fails the test only."""
+
+    def __enter__(self):
+        self.made, self.closed = [], []
+        real_pipe, real_close = os.pipe, os.close
+        self._real_close = real_close
+
+        def pipe():
+            ends = real_pipe()
+            self.made.extend(ends)
+            return ends
+
+        def close(fd):
+            if fd in self.made:
+                self.closed.append(fd)
+            real_close(fd)
+        self._patches = [mock.patch.object(camera.os, "pipe", pipe), mock.patch.object(camera.os, "close", close)]
+        for p in self._patches:
+            p.start()
+        return self
+
+    def __exit__(self, *exc):
+        for p in self._patches:
+            p.stop()
+        for fd in self.open():
+            try:
+                self._real_close(fd)
+            except OSError:
+                pass
+
+    def open(self):
+        return sorted(set(self.made) - set(self.closed))
 
 
 def process_exists(pid):
@@ -306,25 +331,23 @@ class RunTests(Base):
         self.assertEqual([t for t in threading.enumerate() if t.name.startswith("kobracontrol-camera")], [])
 
     def test_pipes_are_closed_on_every_restart_and_stop(self):
-        fds = open_handles
         self.url = "rtsp://127.0.0.1:1/live?mode=die"
-        cam = self.make()
-        cam.start()
-        self.assertTrue(wait_for(lambda: self.spawned >= 1))
-        time.sleep(0.3)                                   # let thread and file startup settle
-        before = fds()
-        self.assertTrue(wait_for(lambda: self.spawned >= 6, 10))
-        procs_seen = self.spawned
-        cam.stop()
-        self.assertGreater(procs_seen, 5)
-        self.assertLessEqual(fds(), before)               # 5+ restarts leaked nothing
-        self.url = "rtsp://127.0.0.1:1/live?mode=frames"
-        for _ in range(3):                                # start/stop cycles with a live ffmpeg
+        with PipeTracker() as pipes:
+            cam = self.make()
             cam.start()
-            self.assertTrue(wait_for(lambda: self.frames))
+            self.assertTrue(wait_for(lambda: self.spawned >= 6, 10))
+            procs_seen = self.spawned
             cam.stop()
-        cam.close()
-        self.assertLessEqual(fds(), before)
+            self.assertGreater(procs_seen, 5)
+            self.assertGreaterEqual(len(pipes.made), 4 * procs_seen)
+            self.assertEqual(pipes.open(), [])            # 5+ restarts leaked nothing
+            self.url = "rtsp://127.0.0.1:1/live?mode=frames"
+            for _ in range(3):                            # start/stop cycles with a live ffmpeg
+                cam.start()
+                self.assertTrue(wait_for(lambda: self.frames))
+                cam.stop()
+            cam.close()
+            self.assertEqual(pipes.open(), [])
 
     def test_stdout_and_stderr_are_closed_after_a_session(self):
         fds = []

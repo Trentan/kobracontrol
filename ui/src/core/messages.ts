@@ -876,6 +876,8 @@ export const en = {
   'diag.help': "A text report for bug reports. Passwords, tokens, serial numbers and addresses are hidden; nothing is sent.",
   'diag.save': "Save diagnostics",
   'diag.open': "Open folder",
+  'diag.raw': "Add raw printer reports",
+  'diag.rawHint': "Adds the printer's own slot and Print Assist messages to the report, to help support a printer Kobra Control hasn't been tried on. Passwords, serial numbers and addresses in them are hidden too. Turn it off when you don't need it.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1754,4 +1756,6 @@ export const ptBR: Record<MessageKey, string> = {
   'diag.help': "Um relatório em texto para relatos de erro. Senhas, tokens, números de série e endereços ficam ocultos; nada é enviado.",
   'diag.save': "Salvar diagnóstico",
   'diag.open': "Abrir pasta",
+  'diag.raw': "Incluir relatórios brutos da impressora",
+  'diag.rawHint': "Inclui no relatório as mensagens da própria impressora sobre slots e Assistente de impressão, para ajudar a dar suporte a uma impressora em que o Kobra Control ainda não foi testado. Senhas, números de série e endereços nelas também ficam ocultos. Desligue quando não precisar.",
 };

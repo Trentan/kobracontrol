@@ -1160,9 +1160,10 @@ class State:
         # slots, raise the flag. An empty list changes nothing, as in both references: firmware 1.1.5.1
         # answered some getInfo polls without its ACE, which wiped the slots every 5 s. A report naming
         # some boxes updates those (_merge_boxes), so one box's or one slot's news never drops the rest.
-        self._v["box_set_failed"] = p.get("state") == "failed"
-        if self._v["box_set_failed"]:
+        if p.get("state") == "failed":   # a failed getInfo poll is no refused slot change (a printer without boxes)
+            self._v["box_set_failed"] = p.get("action") != "getInfo"
             return
+        self._v["box_set_failed"] = False
         if isinstance(d.get("multi_color_box"), list):
             boxes = [_box(b) for b in d["multi_color_box"] if isinstance(b, dict)]
             # The printer has said what feeds it. An empty list counts only from the third one in a row: firmware

@@ -58,6 +58,7 @@ class FakeSvc:
 
     def __init__(self, refuse=False):
         self.calls, self.refuse, self.target = [], refuse, None
+        self.raw_reports = plugin.diagnostics.RawReports()
 
     def _ask_orcaslicer(self, host):
         self.calls.append(("ask", host))

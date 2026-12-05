@@ -48,6 +48,7 @@ MODEL = "Anycubic Kobra X"                # the model shown before a printer ans
 TLS_DIR = "tls"          # never "cert(s)": the plugin sandbox refuses such path components
 LEDGER_FILE = "usage_ledger.json"
 SPOOLS_FILE = "spools.json"   # the last Spoolman list, shown at once while the live one is read
+HOLDER_FILE = "holder.json"         # the spool holder material on a printer that keeps none (holder.py)
 ADDRESSES_FILE = "addresses.json"   # printer preset -> the Kobra X found for it (locate.Addresses)
 CHECK_SECONDS = 20.0                # Check Kobra X connection: locating and connecting together
 _granted = set()   # printer addresses declared at load or allowed since: the search probes only these by itself
@@ -342,6 +343,13 @@ def _unuse(name):
         svc.close()
 
 
+def set_raw_reports(svc, on):
+    """Settings > Diagnostics "Add raw printer reports": kept only while on, forgotten when turned off."""
+    svc.raw_reports.enabled = bool(on)
+    if not on:
+        svc.raw_reports.clear()
+
+
 def service(publish=None):
     global _service
     with _service_lock:
@@ -351,12 +359,14 @@ def service(publish=None):
                                ledger_path=os.path.join(folder, LEDGER_FILE) if folder else None,
                                spools_path=os.path.join(folder, SPOOLS_FILE) if folder else None,
                                addresses_path=os.path.join(folder, ADDRESSES_FILE) if folder else None, granted=_granted,
+                               holder_path=os.path.join(folder, HOLDER_FILE) if folder else None,
                                **_service_options)
             _service.log_tail, _service.about = _log_tail, {"version": VERSION, "orca": _orca_version()}
         elif publish is not None:
             _service.publish = publish
         if not _service.diag_dir and _storage():
             _service.diag_dir = os.path.join(_storage(), diagnostics.FOLDER)
+        set_raw_reports(_service, get_store().effective()["raw_reports"])
         _service.peers = _link
         if _link is not None:
             _link.presence.printers = _service.shared_printers
@@ -1782,6 +1792,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 if browser and any(k in changes and changes[k] != before[k] for k in BROWSER_LOCKED):
                     raise TabOnly()
                 after = get_store(self).update(changes)
+                set_raw_reports(svc, after["raw_reports"])
                 renames = settings.renames(before, after)
                 if not browser:
                     sync_bridge(lambda: self._post(self._config_message()))

@@ -195,6 +195,7 @@ TEXT = {
     'the new name': '新名称',
     'speed mode is 1 (quiet) to 3 (sport)': '速度模式为 1（静音）到 3（运动）',
     'the speed mode applies to a running print': '速度模式仅适用于正在进行的打印',
+    'the printer has not said its serial number yet; try again in a moment': '打印机尚未报告其序列号；请稍后再试',
     'the printer connection dropped; nothing was sent': '打印机连接已断开；未发送任何内容',
     'axis is x, y or z': '轴必须为 x、y 或 z',
     'no distance given': '未指定距离',

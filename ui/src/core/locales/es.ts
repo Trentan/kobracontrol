@@ -874,4 +874,6 @@ export const es: Record<MessageKey, string> = {
   'diag.help': "Un informe de texto para avisos de error. Contraseñas, tokens, números de serie y direcciones quedan ocultos; no se envía nada.",
   'diag.save': "Guardar diagnóstico",
   'diag.open': "Abrir carpeta",
+  'diag.raw': "Añadir informes sin procesar de la impresora",
+  'diag.rawHint': "Añade al informe los mensajes de la propia impresora sobre ranuras y Asistente de impresión, para ayudar a dar soporte a una impresora con la que Kobra Control aún no se ha probado. Ocultos como el resto; desactívelo cuando no lo necesite.",
 };

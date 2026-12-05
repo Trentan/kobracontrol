@@ -31,8 +31,8 @@ import fmp4  # noqa: E402
 import jobs  # noqa: E402
 import kobra  # noqa: E402
 import mqtt  # noqa: E402
+from test_camera import PipeTracker  # noqa: E402
 from test_cloud import ACCESS, PRINTER, FakeApi, jwt  # noqa: E402
-from test_camera import open_handles  # noqa: E402
 from test_fmp4 import SAMPLE  # noqa: E402
 
 
@@ -420,12 +420,14 @@ class CameraEdges(unittest.TestCase):
         cam.popen.assert_not_called()
 
     def test_ffmpeg_that_cannot_start_closes_every_pipe(self):
+        """The four pipe ends _session makes are each closed by it (PipeTracker: the camera's own descriptors)."""
         cam = self.make(popen=mock.Mock(side_effect=PermissionError(13, "Permission denied")))
-        before = open_handles()
-        got, text, changed = cam._session(["ffmpeg"], "rtsp://h/x", threading.Event())
+        with PipeTracker() as pipes:
+            got, text, changed = cam._session(["ffmpeg"], "rtsp://h/x", threading.Event())
+            self.assertEqual(len(pipes.made), 4)
+            self.assertEqual(pipes.open(), [])
         self.assertEqual((got, changed), (False, False))
         self.assertIn("Permission denied", text)
-        self.assertEqual(open_handles(), before)
 
     def test_close_error_on_read_ends_is_swallowed(self):
         real, reads, closed = os, [], []
