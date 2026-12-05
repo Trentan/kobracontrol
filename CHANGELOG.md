@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-04
+
+### Fixed
+
+- **Your printers and the upload bridge are asked for again when OrcaSlicer starts.** OrcaSlicer 2.5.3 doesn't tell a plugin where its folder is while it loads, so Kobra Control read none of its saved settings then: OrcaSlicer wasn't asked for network access to your saved printers or, with the upload bridge on, to 127.0.0.1, and the bridge could fail to start. Kobra Control now finds its folder itself at load.
+
 ## [0.24.1] - 2026-12-04
 
 ### Fixed
