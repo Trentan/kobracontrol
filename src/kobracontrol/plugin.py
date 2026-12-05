@@ -1485,11 +1485,12 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.21.0"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.21.5"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
-GUIDE_AFTER_INSTALL = True   # tests turn it off: the guide's own thread would outlive the test that activated it
+GUIDE_AFTER_INSTALL = True
+GUIDE_THEME = "auto"   # the system's light or dark (the page follows OrcaSlicer's own; Python has no host call for it)   # tests turn it off: the guide's own thread would outlive the test that activated it
 
 
 def _fresh_install(folder):
@@ -1540,7 +1541,7 @@ class _HostUi:
 
 def make_guide():
     return wizard.Wizard(guide_spec(), _HostUi(), os.path.join(_storage(), "wizard.json"), actions=guide_actions(),
-                         mesh=_mesh, lang=i18n.language(), log=log)
+                         mesh=_mesh, lang=i18n.language(), theme=GUIDE_THEME, log=log)
 
 
 _guide_lock = threading.Lock()
