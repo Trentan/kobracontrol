@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.24.4] - 2026-12-05
+
 ### Fixed
 
 - **Your Anycubic printer is recognised on OrcaSlicer 2.6.** OrcaSlicer's main branch renamed its printer model ids (the Kobra X's `Anycubic Kobra X` is now `anycubic-anycubic-kobra-x`), so the Device tab would have shown the printer as Unknown. Kobra Control now reads the id from the Anycubic profile OrcaSlicer loaded (then the bundled one, then by OrcaSlicer's version), so OrcaSlicer 2.5 and 2.6 both work with nothing to set. A Kobra 4, which has no OrcaSlicer profile, is announced as before.
