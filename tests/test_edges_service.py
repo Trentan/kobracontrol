@@ -984,6 +984,13 @@ class ServiceFollowSlots(unittest.TestCase):
         self.svc._follow_one(self.svc.generation, self.other, self.target, False)
         self.assertEqual(FakeSm.calls, [])
 
+    def test_a_slot_that_changed_colour_moves_to_the_matching_spool(self):
+        """Review round 3: the keep-the-link cutoff stayed 60 (redmean) after match_score moved to delta_e, so a slot
+        changed from blue to red PLA (delta_e 52.9) kept its blue spool though a red one was there."""
+        FakeSm.spools_data = [raw_spool(1, colour="0000FF", location="Anycubic Kobra X S1", name="Blue"), raw_spool(2)]
+        self.svc._follow_one(self.svc.generation, self.other, self.target, False)
+        self.assertEqual(FakeSm.calls, [(2, "Anycubic Kobra X S1"), (1, "")])
+
     def test_spoolman_down_is_a_notice_not_a_crash(self):
         FakeSm.fail = "spools"
         self.svc._follow_one(self.svc.generation, self.other, self.target, False)

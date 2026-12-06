@@ -56,6 +56,8 @@ def version_model_id(name, version):
 
 
 def from_profiles(name, profile_dirs):
+    if name not in WITH_PROFILE:   # a printer-reported name is never joined into a path
+        return ""
     for folder in profile_dirs:
         found = profile_model_id(os.path.join(folder, profile_path(name))) if folder and name else ""
         if found:

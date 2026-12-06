@@ -67,6 +67,19 @@ class ModelId(unittest.TestCase):
         for version in ("2.5.3", "2.6.0", ""):
             self.assertEqual(modelid.model_id("Anycubic Kobra 4", [folder(self)], version), "Anycubic Kobra 4")
 
+    def test_a_printer_reported_name_never_leaves_the_profile_folder(self):
+        """Review round 3: a model name from the printer ("../../secret") was joined into the profile path, so any
+        .json up to 256 KiB could be read. Only the models with an OrcaSlicer profile are looked up."""
+        d = folder(self)
+        os.makedirs(os.path.join(d, modelid.VENDOR, "machine"))
+        with open(os.path.join(d, "secret.json"), "w", encoding="utf-8") as f:
+            json.dump({"model_id": "LEAKED"}, f)
+        with mock.patch.object(modelid, "profile_model_id", wraps=modelid.profile_model_id) as read:
+            for name in ("../../secret", "Anycubic Kobra 4", "Anycubic Kobra X/../../../secret"):
+                with self.subTest(name=name):
+                    self.assertEqual(modelid.model_id(name, [d], "2.6.0"), name)
+            self.assertEqual(read.call_count, 0)
+
     def test_loaded_profile_before_the_bundled_one(self):
         name = "Anycubic Kobra X"
         loaded, bundled = folder(self, {name: machine(name, IDS_26[name])}), folder(self, {name: machine(name, name)})

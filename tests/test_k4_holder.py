@@ -105,6 +105,25 @@ class KeptAcrossRestarts(unittest.TestCase):
             json.dump({"v": 1, "printers": {"SN1": {"type": "PLA", "color": [300, 0, 0]}, "SN2": "x"}}, f)
         self.assertIsNone(holder.Holders(self.path).get("SN1"))
 
+    def test_two_windows_keep_each_others_materials(self):
+        """Review round 3: each window cached the whole file and wrote it back, dropping the other window's printer."""
+        a, b = holder.Holders(self.path), holder.Holders(self.path)
+        self.assertIsNone(a.get("SN-A"))
+        self.assertIsNone(b.get("SN-B"))
+        a.set("SN-A", "PETG", [0, 255, 0])
+        b.set("SN-B", "ABS", [0, 0, 255])
+        fresh = holder.Holders(self.path)
+        self.assertEqual(fresh.get("SN-A"), {"type": "PETG", "color": [0, 255, 0]})
+        self.assertEqual(fresh.get("SN-B"), {"type": "ABS", "color": [0, 0, 255]})
+        self.assertEqual(a.get("SN-B"), {"type": "ABS", "color": [0, 0, 255]})   # a sees b's save without a restart
+
+    def test_a_busy_file_keeps_the_material_for_this_session(self):
+        h = holder.Holders(self.path)
+        with mock.patch.object(holder.filelock, "locked", side_effect=holder.filelock.Busy("busy")):
+            with self.assertRaises(OSError):
+                h.set("SN1", "PLA", [1, 2, 3])
+        self.assertEqual(h.get("SN1"), {"type": "PLA", "color": [1, 2, 3]})
+
     def test_bounded(self):
         h = holder.Holders(self.path)
         for i in range(holder.MAX_PRINTERS + 5):
