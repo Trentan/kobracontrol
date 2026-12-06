@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Colour matching treats an unreadable colour as unknown.** A colour value that can't be measured is now never counted as close to another colour. Shared Orca UI foundation 5.22.3.
+
 ## [0.25.2] - 2026-12-06
 
 ### Fixed
