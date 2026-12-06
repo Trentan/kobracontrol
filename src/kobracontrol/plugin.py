@@ -1591,7 +1591,7 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.21.5"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.22.2"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
@@ -1970,6 +1970,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
     def on_load(self):
         global _page_cap
         _page_cap = self
+        note_app_version()   # UI thread: known before a worker thread announces the printer
         _storage()
         sync_language()
         _use("page")
@@ -2414,6 +2415,7 @@ class KobraAgent(pa.PrinterAgentBase):
             threading.Thread(target=svc.release, args=(host,), name="kobracontrol-release", daemon=True).start()
 
     def on_load(self):
+        note_app_version()   # UI thread: known before the agent's threads announce the printer
         _use("agent")
 
     def on_unload(self):
