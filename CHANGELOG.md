@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.25.2] - 2026-12-06
+
 ### Fixed
 
 - **On OrcaSlicer 2.6, the Device tab recognises your printer from the first moment.** If OrcaSlicer's Anycubic profile couldn't be read, the printer could first be announced under the old model name and show as Unknown until the next update. Kobra Control now reads OrcaSlicer's version as soon as it loads.
