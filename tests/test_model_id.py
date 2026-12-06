@@ -145,6 +145,24 @@ class PluginModelId(unittest.TestCase):
         self.assertEqual(out, ["Anycubic Kobra X"])
         self.assertEqual(plugin._model_ids, {})
 
+    def test_the_version_is_read_at_load_so_a_worker_announces_the_26_id(self):
+        """Review round 3: on OrcaSlicer 2.6 with no readable profile, an announce from a worker thread before any
+        UI-thread lookup sent the 2.5 id, which 2.6's Device tab does not match. The plugin's load callbacks run on
+        the UI thread, so they read the version first (as U1 Control's on_load does)."""
+        for make in (plugin.KobraAgent, plugin.KobraControlPage):
+            with self.subTest(cap=make.__name__):
+                self.reset()
+                out = []
+                with mock.patch.object(plugin, "model_profile_dirs", return_value=[]), \
+                        mock.patch.object(orca.host, "app_info", create=True, return_value={"version": "2.6.0"}), \
+                        mock.patch.object(plugin, "_use"), mock.patch.object(plugin, "_storage", return_value=""), \
+                        mock.patch.object(plugin, "sync_language"):
+                    make().on_load()
+                    t = threading.Thread(target=lambda: out.append(plugin.model_id_of(self.kobra_view())))
+                    t.start()
+                    t.join()
+                self.assertEqual(out, [IDS_26["Anycubic Kobra X"]])
+
     def test_no_app_info_keeps_the_25_id(self):
         with mock.patch.object(plugin, "model_profile_dirs", return_value=[]), \
                 mock.patch.object(orca.host, "app_info", create=True, side_effect=AttributeError("no app_info")):

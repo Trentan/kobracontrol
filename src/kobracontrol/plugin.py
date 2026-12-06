@@ -1970,6 +1970,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
     def on_load(self):
         global _page_cap
         _page_cap = self
+        note_app_version()   # UI thread: known before a worker thread announces the printer
         _storage()
         sync_language()
         _use("page")
@@ -2414,6 +2415,7 @@ class KobraAgent(pa.PrinterAgentBase):
             threading.Thread(target=svc.release, args=(host,), name="kobracontrol-release", daemon=True).start()
 
     def on_load(self):
+        note_app_version()   # UI thread: known before the agent's threads announce the printer
         _use("agent")
 
     def on_unload(self):
