@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-06
+
 ### Fixed
 
 - **A slot that changes colour gets the matching Spoolman spool again.** Since 0.25.0, a slot that went from blue to red PLA could stay linked to the blue spool even when a red one was in Spoolman. The check for "this spool still matches" was left on the old colour scale.
