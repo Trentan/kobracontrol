@@ -878,7 +878,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 bound = next((s for s in spools if s["id"] == bindings.get(g)), None)
                 taken = set(bindings.values()) | {s["id"] for s in spools if sm.on_other_printer(s.get("location"), others)}
                 score = sm.match_score(slots[g], bound) if bound else None
-                if score is not None and score < 60:
+                if score is not None and score < sm.KEEP_LINK:
                     continue
                 pick = sm.best_spool(slots[g], spools, exclude=taken)
                 if pick:

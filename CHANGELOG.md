@@ -4,6 +4,12 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **A slot that changes colour gets the matching Spoolman spool again.** Since 0.25.0, a slot that went from blue to red PLA could stay linked to the blue spool even when a red one was in Spoolman. The check for "this spool still matches" was left on the old colour scale.
+- **Two OrcaSlicer windows no longer erase each other's spool holder materials.** On a Kobra 3, S1 or 4 without an ACE, the material set for one printer's holder could disappear when another window saved one for a different printer. Each save now adds to what is already saved, and each window shows the other's changes.
+- **The printer's model name is only used to look up OrcaSlicer's own Anycubic profiles.** A printer reporting an unusual model name could make Kobra Control read a file outside the profile folder.
+
 ## [0.25.0] - 2026-12-05
 
 ### Changed

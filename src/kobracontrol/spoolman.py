@@ -215,6 +215,7 @@ def match_score(slot, spool):
 
 
 OTHER_SPELLING = 50 * DELTA_E_NEAR / 120   # 6.25: the redmean +50 on the delta_e scale (foundation 5.22 notes)
+KEEP_LINK = 60 * DELTA_E_NEAR / 120   # 7.5: a linked spool scoring below this stays linked (was redmean 60)
 
 
 def best_spool(slot, spools, exclude=(), max_score=DELTA_E_NEAR):
