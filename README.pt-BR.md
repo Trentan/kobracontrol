@@ -260,6 +260,18 @@ Sim, pela sincronização do AMS do OrcaSlicer. No Spoolman, adicione um campo e
 </details>
 
 <details>
+<summary>O Kobra Control age como uma versão antiga, ou a janela Plugins do OrcaSlicer mostra ele mais de uma vez.</summary>
+
+Há mais de uma cópia do Kobra Control instalada, e o OrcaSlicer roda só uma delas, talvez uma antiga. Isso acontece depois de instalar por arquivo e também assinar no Orca Cloud, ou depois de instalar um segundo download que o navegador salvou como `kobracontrol_any (1).whl`. **Settings > General > Requirements** na aba do Kobra Control mostra cada outra cópia, com onde está instalada e a versão. Fique com uma: na janela **Plugins** do OrcaSlicer, remova as outras e reinicie o OrcaSlicer. Para atualizar uma instalação por arquivo, instale o novo `kobracontrol_any.whl` com o mesmo nome de arquivo, para que ele substitua a cópia antiga.
+</details>
+
+<details>
+<summary>Onde ficam os logs do Kobra Control? O que mando num relato de problema?</summary>
+
+Aperte **Settings > General > Save diagnostics**. Ele grava um arquivo de texto numa pasta `diagnostics` dentro da pasta de armazenamento do próprio plugin, mostra o caminho completo e tem **Open folder**. O arquivo traz as versões, como a impressora é alcançada, as últimas linhas de log e mais, com senhas, tokens, endereços de e-mail, números de série e endereços ocultos. Anexe esse arquivo ao relato. Não há um arquivo de log separado do Kobra Control para procurar, e não precisa de Python.
+</details>
+
+<details>
 <summary>Dá para baixar os vídeos de time-lapse?</summary>
 
 Ainda não. Não se conhece um jeito de a impressora entregar um vídeo pela rede local, então a aba só lista e exclui.

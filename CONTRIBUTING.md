@@ -9,7 +9,8 @@ Open an issue with:
 - the kobracontrol version (Settings page of the Kobra Control tab) and the OrcaSlicer version
 - the printer firmware version
 - what you did, what you expected and what happened
-- the plugin log: `<OrcaSlicer data folder>/log/python_*.log`
+- the report from **Settings > General > Save diagnostics** in the Kobra Control tab: the page shows where it saved the
+  file and opens its folder (secrets, e-mail addresses, serial numbers and addresses are hidden)
 
 Leave out the printer's MQTT credentials, the client certificate and anything else private.
 
@@ -27,7 +28,8 @@ python3 -m unittest discover -s tests
 
 Page tests need Node and Chrome or Chromium (`CHROME=...`). Run headless Chrome with `--use-mock-keychain --password-store=basic`.
 
-To try a build in OrcaSlicer: **File > Plugins > Install local plugin**, pick `dist/kobracontrol_any.whl`, then **Activate**. Python errors and `print()` output go to `<OrcaSlicer data folder>/log/python_*.log`.
+To try a build in OrcaSlicer: **File > Plugins > Install local plugin**, pick `dist/kobracontrol_any.whl`, then **Activate**. Python errors and Kobra Control's log lines go to `<OrcaSlicer data folder>/log/python_*.log` (OrcaSlicer keeps only what
+plugins write to stderr; `print()` to stdout is lost on Windows).
 
 ## Layout
 
