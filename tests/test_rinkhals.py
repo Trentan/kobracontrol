@@ -154,6 +154,80 @@ class Detection(unittest.TestCase):
         conn.printer.request("info", "query")
         self.assertFalse(conn.connected)
 
+    def _spied(self, lan_port, pins=None):
+        fetches = []
+
+        def fetch(host, port=18910):
+            fetches.append(port)
+            return kobra.fetch_credentials(host, port=port, timeout=2)
+        conn = connection.Connection(self.fake.host, lambda: None, lambda *_: None, http_port=lan_port,
+                                     mqtt_port=closed_port(), fetch=fetch, pins=pins)
+        conn.rinkhals_port = self.fake.port
+        self.addCleanup(conn.stop)
+        return conn, fetches
+
+    def test_retry_tries_the_lan_again(self):
+        conn, _ = self._spied(self.fake.port)
+        conn.transport = "rinkhals"
+        with mock.patch.object(conn, "start"):
+            conn.retry()
+        self.assertEqual(conn.transport, "")
+
+    def test_a_failed_moonraker_connect_tries_the_lan_again(self):
+        conn = self._conn(self.fake.port)
+        self.assertTrue(conn.wait_connected(8))
+        self.fake.stop()
+        conn.printer.request("info", "query")
+        wait(lambda: conn.transport == "", 10)
+
+    def test_lan_mode_back_on_leaves_rinkhals(self):
+        """On Rinkhals with LAN mode reported on, Anycubic's /info is asked again now and then; once it answers in LAN
+        mode the loop goes back to the LAN session."""
+        self.fake.warnings = []
+        conn, fetches = self._spied(self.fake.port)
+        conn.start()
+        self.assertTrue(conn.wait_connected(8), conn.error)
+        self.assertEqual(len(fetches), 1)
+        with mock.patch.object(connection, "LAN_RECHECK", 0.0):
+            conn._poll()   # still cloud mode: stays on Rinkhals
+            self.assertEqual((conn.transport, len(fetches)), ("rinkhals", 1))
+            self.fake.anycubic_info = {"ctrlType": "lan", "token": "t" * 32, "modelId": "20025"}
+            conn._poll()
+            wait(lambda: len(fetches) >= 2)
+
+    def test_no_recheck_without_lan_mode(self):
+        conn, fetches = self._spied(self.fake.port)
+        conn.start()
+        self.assertTrue(conn.wait_connected(8), conn.error)
+        self.fake.anycubic_info = {"ctrlType": "lan", "token": "t" * 32}
+        with mock.patch.object(connection, "LAN_RECHECK", 0.0):
+            conn._poll()
+        self.assertEqual((conn.transport, len(fetches)), ("rinkhals", 1))
+
+    def test_a_pinned_printer_never_falls_back(self):
+        """A printer whose certificate is remembered from a LAN session is reached over the LAN: its LAN error stays."""
+        import certs
+        pins = certs.Pins(os.path.join(tempfile.mkdtemp(), "pins.json"))
+        pins.check(self.fake.host, "ab" * 32)
+        conn, _ = self._spied(self.fake.port, pins)
+        conn.start()
+        wait(lambda: conn.failures)
+        self.assertNotIn("transport", conn.view())
+        self.assertIn("cloud", conn.error.lower())
+
+
+class Ipv6(unittest.TestCase):
+    def test_camera_url_brackets_the_address(self):
+        report = rinkhals.info_report({}, "fe80::1")
+        self.assertEqual(report["data"]["urls"]["rtspUrl"], "http://[fe80::1]/webcam/?action=stream")
+        self.assertEqual(rinkhals.info_report({}, "192.0.2.5")["data"]["urls"]["rtspUrl"],
+                         "http://192.0.2.5/webcam/?action=stream")
+
+    def test_unreachable_names_the_bracketed_address(self):
+        with self.assertRaises(kobra.KobraError) as e:
+            rinkhals.call("::1", "GET", "/server/info", port=closed_port(), timeout=1)
+        self.assertIn("[::1]:", str(e.exception))
+
 
 class Commands(unittest.TestCase):
     """service.Service against FakeMoonraker: each command's HTTP call and the LAN gates."""
@@ -250,10 +324,10 @@ class Commands(unittest.TestCase):
         self.ok("move", axis="z", distance=-1)
         self.ok("home", axes="xy")
         self.ok("motors_off")
-        self.assertEqual(self.fake.scripts(), ["G91\nG1 X10 F3000\nG90", "G91\nG1 Z-1 F600\nG90", "G28 X Y", "M84"])
+        self.assertEqual(self.fake.scripts(), ["G91\nG1 X10.000 F3000", "G90", "G91\nG1 Z-1.000 F600", "G90", "G28 X Y", "M84"])
         self.printing()
         self.assertFalse("error" not in self.run_cmd("move", axis="x", distance=10))
-        self.assertEqual(len(self.fake.scripts()), 4, "no move during a print")
+        self.assertEqual(len(self.fake.scripts()), 6, "no move during a print")
 
     def test_feed_and_retract(self):
         self.ok("slot_feed", slot=0)
@@ -296,6 +370,28 @@ class Commands(unittest.TestCase):
         self.assertIn(b"G28\nG1 X1\n", call["body"])
         self.assertIn(b'name="root"\r\n\r\ngcodes', call["body"])
         self.assertEqual(seen[-1], (10, 10))
+
+    def test_a_refused_jog_still_goes_back_to_absolute(self):
+        """Klipper aborts a script at its first error: G90 in the same script as a refused G1 never ran and left the
+        printer relative. G90 is its own call, sent whatever the move did."""
+        route = self.fake.route
+        self.fake.route = lambda m, p, q: (400, "Move out of range") if "G1" in q.get("script", "") else route(m, p, q)
+        self.assertIn("error", self.run_cmd("move", axis="x", distance=10))
+        self.assertEqual(self.fake.scripts(), ["G91\nG1 X10.000 F3000", "G90"])
+
+    def test_small_distances_are_never_exponents(self):
+        self.conn.printer.move_axis(1, 0, 0.01)
+        self.assertEqual(self.fake.scripts(), ["G91\nG1 X-0.010 F3000", "G90"])
+        reply = self.run_cmd("move", axis="x", distance=0.00005)   # "%g" made X5e-05, which Klipper reads as X5 E-5
+        self.assertIn("no distance given", reply["error"])
+        self.assertEqual(len(self.fake.scripts()), 2)
+
+    def test_file_places_are_not_commands(self):
+        """getattr(printer, "places", ()) hit the catch-all and got a function back: TypeError instead of the answer."""
+        self.assertIsNone(getattr(self.conn.printer, "places", None))
+        self.assertIn("not a file place", self.run_cmd("files", place="usb")["error"])
+        with self.assertRaises(kobra.KobraError):
+            self.conn.printer.set_ams_slot_info(0, 0, "PLA", [0, 0, 0])   # a kobra.Printer command: still refused
 
     def test_camera_is_the_printers_mjpeg(self):
         self.assertEqual(connection.camera_url_for(self.conn.view(), self.conn.host), "http://127.0.0.1/webcam/?action=stream")

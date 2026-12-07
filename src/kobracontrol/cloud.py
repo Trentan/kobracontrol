@@ -623,14 +623,15 @@ class Account:
             return self.call("POST", "/work/operation/sendOrder", {"order_id": ORDERS[action], "printer_id": int(pid),
                              "project_id": _int(project["id"]), "data": None, "ams_info": None, "settings": None})
 
-    def order(self, pid, order_id, data, during_job=False):
+    def order(self, pid, order_id, data, during_job=False, idle=False):
         """An order without a job (the ACE's), after a fresh look: the printer is on the account and online and, unless
-        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old). One order at a
-        time; project_id 0 as hass-anycubic_cloud sends these. -> True."""
+        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old); idle: no job at
+        all, paused included (a file delete must not take the paused job's file). One order at a time; project_id 0
+        as hass-anycubic_cloud sends these. -> True."""
         with self._order:
             entry = self._fresh(pid)
             project = None if during_job else self.active_project(pid)
-            if project is not None and not _int(project.get("pause")):
+            if project is not None and (idle or not _int(project.get("pause"))):
                 raise CloudError(tr(BUSY) % (entry.get("name") or pid))
             self.call("POST", "/work/operation/sendOrder", {"order_id": order_id, "printer_id": int(pid), "project_id": 0,
                                                             "data": data, "ams_info": None, "settings": None})
@@ -765,7 +766,8 @@ class CloudPrinter:
     def delete_files(self, filenames, timeout=8, place="cloud"):
         if place in PLACES:   # one order per file, data as hass-anycubic_cloud _send_order_delete_local_file
             for name in filenames:
-                self.conn.account.order(self.conn.printer_id, PLACES[place][2], {"filename": name, "filetype": -1, "path": "/"})
+                self.conn.account.order(self.conn.printer_id, PLACES[place][2], {"filename": name, "filetype": -1, "path": "/"},
+                                        idle=True)
             return {"state": "done", "code": 200}
         ids = [self._files[n] for n in filenames if n in self._files]
         if not ids:
@@ -849,8 +851,8 @@ class CloudPrinter:
         return self.conn.account.job_order(self.conn.printer_id, LIGHT_ORDER, data, need_job=False)
 
     def __getattr__(self, name):
-        if name.startswith("__"):
-            raise AttributeError(name)
+        if name.startswith("_") or not callable(getattr(kobra.Printer, name, None)):
+            raise AttributeError(name)   # only kobra.Printer's commands are refused
 
         def refused(*args, **kwargs):
             raise CloudError(tr(NOT_ON_CLOUD))

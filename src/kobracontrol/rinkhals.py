@@ -54,11 +54,17 @@ def _dict(v):
     return v if isinstance(v, dict) else {}
 
 
+def _bracket(host):
+    """An IPv6 address in brackets, as URLs and host:port need it."""
+    return "[%s]" % host if ":" in host and not host.startswith("[") else host
+
+
 def call(host, method, path, query=None, port=PORT, timeout=TIMEOUT, body=None, headers=None):
     """Moonraker's `result` for one request. KobraError: code "unreachable"/"denied" when the printer was not reached
     (kobra._network_error), None for an answer that is not a success."""
     if query:
         path += "?" + urllib.parse.urlencode(query)
+    host = _bracket(host)
     conn = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
         conn.request(method, path, body=body, headers={"Connection": "close", **(headers or {})})
@@ -111,7 +117,7 @@ def info_report(status, host):
     """Moonraker's printer objects as the info/report kobra.State folds (minutes for times, as the LAN reports)."""
     ps, sd = _dict(status.get("print_stats")), _dict(status.get("virtual_sdcard"))
     state = STATES.get(str(ps.get("state") or "").lower(), "")
-    data = {"state": state or "busy", "urls": {"fileUploadurl": "rinkhals", "rtspUrl": CAMERA % host}}
+    data = {"state": state or "busy", "urls": {"fileUploadurl": "rinkhals", "rtspUrl": CAMERA % _bracket(host)}}
     temp = {}
     for obj, now, target in (("extruder", "curr_nozzle_temp", "target_nozzle_temp"),
                              ("heater_bed", "curr_hotbed_temp", "target_hotbed_temp")):
@@ -320,7 +326,10 @@ class MoonrakerPrinter:
             return self.gcode(HOME[axis], timeout=120)   # Moonraker answers once homing is done
         letter = AXES[axis]
         step = abs(distance) if move_type == 1 else -abs(distance)
-        return self.gcode("G91\nG1 %s%g F%d\nG90" % (letter, step, 600 if letter == "Z" else 3000), timeout=60)
+        try:   # Klipper aborts a script at its first error: G90 in the same script would never run after a refused G1
+            return self.gcode("G91\nG1 %s%.3f F%d" % (letter, step, 600 if letter == "Z" else 3000), timeout=60)
+        finally:
+            self.gcode("G90")
 
     def disable_steppers(self):
         return bool(self.gcode("M84"))
@@ -383,7 +392,7 @@ class MoonrakerPrinter:
         head = ('--{b}\r\nContent-Disposition: form-data; name="root"\r\n\r\ngcodes\r\n--{b}\r\nContent-Disposition: '
                 'form-data; name="file"; filename="{f}"\r\nContent-Type: application/octet-stream\r\n\r\n').format(b=b, f=filename).encode()
         tail = ("\r\n--%s--\r\n" % b).encode()
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=30)
+        conn = http.client.HTTPConnection(_bracket(self.host), self.port, timeout=30)
         try:
             conn.putrequest("POST", "/server/files/upload")
             conn.putheader("Content-Type", "multipart/form-data; boundary=" + b)
@@ -406,8 +415,8 @@ class MoonrakerPrinter:
         return dict(OK)
 
     def __getattr__(self, name):
-        if name.startswith("__"):
-            raise AttributeError(name)
+        if name.startswith("_") or not callable(getattr(kobra.Printer, name, None)):
+            raise AttributeError(name)   # only kobra.Printer's commands are refused; getattr(p, "places", ()) works
 
         def refused(*args, **kwargs):
             raise kobra.KobraError(tr(NOT_ON_RINKHALS))

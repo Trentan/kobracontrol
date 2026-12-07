@@ -250,6 +250,19 @@ class AccountTests(unittest.TestCase):
         self.assertTrue(self.account.order(52074, 1208, feed))
         self.assertEqual([o["order_id"] for o in orders], [1207, 1208])
 
+    def test_a_printer_file_delete_waits_for_no_job_at_all(self):
+        """Deleting a file on the printer or its USB stick is refused while any job is on, paused included: the paused
+        job's own file could go. ACE orders still pass a paused job."""
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 1}]
+        with self.assertRaises(cloud.CloudError):
+            self.account.order(52074, 102, {"filename": "a.gcode"}, idle=True)
+        self.assertEqual(orders, [])
+        self.api.projects = []
+        self.assertTrue(self.account.order(52074, 102, {"filename": "a.gcode"}, idle=True))
+        self.assertEqual([o["order_id"] for o in orders], [102])
+
     def test_another_printer_is_never_used(self):
         self.api.printers = [dict(PRINTER, id=1, name="Other")]
         with self.assertRaises(cloud.CloudError) as e:
@@ -515,6 +528,19 @@ class CloudConnectionTests(unittest.TestCase):
                          {"filetype": 1, "filename": "a.gcode", "filepath": "/"})
         self.assertTrue(start["ams_info"]["use_ams"] and start["ams_info"]["ams_box_mapping"])
         self.assertIn("not on the printer", self.run_cmd("file_print", name="gone.gcode", place="usb")["error"])
+
+    def test_no_printer_file_delete_during_a_paused_job(self):
+        self.printer_files([{"filename": "a.gcode", "size": 10, "timestamp": 1764600000, "is_dir": False}])
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 1}]
+        self.assertIn("error", self.run_cmd("file_delete", names=["a.gcode"], place="usb"))
+        self.assertNotIn(102, [o["order_id"] for o in self.orders])
+
+    def test_unknown_attributes_are_not_commands(self):
+        """getattr(printer, "places", ()) and friends: only kobra.Printer's methods are refused commands."""
+        printer = self.conn.printer
+        self.assertIsNone(getattr(printer, "no_such_thing", None))
+        with self.assertRaises(cloud.CloudError):
+            printer.move_axis(1, 1, 10)   # a kobra.Printer command the cloud has no order for
 
     def test_printer_files_without_an_answer(self):
         self.printer_files(None)

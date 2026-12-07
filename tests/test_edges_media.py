@@ -1013,7 +1013,9 @@ class CloudPrinterEdges(unittest.TestCase):
             self.printer.__custom_protocol__
         self.assertIsInstance(copy.copy(self.printer), cloud.CloudPrinter)
         with self.assertRaises(cloud.CloudError):
-            self.printer.send_gcode("G28")
+            self.printer.move_axis(1, 1, 10)   # a kobra.Printer command with no cloud order
+        with self.assertRaises(AttributeError):
+            self.printer.send_gcode   # not a printer command at all
 
 
 class CloudConnectionOpen(unittest.TestCase):
