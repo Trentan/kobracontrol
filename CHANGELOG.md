@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **A Kobra 3, S1 or S1 Max running Rinkhals works without Anycubic's LAN mode.** When the LAN mode doesn't answer at the printer's address and Rinkhals' Moonraker does, Kobra Control connects through Moonraker by itself and the Dashboard header says Rinkhals. Status, temperatures, moves, the light, the camera, files, uploads, pause, resume, stop, ACE loading and unloading and drying work with the same checks as on the LAN. Starting a print needs LAN mode on the printer, and the Dashboard and Files say so.
+
 ## [0.26.0] - 2026-12-07
 
 ### Added

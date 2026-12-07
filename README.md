@@ -83,6 +83,10 @@ For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printe
 
 **The risk.** Kobra Control uses Anycubic's unofficial app interface the way Anycubic Slicer Next does. Anycubic can change or block it at any time, and using it may be against Anycubic's terms: your account could be limited. Signing in may end the session Anycubic Slicer Next has open on the same account. A printer in LAN mode is not on the cloud; use the LAN connection for it. Untested on a real printer so far: testers welcome. Details are in [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in).
 
+### Rinkhals (experimental)
+
+A Kobra 3, Kobra S1 or S1 Max running [Rinkhals](https://github.com/rinkhals-community/Rinkhals), the community firmware, works without Anycubic's LAN mode. Enter the printer's address as usual: when the LAN mode doesn't answer and Rinkhals' Moonraker does (port 7125), Kobra Control connects through it on its own and the Dashboard header says **Rinkhals**. Status, temperatures, moves, the light, the camera (needs ffmpeg), the printer's files, uploads, pause, resume and stop, loading and unloading ACE filament and drying all work. Starting a print still needs LAN mode on the printer (Settings > Network > LAN mode), because Rinkhals hands a print to the printer's own software only then; the page says so. Editing a slot's material and colour and auto-feed aren't available. Untested on a real printer so far.
+
 ### Verified on the printer
 
 Run on a real Kobra X through the plugin's service layer, outside OrcaSlicer. The dates come from the [changelog](CHANGELOG.md) and [docs/protocol.md](docs/protocol.md).

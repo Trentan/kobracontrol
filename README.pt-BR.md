@@ -83,6 +83,10 @@ Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impresso
 
 **O risco.** O Kobra Control usa a interface não oficial dos apps da Anycubic, do mesmo jeito que o Anycubic Slicer Next. A Anycubic pode mudá-la ou bloqueá-la a qualquer momento, e usá-la pode violar os termos da Anycubic: sua conta pode ser limitada. Entrar aqui pode encerrar a sessão aberta do Anycubic Slicer Next na mesma conta. Uma impressora em modo LAN não fica na nuvem; use a conexão LAN para ela. Ainda não testado numa impressora real: testadores são bem-vindos. Detalhes em [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in) (em inglês).
 
+### Rinkhals (experimental)
+
+Uma Kobra 3, Kobra S1 ou S1 Max com o [Rinkhals](https://github.com/rinkhals-community/Rinkhals), o firmware da comunidade, funciona sem o modo LAN da Anycubic. Informe o endereço da impressora como sempre: quando o modo LAN não responde e o Moonraker do Rinkhals responde (porta 7125), o Kobra Control se conecta por ele sozinho e o cabeçalho do Painel mostra **Rinkhals**. Status, temperaturas, movimentos, a luz, a câmera (precisa do ffmpeg), os arquivos da impressora, envios, pausar, retomar e parar, carregar e descarregar filamento do ACE e a secagem funcionam. Iniciar uma impressão ainda exige o modo LAN na impressora (Configurações > Rede > Modo LAN), porque só assim o Rinkhals entrega a impressão ao software da própria impressora; a página avisa. Editar material e cor de um slot e a alimentação automática não estão disponíveis. Ainda não testado numa impressora real.
+
 ### Conferido na impressora
 
 Executado em uma Kobra X real pela camada de serviço do plugin, fora do OrcaSlicer. As datas vêm do [changelog](CHANGELOG.md) e de [docs/protocol.md](docs/protocol.md) (em inglês).
