@@ -1258,6 +1258,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             ("Model", "%s (code %s)" % (view.get("model") or "?", view.get("mode_id") or "?")),
             ("Firmware", view.get("firmware") or "?"), ("State", view.get("state") or "?"),
             ("Nozzle / bed", "%s / %s C" % (view.get("nozzle_temp"), view.get("bed_temp"))),
+            ("Upload address", "yes" if view.get("upload_url") else "no"),   # what scripts/probe.py also reports
+            ("Camera", "yes" if view.get("camera_url") or view.get("camera_urls") else "no"),
             ("ACE", ace_text), ("Head tools model", view.get("head_tools_model")),
             ("Printer preset", "agent %s, address %s" % ((target.preset_agent if target else "") or "-",
                                                          (target.preset_host if target else "") or "-")),

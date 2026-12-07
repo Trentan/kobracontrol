@@ -94,13 +94,15 @@ _log_tail = diagnostics.LogTail()   # the newest lines, for Save diagnostics
 
 
 def log(msg):
+    """To sys.stderr: OrcaSlicer 2.5 copies only stderr into <data folder>/log/python_*.log (stdout is lost on
+    Windows and when OrcaSlicer is not started from a terminal), and to the tail Save diagnostics reports."""
     line = "[kobracontrol] " + str(msg)
     _log_tail.add(line)
     try:
-        print(line)
+        print(line, file=sys.stderr)
     except UnicodeEncodeError:
-        enc = getattr(sys.stdout, "encoding", None) or "ascii"
-        print(line.encode(enc, "replace").decode(enc))
+        enc = getattr(sys.stderr, "encoding", None) or "ascii"
+        print(line.encode(enc, "replace").decode(enc), file=sys.stderr)
 
 
 def clean(value):
