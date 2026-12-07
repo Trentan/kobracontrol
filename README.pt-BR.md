@@ -76,12 +76,16 @@ Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impresso
 
 | Pela nuvem | |
 |---|---|
-| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática, secagem; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes) |
-| Não funciona | Aquecer, mover, levar à origem, a luz, a câmera, a lista de arquivos da impressora. São recusados antes de qualquer envio. |
-| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão e do ACE, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
+| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática, secagem; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes), a aba Arquivos (seus arquivos da Anycubic Cloud, os arquivos da própria impressora e do pendrive: listar, imprimir, apagar), temperaturas do bico e da mesa, ventoinha e modo de velocidade durante uma impressão, a luz (botões ligar e desligar: a nuvem não informa o estado dela) |
+| Não funciona | Mover, levar à origem, aquecer ou ligar a ventoinha com a impressora parada, a câmera. São recusados antes de qualquer envio. |
+| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão, do ACE, de arquivos, da luz e de ajustes de impressão, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
 | Fica no seu computador | `cloud.json` na pasta do plugin (legível só por você no macOS e no Linux), nunca nos logs. **Sair** apaga o arquivo. |
 
 **O risco.** O Kobra Control usa a interface não oficial dos apps da Anycubic, do mesmo jeito que o Anycubic Slicer Next. A Anycubic pode mudá-la ou bloqueá-la a qualquer momento, e usá-la pode violar os termos da Anycubic: sua conta pode ser limitada. Entrar aqui pode encerrar a sessão aberta do Anycubic Slicer Next na mesma conta. Uma impressora em modo LAN não fica na nuvem; use a conexão LAN para ela. Ainda não testado numa impressora real: testadores são bem-vindos. Detalhes em [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in) (em inglês).
+
+### Rinkhals (experimental)
+
+Uma Kobra 3, Kobra S1 ou S1 Max com o [Rinkhals](https://github.com/rinkhals-community/Rinkhals), o firmware da comunidade, funciona sem o modo LAN da Anycubic. Informe o endereço da impressora como sempre: quando o modo LAN não responde e o Moonraker do Rinkhals responde (porta 7125), o Kobra Control se conecta por ele sozinho e o cabeçalho do Painel mostra **Rinkhals**. Status, temperaturas, movimentos, a luz, a câmera (precisa do ffmpeg), os arquivos da impressora, envios, pausar, retomar e parar, carregar e descarregar filamento do ACE e a secagem funcionam. Iniciar uma impressão ainda exige o modo LAN na impressora (Configurações > Rede > Modo LAN), porque só assim o Rinkhals entrega a impressão ao software da própria impressora; a página avisa. Editar material e cor de um slot e a alimentação automática não estão disponíveis. Ainda não testado numa impressora real.
 
 ### Conferido na impressora
 

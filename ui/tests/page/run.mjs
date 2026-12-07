@@ -2765,17 +2765,26 @@ test('printers: edit name and address (errors inline), a cloud printer keeps its
   const c = last('save_settings');
   eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
-test('anycubic cloud: the dashboard says what the cloud gives; no controls, moves, camera or LAN-only actions; Pause and Resume ask first', `
-  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, dry: true, print: false},
+test('anycubic cloud: the dashboard says what the cloud gives; controls during a print, no moves, camera or LAN-only actions; Pause and Resume ask first', `
+  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: true, feed: false, dry: true, print: false},
     profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
   const banner = text(byTest('cloud-banner'));
-  assert(banner.includes('Status, filament (loading, unloading, slot editing, drying) and printing') && banner.includes('temperatures, moves, the light and the camera') && banner.includes('LAN mode'),
+  assert(banner.includes('Status, filament (loading, unloading, slot editing, drying), printing, the files on the printer and its USB stick, the light')
+    && banner.includes('temperatures, fan and speed during a print') && banner.includes('moves, heating while idle and the camera') && banner.includes('LAN mode'),
     'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
-  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('camera'), byTest('rename'), byTest('assist'), byTest('light')], [null, null, null, null, null, null],
-    'nothing the cloud cannot do is offered');
+  eq([q('[data-move="x+"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input#light')], [null, null, null, null, null],
+    'nothing the cloud cannot do is offered, and no light switch claiming a state');
+  assert(q('[data-set="nozzle"]') && !q('input#fan').disabled, 'heaters and the fan during a print (order 6)');
+  eq(text(q('[data-test="light-cloud"]')).includes('The cloud does not report whether it is on'), true, 'the light state is unknown, said plainly');
+  await click(q('[data-light="on"]'));
+  await until(() => cmds('set_light').length, 'light on sent');
+  await reply(last('cmd', 'set_light'), true);
+  await click(q('[data-light="off"]'));
+  await until(() => cmds('set_light').length === 2, 'light off sent');
+  eq(cmds('set_light').map(m => m.args), [{on: true}, {on: false}], 'two buttons, one order each');
   assert(q('input#auto-0') && q('[data-dry-start="0"]') && !q('[data-dry-start="0"]').disabled, 'auto-feed and drying go through the cloud, drying while it prints too');
   const cam = byTest('cam-lan-only');
   const empty = cam && cam.closest('.oui-empty');
@@ -2783,10 +2792,10 @@ test('anycubic cloud: the dashboard says what the cloud gives; no controls, move
   eq(text(empty).split('The camera works only in LAN mode.').length, 2, 'said once');
   assert(empty && empty.getAttribute('data-state') !== 'error' && empty.getAttribute('data-state') !== 'offline' && !cam.closest('[role="alert"]'), 'no error tone: ' + (empty && empty.outerHTML.slice(0, 200)));
   assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
-  assert(byTest('temps-card') && byTest('device'), 'the temperatures and the printer facts take their place');
+  assert(byTest('temps') && byTest('device') && !byTest('temps-card'), 'the controls and the printer facts beside the camera');
   assert(!q('[data-feed]'), 'no Feed or Retract while it prints');
-  assert(text(byTest('busy-why')).includes('Not available over Anycubic Cloud') && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
-    'feeding waits for the print; heating and moves never go over the cloud: ' + text(byTest('busy-why')));
+  assert(!text(byTest('busy-why')).includes('Anycubic Cloud') && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
+    'feeding waits for the print; heating works during it: ' + text(byTest('busy-why')));
   await click(byTest('pause'));
   assert(dialogOpen() && dialogText().includes('Pause the print on Bench Kobra? The order goes through Anycubic Cloud.'), 'asks: ' + dialogText());
   await no();
@@ -2821,7 +2830,10 @@ test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries;
   assert(!q('[data-dry-start="0"]').disabled, 'drying can start');
   await click(q('[data-dry-start="0"]')); await yes();
   eq(cmds('dry_start').length, 1, 'drying over the cloud');
-  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('light')], [null, null, null], 'no moves, heating or light');
+  eq(q('[data-move="x+"]'), null, 'no moves');
+  assert(q('[data-set="nozzle"]').disabled && q('input#fan').disabled, 'no heating or fan while idle');
+  assert(text(byTest('busy-why')).includes('Over Anycubic Cloud, temperatures and the fan change only during a print'), 'says why: ' + text(byTest('busy-why')));
+  assert(!q('[data-light="on"]').disabled, 'the light works while idle');
 `);
 test('status: the printer picture is the printer\'s own model, LAN or cloud; an unknown model gets a neutral one', `
   const prof = (name, mode_id) => ({known: !!mode_id, verified: false, name, mode_id, single_client: true});
@@ -2867,11 +2879,31 @@ test('anycubic cloud: on the LAN there is no tag and Pause asks nothing', `
   eq(cmds('pause').length, 1, 'sent at once');
 `);
 
+test('rinkhals: a tag in the header, a LAN-mode note while print start is refused, the controls stay', `
+  await ready(VIEW({transport: 'rinkhals', lan_mode: false, can: {pause: false, resume: false, stop: false, move: true, heat: true, feed: true, dry: true, print: false},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  eq(text(byTest('rinkhals-tag')), 'Rinkhals', 'tag in the page header');
+  eq(byTest('cloud-tag'), null, 'not the cloud tag');
+  const note = text(byTest('rinkhals-lan'));
+  assert(note.includes('Print start needs LAN mode') && note.includes('Settings > Network > LAN mode'), 'the LAN-mode note: ' + note);
+  assert(q('[data-move="x+"]') && q('[data-set="nozzle"]') && byTest('camera'), 'moves, heating and the camera are there');
+  eq([byTest('rename'), byTest('assist')], [null, null], 'no LAN-only rename or Print Assist');
+  await tab('files');
+  await until(() => last('cmd', 'files'), 'files asked');
+  assert(byTest('rinkhals-lan'), 'the note on Files too');
+  eq(byTest('busy-banner'), null, 'no second banner saying the printer is busy');
+  await tab('dash');
+  await post({type: 'status', data: VIEW({transport: 'rinkhals', lan_mode: true})});
+  await until(() => !byTest('rinkhals-lan'), 'note gone in LAN mode');
+  eq(text(byTest('rinkhals-tag')), 'Rinkhals', 'the tag stays');
+`);
+
 test('anycubic cloud: Files lists the cloud storage, prints without options, no time-lapses', `
   await ready(VIEW({transport: 'cloud', can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: false, print: true}}));
   await tab('files');
   await until(() => last('cmd', 'files'), 'files asked');
-  eq(byTest('files-lists'), null, 'no time-lapse list over the cloud');
+  eq(qa('[data-test="files-lists"] [data-list]').map(b => text(b)), ['Anycubic Cloud', 'Printer', 'USB stick'], 'cloud storage, the printer and its USB stick; no time-lapses');
+  eq(last('cmd', 'files').args, {}, 'the cloud storage first');
   eq(text(byTest('disk')), 'Anycubic Cloud', 'says which storage');
   await reply(last('cmd', 'files'), {files: [{name: 'cover.gcode', size: 2048, timestamp: 1764600000}]});
   await click(fileRow('cover.gcode'));
@@ -2880,6 +2912,21 @@ test('anycubic cloud: Files lists the cloud storage, prints without options, no 
   eq(q('input#opt-level'), null, 'no print options: the cloud order takes none');
   await click(byTest('print-start')); await yes();
   eq(cmds('file_print').map(m => m.args.name), ['cover.gcode'], 'printed by name');
+  await reply(last('cmd', 'file_print'), {started: 'cover.gcode'});
+  await click(q('[data-test="files-lists"] [data-list="usb"]'));
+  await until(() => cmds('files').length === 2, 'the USB stick asked');
+  eq(last('cmd', 'files').args, {place: 'usb'}, 'the USB list names its place');
+  eq(text(byTest('disk')), 'USB stick', 'says which storage');
+  await reply(last('cmd', 'files'), {files: [{name: 'stick.gcode', size: 10, timestamp: 1764600000}]});
+  await click(fileRow('stick.gcode'));
+  await reply(last('cmd', 'file_details'), {name: 'stick.gcode', thumbnail: null});
+  await until(() => byTest('print-start'), 'print button for a USB file');
+  await click(byTest('print-start')); await yes();
+  eq(last('cmd', 'file_print').args.place, 'usb', 'printed from the stick');
+  await reply(last('cmd', 'file_print'), {started: 'stick.gcode'});
+  await click(q('[data-test="files-lists"] [data-list="printer"]'));
+  await until(() => cmds('files').length === 3, 'the printer asked');
+  eq(last('cmd', 'files').args, {place: 'printer'}, 'the printer list names its place');
 `);
 test('settings: Setup guide opens the start wizard; already open is said plainly', `
   await ready();

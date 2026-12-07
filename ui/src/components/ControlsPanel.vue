@@ -20,6 +20,11 @@ const dot = computed(() => acceptDot(locale.value));
 // printer doesn't allow heating now); the speed mode's own condition (it needs a running print) is behind the module's (i).
 const st = computed(() => s.status);
 const heatOff = computed(() => !!controlsOff.value || busy.value.heat);
+// Over Anycubic Cloud the fan, like the heaters, changes only during a print (order 6), and the light state is never
+// reported: two buttons send on or off instead of a switch that would claim a state.
+const onCloud = computed(() => st.value?.transport === 'cloud');
+const fanOff = computed(() => !!controlsOff.value || (onCloud.value && busy.value.heat));
+const fanWhyId = computed(() => (onCloud.value ? whyId(busy.value.heat) : offId.value));
 const offId = computed(() => whyId(false));
 const asNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -69,10 +74,10 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
         <OuiControlRow :label="t('fan.label')" :icon="fan" tone="sky" for="fan">
           <template #value><span v-if="fanDraft != null && fanValue == null" id="fan-why" class="kc-err" role="status">{{ t('fan.invalid') }}</span><template v-else>{{ fanNow }}</template></template>
           <InputNumber v-bind="dot" :locale="locale" :max-fraction-digits="1" :model-value="fanDraft" input-id="fan" :min="0" :max="100" :step="5" :suffix="fmt.percent('')" :use-grouping="false" :allow-empty="true" size="small"
-                       placeholder="0–100" :disabled="!!controlsOff" :input-style="{ width: '72px' }"
-                       :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? 'fan-why' } } }"
+                       placeholder="0–100" :disabled="fanOff" :input-style="{ width: '72px' }"
+                       :pt="{ pcInputText: { root: { 'aria-describedby': fanWhyId ?? 'fan-why' } } }"
                        @input="e => (fanDraft = asNumber(e.value))" @update:model-value="v => (fanDraft = v)" @keydown.enter="setFan" />
-          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="!!controlsOff || fanValue == null" :aria-describedby="offId" :title="whyText()" :loading="tracker.isBusy('fan')"
+          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="fanOff || fanValue == null" :aria-describedby="fanWhyId" :title="whyText(onCloud ? 'heat' : undefined)" :loading="tracker.isBusy('fan')"
                   data-focus-key="fan" @click="setFan" />
         </OuiControlRow>
 
@@ -84,7 +89,11 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
                   :loading="tracker.isBusy('speed')" data-focus-key="speed" @click="setSpeed" />
         </OuiControlRow>
 
-        <OuiControlRow :label="t('light.label')" :icon="light" tone="lime" for="light">
+        <OuiControlRow v-if="onCloud" :label="t('light.label')" :icon="light" tone="lime" :value="t('light.unknown')" data-test="light-cloud">
+          <Button v-for="on in [true, false]" :key="String(on)" severity="secondary" size="small" :label="t(on ? 'light.on' : 'light.off')" :disabled="!!controlsOff || tracker.isBusy('light')"
+                  :aria-describedby="offId" :title="whyText()" :data-light="on ? 'on' : 'off'" @click="setLight(on)" />
+        </OuiControlRow>
+        <OuiControlRow v-else :label="t('light.label')" :icon="light" tone="lime" for="light">
           <ToggleSwitch input-id="light" :model-value="!!st.light_on" :disabled="!!controlsOff || tracker.isBusy('light')" :aria-describedby="offId" :title="whyText()" @update:model-value="setLight" />
         </OuiControlRow>
       </div>

@@ -386,4 +386,11 @@ TEXT = {
     "Spooler's stock list is unreadable.": '无法读取 Spooler 的库存列表。',
     "Anycubic Cloud closed the printer's session right after it opened": 'Anycubic Cloud 在打开打印机会话后立即将其关闭',
     'changing auto-feed': '更改自动进料',
+    "over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent": "通过 Anycubic Cloud，温度、风扇和速度只能在打印期间更改；未发送任何内容",
+    "not a file place on this printer: %r": "不是此打印机的文件位置：%r",
+    # Rinkhals (rinkhals.py)
+    'Moonraker answered HTTP %d to %s: %s': 'Moonraker 返回了 HTTP %d（请求 %s）：%s',
+    'Moonraker at %s:%d is not Rinkhals': '%s:%d 上的 Moonraker 不是 Rinkhals',
+    'print start needs LAN mode on the printer (Settings > Network > LAN mode)': '开始打印需要在打印机上开启局域网模式（设置 > 网络 > 局域网模式）',
+    'this is not available through Rinkhals; nothing was sent': '通过 Rinkhals 无法进行此操作；未发送任何内容',
 }

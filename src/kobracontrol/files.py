@@ -180,10 +180,19 @@ class FilesMixin:
         with self._details_lock:
             return self.__dict__.setdefault("_details", {}).setdefault(key, {})
 
-    def cmd_files(self):
+    def _where(self, printer, place):
+        """{} for the printer's one list, {"place": place} for one of a printer's `places` (over Anycubic Cloud: its
+        cloud storage, the printer's own files, its USB stick); ValueError for anything else."""
+        if not place:
+            return {}
+        if place not in getattr(printer, "places", ()):
+            raise ValueError(tr("not a file place on this printer: %r") % (place,))
+        return {"place": place}
+
+    def cmd_files(self, place=""):
         """Fresh list of the printer's files, as page rows (thumbnails known so far included)."""
         printer = self._printer()
-        listing = printer.list_files()
+        listing = printer.list_files(**self._where(printer, place))
         cache = self._dcache(printer)
         with self._details_lock:
             names = {f.get("filename") for f in listing}
@@ -203,25 +212,26 @@ class FilesMixin:
                 **plan(details, view["slots"], view["mode"], view.get("model") or "", view.get("mode_id") or "20030")}
 
     def cmd_file_print(self, name, auto_leveling=False, vibration_compensation=False, flow_calibration=False,
-                       timelapse=False):
+                       timelapse=False, place=""):
         self._require_idle()
         printer = self._printer()
+        where = self._where(printer, place)
         view = self._view()
         loaded, _ = ace.select_loaded_slots_for_print(view["slots"], view["mode"])
         mapping = ace.build_auto_ams_box_mapping(loaded, view["mode"])   # as Kobralink and KX-Bridge do
-        payload = print_payload(printer.list_files(), name, mapping, auto_leveling, vibration_compensation,
+        payload = print_payload(printer.list_files(**where), name, mapping, auto_leveling, vibration_compensation,
                                 flow_calibration=flow_calibration, timelapse=timelapse)
-        printer.start_print(payload)
+        printer.start_print(payload, **where)
         return {"started": name}
 
-    def cmd_file_delete(self, names):
+    def cmd_file_delete(self, names, place=""):
         names = valid_names(names)
         printer = self._printer()
-        printer.delete_files(names)
+        printer.delete_files(names, **self._where(printer, place))
         cache = self._dcache(printer)
         for n in names:
             cache.pop(n, None)
-        return self.cmd_files()
+        return self.cmd_files(place)
 
     # Time-lapse videos. Neither command moves the printer, so both run while it prints too: like the file
     # commands they need only a connected printer.

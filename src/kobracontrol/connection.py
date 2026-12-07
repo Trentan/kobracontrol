@@ -16,12 +16,14 @@ import urllib.parse
 import certs
 import kobra
 import profiles
+import rinkhals
 from i18n import lazy, tr
 
 POLL_EVERY = 5.0                # s between read-only polls while connected
 RETRY_FIRST, RETRY_MAX = 2.0, 60.0
 STABLE_AFTER = 30.0             # s a session must stay up before the retry delay starts again from RETRY_FIRST
 CONNECT_QUERIES = (("info", "query"), ("print", "query"), ("multiColorBox", "getInfo"))
+LAN_RECHECK = 60.0              # s between looks at Anycubic's /info while on Rinkhals with LAN mode on
 HELD_AFTER = 3                  # refused MQTT logins in a row on a one-client printer before retrying stops
 HELD = lazy("The %s at %s takes one app at a time over the LAN, and another app holds it now (Anycubic Slicer Next, "
             "Home Assistant, Kobralink or another OrcaSlicer). Close that app, then press Retry. Kobra Control "
@@ -101,6 +103,9 @@ class Connection:
         # so the loop waits for the user's Retry instead of retrying on a timer.
         self.held, self._refusals = False, 0
         self.firmware_name = ""
+        # "rinkhals" once the printer answered through Rinkhals' Moonraker instead of Anycubic's LAN mode (_to_rinkhals)
+        self.transport = ""
+        self._lan_checked = 0.0             # time.monotonic() of the last such look (_lan_back)
         self._listeners = []
         self._lock = threading.Lock()
         self._drops = 0   # sessions dropped (_dropped, the reader thread): _open sees one in its last moment
@@ -137,6 +142,7 @@ class Connection:
         starts again from RETRY_FIRST."""
         self.start()
         if not self.connected:   # while connected a set flag would skip the backoff after the next drop
+            self.transport = ""  # the next attempt asks Anycubic's LAN mode first again
             self._fresh = True
             self._retry.set()
         self._wake.set()
@@ -224,26 +230,35 @@ class Connection:
             old.close()
         self.http_failed, self.denied = False, False
         try:
-            ssl_context = self.tls()
-            self.http_failed = True
-            creds = self.fetch(self.host, port=self.http_port)
-            self.http_failed = False
-            profile = profiles.get(creds.mode_id)
-            self.state.set_model(creds.mode_id, profile["name"] if profile else creds.model)
-            printer = kobra.Printer(creds, ssl_context=ssl_context, mqtt_port=self.mqtt_port, http_port=self.http_port,
-                                    on_report=self._report, on_disconnect=self._dropped)
+            if self.transport:
+                printer = self._rinkhals_printer()
+            else:
+                ssl_context = self.tls()
+                self.http_failed = True
+                creds = self.fetch(self.host, port=self.http_port)
+                self.http_failed = False
+                profile = profiles.get(creds.mode_id)
+                self.state.set_model(creds.mode_id, profile["name"] if profile else creds.model)
+                printer = kobra.Printer(creds, ssl_context=ssl_context, mqtt_port=self.mqtt_port, http_port=self.http_port,
+                                        on_report=self._report, on_disconnect=self._dropped)
             printer.connect()
         except kobra.KobraError as e:
             if printer:
                 printer.close()
+            if self._to_rinkhals(e):
+                return self._open()
             if self._one_client_refused(e):
                 return False
+            self.transport = ""   # Moonraker did not answer either: the next attempt asks the LAN first again
             self.denied = getattr(e, "code", None) == "denied"
             self._fail(_explain(self.host, e, self.origin, self.http_failed), getattr(e, "no_certificate", False))
             return False
         except OSError as e:   # e.g. the plugin sandbox refusing a socket before kobra wraps it
             if printer:
                 printer.close()
+            if self._to_rinkhals(e):
+                return self._open()
+            self.transport = ""
             self.denied = isinstance(e, PermissionError)
             self._fail(_explain(self.host, e, self.origin, self.http_failed), False)
             return False
@@ -289,11 +304,55 @@ class Connection:
         self._notify()
         return True
 
+    rinkhals_port = rinkhals.PORT
+
+    def _to_rinkhals(self, error):
+        """True when the LAN step failed (refused, cloud mode, no answer) and Rinkhals' Moonraker answers at the address:
+        the loop uses it from now on. Never for a printer whose certificate is pinned (expect_fp) or remembered from an
+        earlier LAN session (pins): that one is known by its LAN session, Moonraker has nothing to compare, and its LAN
+        error is the one to show."""
+        if self.transport or not self.http_failed or self.expect_fp or isinstance(error, PermissionError) \
+                or getattr(error, "code", None) == "denied" or self._pinned() \
+                or rinkhals.probe(self.host, self.rinkhals_port) is None:
+            return False
+        self.transport, self.http_failed, self._lan_checked = "rinkhals", False, time.monotonic()
+        self.log("kobracontrol: %s: Anycubic's LAN mode does not answer; using Rinkhals' Moonraker on port %d"
+                 % (self.host, self.rinkhals_port))
+        return True
+
+    def _pin_key(self):
+        return "id:" + self.identity if self.identity else self.host
+
+    def _pinned(self):
+        return bool(self.pins and self.pins.get(self._pin_key()))
+
+    def _lan_back(self):
+        """On Rinkhals with LAN mode on, Anycubic's /info is asked every LAN_RECHECK s: True once it answers in LAN
+        mode (with its token), so the loop goes back to the LAN session."""
+        if self.transport != "rinkhals" or not getattr(self.printer, "lan_mode", False) \
+                or time.monotonic() - self._lan_checked < LAN_RECHECK:
+            return False
+        self._lan_checked = time.monotonic()
+        try:
+            info = kobra._http_json(self.host, self.http_port, "/info", rinkhals.PROBE_TIMEOUT, "/info")
+            kobra.check_lan_mode(self.host, info)
+        except kobra.KobraError:
+            return False
+        token = info.get("token") if isinstance(info, dict) else None
+        return isinstance(token, str) and len(token) >= 32
+
+    def _rinkhals_printer(self):
+        mode_id = rinkhals.model_code(self.host, self.http_port)
+        profile = profiles.get(mode_id)
+        # an unknown model stays read-only (service.read_only): nothing to clamp its temperatures to
+        self.state.set_model(mode_id or "rinkhals", profile["name"] if profile else "Rinkhals")
+        return rinkhals.MoonrakerPrinter(self.host, self.rinkhals_port, on_report=self._report, on_disconnect=self._dropped)
+
     def _one_client_refused(self, error):
         """A one-client printer refused the MQTT login (after /ctrl answered): count it, and after HELD_AFTER in a
         row say that another app holds the printer and stop retrying on a timer. True when the failure was reported."""
         profile = profiles.get(self.state.view().get("mode_id"))
-        if self.http_failed or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied" \
+        if self.http_failed or self.transport or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied" \
                 or getattr(error, "no_certificate", False):
             return False
         self._refusals += 1
@@ -313,7 +372,7 @@ class Connection:
         previous = None
         if self.pins:
             try:
-                previous = self.pins.check("id:" + self.identity if self.identity else self.host, fingerprint)
+                previous = self.pins.check(self._pin_key(), fingerprint)
             except OSError as e:
                 self.log("kobracontrol: %s: the printer's certificate could not be remembered (%s)" % (self.host, e))
         if previous is None and self.server_cert and self.server_cert["fingerprint"] == fingerprint:
@@ -339,6 +398,13 @@ class Connection:
         # left a Kobra X on firmware 1.1.5.1 with no slots although its ACE held 4 spools. Not waited for:
         # multiColorBox/report updates the state whenever it comes.
         printer.send("multiColorBox", "getInfo")
+        if self._lan_back():
+            self.log("kobracontrol: %s: Anycubic's LAN mode answers again; leaving Rinkhals' Moonraker" % self.host)
+            self.transport, self._opened_at = "", None   # reconnect at once, over the LAN
+            self.state.connected = False
+            self._connected.clear()
+            printer.close()
+            self._wake.set()
 
     def _fail(self, error, no_certificate):
         changed = error != self.error
@@ -378,7 +444,10 @@ class Connection:
         view = self.state.view()
         creds = getattr(self.printer, "creds", None)
         held = self.holders.get(creds.device_id) if self.holders is not None and creds is not None else None
-        return {**view, "holder": held} if held else view
+        view = {**view, "holder": held} if held else view
+        if self.transport:
+            view = {**view, "transport": self.transport, "lan_mode": bool(getattr(self.printer, "lan_mode", False))}
+        return view
 
     def __repr__(self):
         return "Connection(%r, connected=%r)" % (self.host, self.connected)

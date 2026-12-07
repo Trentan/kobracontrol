@@ -6,13 +6,15 @@ anyone who keeps LAN mode off. Free of the `orca` module.
   CloudConnection  one cloud printer, with the surface service.py uses on connection.Connection: status from the
                    account's MQTT reports and a slow REST poll, `printer` a CloudPrinter.
   CloudPrinter     what jobs.py and service.py call on kobra.Printer: upload, print, pause, resume and stop are REST
-                   orders, each after a fresh look at the printer and its job; the Files tab lists, prints and deletes
-                   the account's cloud files. The ACE takes REST orders too, as hass-anycubic_cloud sends them (verified
+                   orders, each after a fresh look at the printer and its job. The Files tab lists, prints and deletes
+                   the account's cloud files and the printer's own and USB files (orders 101-104: the lists come back
+                   on the account's MQTT). The ACE takes REST orders too, as hass-anycubic_cloud sends them (verified
                    there on a Kobra 3 Combo with an ACE Pro): loading and unloading filament, a slot's material and
-                   colour, auto-feed and drying. Nothing else is sent: no heat, move, light, camera or printer setting
-                   goes over the cloud (hass-anycubic_cloud has the light only as unused work in progress with an
-                   unconfirmed type, and the cloud reports no light state). The cloud reports no remaining filament
-                   for ACE slots: box_report leaves it unknown.
+                   colour, auto-feed and drying. During a print (running or paused), order 6 changes the nozzle and bed
+                   targets, the part fan and the speed mode; the light is order 1233 (its type UNVERIFIED, and the
+                   cloud reports no light state). Nothing else is sent: no moves, no heating or fan while idle (the
+                   cloud has no order for them), no camera, no printer setting. The cloud reports no remaining
+                   filament for ACE slots: box_report leaves it unknown.
 
 Ported from two MIT-licensed projects; their copyright and permission notices are in NOTICE.md:
   OrcaSlicer plugin "OrcaCubic" (https://github.com/cathome1/OrcaCubic), Copyright (c) 2026 cathome1: the request
@@ -67,6 +69,19 @@ PRINTING = 1                    # ... the only one pause and resume apply to; pa
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
 # ACE orders (hass-anycubic_cloud const/enums.py AnycubicOrderID)
 DRY_ORDER, FEED_ORDER, SLOT_ORDER, AUTO_FEED_ORDER = 1207, 1208, 1211, 1212
+# hass-anycubic_cloud const/enums.py AnycubicOrderID: PRINT_SETTINGS, SET_LIGHT_STATUS
+SETTINGS_ORDER, LIGHT_ORDER = 6, 1233
+# The light's type: 3, the camera light, as the LAN sends it (kobra.Printer.set_light). UNVERIFIED over the cloud:
+# hass-anycubic_cloud's _send_order_set_light_status (unused work in progress) defaults to type 1.
+LIGHT_TYPE = 3
+# The printer's own files (hass-anycubic_cloud api/functions.py _send_order_list_local_files and friends): place ->
+# (list order, its file/report action, delete order, print filetype). The list comes back on the account's MQTT as
+# file/report with that action, state "done", data.records (data_models/printer.py _process_mqtt_update_file).
+PLACES = {"printer": (103, "listLocal", 104, 1), "usb": (101, "listUdisk", 102, 2)}
+FILE_LIST_WAIT = 15.0           # s for that report
+# hass-anycubic_cloud subscribes to the printer's app topic as well as +/public (api/mqtt.py
+# _build_mqtt_printer_subscription); which of them carries these answers is UNVERIFIED, so the session takes both.
+APP_TOPIC = "anycubic/anycubicCloud/v1/printer/app/%s/%s/#"
 RETRACT = 2                     # feed_status type: 1 feed, 2 retract, 3 finish (AnycubicFeedType)
 VERB = {"pause": "pausing", "resume": "resuming", "stop": "stopping"}
 NO_FILE_TRIES, NO_FILE_WAIT = 3, 3.0   # a fresh upload can answer "No file found" for a few seconds (Bob-41)
@@ -82,6 +97,7 @@ OFFLINE = lazy("%s is offline on Anycubic Cloud")
 NOT_ON_ACCOUNT = lazy("printer %s is not on this Anycubic account any more")
 BUSY = lazy("%s is already printing; nothing was sent")
 NO_JOB = lazy("there is no print running on %s; nothing was sent")
+ONLY_PRINTING = lazy("over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent")
 
 # Anycubic's root CA ("AC Root CA", valid until 2123; Bob-41 tls/ca.pem): the broker's certificate is verified.
 CA_PEM = """-----BEGIN CERTIFICATE-----
@@ -563,11 +579,12 @@ class Account:
         """Delete files from the account's cloud storage (POST /work/index/delFiles)."""
         return self.call("POST", "/work/index/delFiles", {"idArr": [int(i) for i in ids]})
 
-    def start_print(self, pid, file_id, ams=None):
+    def start_print(self, pid, file_id, ams=None, data=None):
         """Order 1 for an uploaded file, after a fresh look: the printer is online and runs no job (one that started
         while the file uploaded is never interrupted). Only "No file found" is retried. ams: the print/start
         ams_settings ({"use_ams", "ams_box_mapping"}): the cloud order takes the same entries as `ams_info`
-        (hass-anycubic_cloud AnycubicProjectCtrlOrderRequest); none for a printer without an ACE."""
+        (hass-anycubic_cloud AnycubicProjectCtrlOrderRequest); none for a printer without an ACE. data: the order's
+        data instead of the cloud file's (a file on the printer: local_print_data)."""
         with self._order:
             entry = self._fresh(pid)
             if self.active_project(pid) is not None:
@@ -579,6 +596,8 @@ class Account:
                              "task_settings": {"ai_detect": 0, "camera_timelapse": 0}, "is_delete_file": 0, "matrix": "",
                              "project_type": 1, "punching_param": None, "slice_param": None, "slice_size": None,
                              "template_id": 0}}
+            if data is not None:
+                body["data"] = data
             for attempt in range(NO_FILE_TRIES):
                 try:
                     return self.call("POST", "/work/operation/sendOrder", body)
@@ -604,16 +623,32 @@ class Account:
             return self.call("POST", "/work/operation/sendOrder", {"order_id": ORDERS[action], "printer_id": int(pid),
                              "project_id": _int(project["id"]), "data": None, "ams_info": None, "settings": None})
 
-    def order(self, pid, order_id, data, during_job=False):
+    def order(self, pid, order_id, data, during_job=False, idle=False):
         """An order without a job (the ACE's), after a fresh look: the printer is on the account and online and, unless
-        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old). One order at a
-        time; project_id 0 as hass-anycubic_cloud sends these. -> True."""
+        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old); idle: no job at
+        all, paused included (a file delete must not take the paused job's file). One order at a time; project_id 0
+        as hass-anycubic_cloud sends these. -> True."""
         with self._order:
             entry = self._fresh(pid)
             project = None if during_job else self.active_project(pid)
-            if project is not None and not _int(project.get("pause")):
+            if project is not None and (idle or not _int(project.get("pause"))):
                 raise CloudError(tr(BUSY) % (entry.get("name") or pid))
             self.call("POST", "/work/operation/sendOrder", {"order_id": order_id, "printer_id": int(pid), "project_id": 0,
+                                                            "data": data, "ams_info": None, "settings": None})
+        return True
+
+    def job_order(self, pid, order_id, data, need_job=True):
+        """An order that names the printer's job, re-read right before (the view can be REST_EVERY seconds old):
+        print settings (order 6, hass-anycubic_cloud _send_order_change_print_settings) need a running or paused one;
+        the light (1233) names it when there is one, else project 0 (hass sends the printer's latest project). One
+        order at a time. -> True."""
+        with self._order:
+            self._fresh(pid)
+            project = self.active_project(pid)
+            job = _int(project.get("id")) if project else None
+            if need_job and job is None:
+                raise CloudError(tr(ONLY_PRINTING))
+            self.call("POST", "/work/operation/sendOrder", {"order_id": order_id, "printer_id": int(pid), "project_id": job or 0,
                                                             "data": data, "ams_info": None, "settings": None})
         return True
 
@@ -634,6 +669,13 @@ def _without_unknown_amounts(box):
         return box
     return {**box, "slots": [{k: v for k, v in sl.items() if k not in ("consumables_percent", "weight") or v}
                              if isinstance(sl, dict) else sl for sl in slots]}
+
+
+def local_print_data(filename, filetype):
+    """Order 1's data for a file already on the printer (filetype 1) or its USB stick (2): hass-anycubic_cloud
+    data_models/orders.py AnycubicStartPrintRequestLocal / Udisk, the file in the root folder."""
+    return {"filetype": filetype, "file_key": "", "file_name": "", "task_settings": {"ai_detect": 0, "camera_timelapse": 0},
+            "filename": filename, "filepath": "/"}
 
 
 def box_report(info):
@@ -676,6 +718,7 @@ class CloudPrinter:
         # its print
         files = getattr(conn, "cloud_files", None)
         self.conn, self.inner, self._files = conn, inner, files if isinstance(files, dict) else {}
+        self._app_topic = False
 
     connected = property(lambda self: self.inner.connected)
     last_rx = property(lambda self: self.inner.last_rx)
@@ -694,9 +737,25 @@ class CloudPrinter:
         self._files[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
         return {"state": "done", "code": 200}
 
-    # The Files tab over the cloud: the account's cloud storage, not the printer's own (that list is asked of the
-    # printer over MQTT, which this session never publishes on).
-    def list_files(self, timeout=15):
+    # The Files tab over the cloud: the account's cloud storage ("cloud"), the printer's own ("printer") and its USB
+    # stick ("usb"). Those two are REST orders whose answer comes on the account's MQTT; nothing is published there.
+    places = ("cloud",) + tuple(PLACES)
+
+    def _printer_list(self, place):
+        order, action, _, _ = PLACES[place]
+        if not self._app_topic:   # once per session; a refusal leaves the public topic, which may carry it too
+            self._app_topic = True
+            creds = getattr(self.inner, "creds", None)
+            if creds is not None:
+                self.inner.subscribe(APP_TOPIC % (creds.mode_id, creds.device_id))
+        reply = self.inner.expect("file", lambda r: r.get("action") == action, FILE_LIST_WAIT,
+                                  lambda: self.conn.account.order(self.conn.printer_id, order, {}, during_job=True))
+        reply = kobra.check_reply(reply, tr("the file list"))
+        return kobra._file_records(_obj(reply.get("data")).get("records"))
+
+    def list_files(self, timeout=15, place="cloud"):
+        if place in PLACES:
+            return self._printer_list(place)
         listing = self.conn.account.files()
         self._files.update({f["filename"]: f["id"] for f in reversed(listing)})   # a name used twice: the newest file
         return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in listing]
@@ -704,7 +763,12 @@ class CloudPrinter:
     def file_details(self, filename, timeout=8):
         return {}   # no slicing details or thumbnail over the cloud: the print uses the loaded slots in order
 
-    def delete_files(self, filenames, timeout=8):
+    def delete_files(self, filenames, timeout=8, place="cloud"):
+        if place in PLACES:   # one order per file, data as hass-anycubic_cloud _send_order_delete_local_file
+            for name in filenames:
+                self.conn.account.order(self.conn.printer_id, PLACES[place][2], {"filename": name, "filetype": -1, "path": "/"},
+                                        idle=True)
+            return {"state": "done", "code": 200}
         ids = [self._files[n] for n in filenames if n in self._files]
         if not ids:
             raise CloudError(tr("no file to delete"))
@@ -713,7 +777,12 @@ class CloudPrinter:
             self._files.pop(n, None)   # a name without an id was not in the list: nothing to delete for it
         return {"state": "done", "code": 200}
 
-    def start_print(self, payload, timeout=15):
+    def start_print(self, payload, timeout=15, place="cloud"):
+        if place in PLACES:
+            self.conn.account.start_print(self.conn.printer_id, 0, payload.get("ams_settings"),
+                                          local_print_data(payload.get("filename"), PLACES[place][3]))
+            self.conn.poll_now()
+            return {"state": "done", "code": 200, "action": "start"}
         file_id = self._files.get(payload.get("filename"))
         if not file_id:
             raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % payload.get("filename"))
@@ -757,9 +826,33 @@ class CloudPrinter:
     def set_auto_feed(self, ace_id, on):
         return self._order(AUTO_FEED_ORDER, [{"id": ace_id, "auto_feed": 1 if on else 0}])
 
+    # During a print: order 6 with hass-anycubic_cloud's AnycubicPrintingSettings keys. The fan goes this way only (the
+    # cloud has no fan order for an idle printer), so set_printing_fan, which the LAN sends next to set_fan, is a no-op.
+    def _settings(self, **values):
+        self.conn.account.job_order(self.conn.printer_id, SETTINGS_ORDER, {"settings": values})
+        self.conn.poll_now()
+        return True
+
+    def set_printing_temperature(self, taskid, nozzle=None, bed=None):
+        values = {k: int(round(v)) for k, v in (("target_nozzle_temp", nozzle), ("target_hotbed_temp", bed)) if v is not None}
+        return bool(values) and self._settings(**values)
+
+    def set_fan(self, pct):
+        return self._settings(fan_speed_pct=int(pct))
+
+    def set_printing_fan(self, taskid, pct):
+        return True
+
+    def set_print_speed_mode(self, taskid, mode):
+        return self._settings(print_speed_mode=int(mode))
+
+    def set_light(self, on, brightness=100):
+        data = {"type": LIGHT_TYPE, "status": 1 if on else 0, "brightness": int(brightness)}
+        return self.conn.account.job_order(self.conn.printer_id, LIGHT_ORDER, data, need_job=False)
+
     def __getattr__(self, name):
-        if name.startswith("__"):
-            raise AttributeError(name)
+        if name.startswith("_") or not callable(getattr(kobra.Printer, name, None)):
+            raise AttributeError(name)   # only kobra.Printer's commands are refused
 
         def refused(*args, **kwargs):
             raise CloudError(tr(NOT_ON_CLOUD))

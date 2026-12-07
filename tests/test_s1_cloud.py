@@ -189,8 +189,8 @@ class CloudFiles(Fixture):
         self.assertEqual(self.api.calls[-1]["body"], {"idArr": [11]})
         with self.assertRaises(kobra.KobraError):
             printer.delete_files(["cover.gcode"])
-        with self.assertRaises(kobra.KobraError):   # still nothing else over the cloud
-            printer.set_light(True)
+        with self.assertRaises(kobra.KobraError):   # still no moves over the cloud
+            printer.move_axis(1, 2)
 
     def test_poll_reads_the_ace(self):
         conn = cloud.CloudConnection("cloud:848000", self.account, log=lambda m: None)
@@ -228,8 +228,8 @@ class CloudAceOrders(Fixture):
             (1208, [{"id": 0, "feed_status": {"slot_index": 2, "type": 3}}]),
             (1211, [{"id": 0, "slots": [{"index": 1, "type": "PETG", "color": [1, 2, 3]}]}]),
             (1212, [{"id": 0, "auto_feed": 1}])])
-        with self.assertRaises(kobra.KobraError):   # light, heat and moves still never go over the cloud
-            printer.set_light(True)
+        with self.assertRaises(kobra.KobraError):   # idle heating and moves still never go over the cloud
+            printer.set_idle_temperature(200)
 
     def test_offline_sends_nothing(self):
         self.api.printers[0]["device_status"] = 2
@@ -243,11 +243,13 @@ class CloudAceOrders(Fixture):
         idle, printing = service.can_flags({**view, "state": "idle"}), service.can_flags({**view, "state": "printing"})
         paused = service.can_flags({**view, "state": "paused"})
         self.assertTrue(idle["feed"] and idle["dry"] and paused["feed"] and printing["dry"])
-        self.assertFalse(printing["feed"] or idle["heat"] or idle["move"] or printing["heat"])
+        self.assertFalse(printing["feed"] or idle["heat"] or idle["move"] or printing["move"])
+        self.assertTrue(printing["heat"] and paused["heat"])   # print settings (order 6) during a job only
         lan = {"connected": True, "mode_id": "20025"}
         for st in ("idle", "printing", "paused", "offline"):
             flags = service.can_flags({**lan, "state": st})
             self.assertEqual(flags["dry"], flags["heat"], st)
+            self.assertEqual(service.can_flags({**view, "state": st})["heat"], st in ("printing", "paused"), st)
         self.assertFalse(service.can_flags({**view, "state": "idle", "mode_id": "29999"})["dry"])   # unknown model
 
 

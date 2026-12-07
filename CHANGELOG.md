@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **More of the printer works over Anycubic Cloud.** The Files tab lists, prints and deletes the files on the printer itself and on its USB stick, next to your cloud files. During a print you can change the nozzle and bed temperatures, the fan and the speed mode. The light has On and Off buttons; the cloud doesn't report whether it is on, so the page doesn't claim it. Moves, heating while idle and the camera still need LAN mode, and the cloud banner says so.
+- **A Kobra 3, S1 or S1 Max running Rinkhals works without Anycubic's LAN mode.** When the LAN mode doesn't answer at the printer's address and Rinkhals' Moonraker does, Kobra Control connects through Moonraker by itself and the Dashboard header says Rinkhals. Status, temperatures, moves, the light, the camera, files, uploads, pause, resume, stop, ACE loading and unloading and drying work with the same checks as on the LAN. Starting a print needs LAN mode on the printer, and the Dashboard and Files say so.
+
 ## [0.26.0] - 2026-12-07
 
 ### Added

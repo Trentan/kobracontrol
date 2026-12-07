@@ -35,11 +35,11 @@ function cancelWaiting(): void {
 // old status must not hide it, as the controls it turns off point at it.
 const busyWhy = computed(() => {
   const b = busy.value, st = s.status, cloud = st?.transport === 'cloud';
-  // over Anycubic Cloud, moving and heating are never possible: one sentence says so
-  const own = cloud ? [b.feed && t('reason.noFeed'), (b.move || b.heat) && t('reason.cloud')] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), b.heat && t('reason.noHeat')];
+  // over Anycubic Cloud there are no moves (the dashboard leaves them out) and heating waits for a print
+  const own = cloud ? [b.feed && t('reason.noFeed'), b.heat && t('reason.cloudHeat')] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), b.heat && t('reason.noHeat')];
   const list = s.tab === 'dash' ? [...own, b.print && t('reason.noDeviceChange'),
     st?.state === 'printing' && st.preparing && !st.can.pause && fmt.pair(t('act.pause'), t('reason.preparing'))]
-    : s.tab === 'files' ? [b.print && t('reason.noPrintNow')] : [];
+    : s.tab === 'files' ? [b.print && !needsLan.value && t('reason.noPrintNow')] : [];
   return list.filter((x): x is string => !!x);
 });
 /** Which of the chained link banners applies (one at a time). Each banner is bound to its own case with `show`, so closing
@@ -53,6 +53,8 @@ const top = computed(() => (link.value === 'noCertificate' ? 'cert' : link.value
 const model = computed(() => { const p = s.status?.connected ? s.status.profile : undefined; return p && (!p.known || !p.verified) ? p : null; });
 // Over Anycubic Cloud: what this connection does, once, on the Dashboard (which leaves out the controls, moves and camera).
 const onCloud = computed(() => s.status?.transport === 'cloud' && !!s.status?.connected);
+// Through Rinkhals without LAN mode: everything works but starting a print (rinkhals.py), said on the Dashboard and Files.
+const needsLan = computed(() => s.status?.transport === 'rinkhals' && !!s.status?.connected && !s.status?.lan_mode);
 </script>
 
 <template>
@@ -69,6 +71,10 @@ const onCloud = computed(() => s.status?.transport === 'cloud' && !!s.status?.co
 
       <KcAlert :show="onCloud && s.tab === 'dash'" tone="info" :title="t('cloud.title')" data-test="cloud-banner" :dismiss-key="`cloud:${where}`">
         {{ t('cloud.banner.body') }}
+      </KcAlert>
+
+      <KcAlert :show="needsLan && (s.tab === 'dash' || s.tab === 'files')" tone="info" :title="t('rinkhals.lan.title')" data-test="rinkhals-lan" :dismiss-key="`rinkhals-lan:${where}`">
+        {{ t('rinkhals.lan.body') }}
       </KcAlert>
 
       <!-- A model never tried with Kobra Control (experimental), or one it has no profile for (read-only). -->

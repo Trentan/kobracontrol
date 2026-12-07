@@ -97,8 +97,9 @@ export const run = (o: RunOptions) => {
 };
 export const requirement = (id: RequirementId) => s.requirements.find(r => r.id === id);
 /** ffmpeg was looked for and is not there: the camera is off (the plugin does not start it either). */
-// ffmpeg only matters when this page can't play the camera itself: no H.264 here, or an RTSP stream.
-export const pagePlays = computed(() => playable() && !String(s.status?.camera_url ?? '').toLowerCase().startsWith('rtsp://'));
+// ffmpeg only matters when this page can't play the camera itself: no H.264 here, an RTSP stream, or Rinkhals' MJPEG.
+export const pagePlays = computed(() => { const url = String(s.status?.camera_url ?? '').toLowerCase();
+  return playable() && !url.startsWith('rtsp://') && !url.includes('action=stream'); });
 export const noFfmpeg = computed(() => requirement('ffmpeg')?.state === 'missing' && !pagePlays.value);
 /** Anycubic Slicer Next is not in its usual folder: Find certificate searches only a path typed in. */
 export const noSlicer = computed(() => requirement('anycubic_slicer')?.state === 'missing');
@@ -147,7 +148,7 @@ export const whyId = (off: boolean) => (controlsOff.value ? 'kc-why' : off ? 'kc
  *  the control does (feed, move, heat, or change the printer itself, which needs it idle). */
 const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', dry: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
 export const whyText = (kind?: keyof typeof BUSY_WHY): string | undefined => controlsOff.value
-  || (kind && busy.value[kind] ? t((kind === 'move' || kind === 'heat') && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
+  || (kind && busy.value[kind] ? t(s.status?.transport !== 'cloud' ? BUSY_WHY[kind] : kind === 'move' ? 'reason.cloud' : kind === 'heat' ? 'reason.cloudHeat' : BUSY_WHY[kind]) : undefined) || undefined;
 /** Numbers in the status are real only after the printer has reported once (blank is never 0). */
 export const reported = computed(() => !!s.status?.updated_at);
 /** Spool id bound to each slot (global index). */
