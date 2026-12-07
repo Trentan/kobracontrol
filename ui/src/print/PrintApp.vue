@@ -26,6 +26,7 @@ interface Data {
     /** The saved printer in use and the ones to pick from (Settings > Printers; none: no choice). */ id?: string; choices?: { id: string; name: string; address?: string }[] };
   job: { name?: string; plate?: number; seconds?: number; grams?: number; metres?: number; thumbnail?: string };
   filaments: PdFilament[]; slots: PdSlot[]; trays: Record<string, number>; options: Option[];
+  /** "<filament>:<tray>" pairs whose colours differ, judged by the plugin (filmatch.delta_e). */ colour_far?: string[];
   auto_feed: boolean | null; remember: boolean;
 }
 const D = reactive(boot.data as Data);
@@ -71,7 +72,7 @@ const ORDER = ['auto_leveling', 'vibration_compensation', 'timelapse', 'flow_cal
 const shownOptions = computed(() => [...D.options].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key)));
 
 const byTray = (tray: number) => slots.value.find(s => s.tray === tray);
-const choice = computed(() => checkChoice(D.filaments, slots.value, trays));
+const choice = computed(() => checkChoice(D.filaments, slots.value, trays, D.colour_far ?? []));
 const issues = computed(() => [...choice.value.blocking, ...choice.value.warnings, ...choice.value.hints]);
 const invalid = (f: number) => choice.value.blocking.some(i => i.f === f);
 

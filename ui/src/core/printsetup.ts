@@ -11,21 +11,11 @@ const same = (a: string, b: string) => !a || !b || a === b;
 /** Only the same filament family can be chosen for a filament (an empty material matches anything). */
 export const sameFamily = (f: PdFilament, s: PdSlot): boolean => same(f.family, s.family);
 
-export const COLOUR_FAR = 0.25;
-
-function rgb(hex: string): number[] {
-  const m = /^#?([0-9a-f]{6})/i.exec(String(hex ?? ''));
-  if (!m) return [255, 255, 255];
-  return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
-}
-export function colourDistance(a: string, b: string): number {
-  const x = rgb(a), y = rgb(b);
-  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) / Math.hypot(255, 255, 255);
-}
-
 /** blocking (Print off): no usable slot, or another material family; warnings ("use anyway"): same family, another
- *  kind (PLA in a PLA Silk slot); hints: another colour. */
-export function checkChoice(filaments: readonly PdFilament[], slots: readonly PdSlot[], trays: Record<string, number>) {
+ *  kind (PLA in a PLA Silk slot); hints: another colour, by the plugin's verdict: colourFar lists the
+ *  "<filament index>:<tray>" pairs whose colours differ (printsetup.colour_far, filmatch.delta_e). */
+export function checkChoice(filaments: readonly PdFilament[], slots: readonly PdSlot[], trays: Record<string, number>,
+  colourFar: readonly string[] = []) {
   const blocking: PdIssue[] = [], warnings: PdIssue[] = [], hints: PdIssue[] = [];
   for (const f of filaments) {
     const tray = trays[String(f.index)] ?? -1;
@@ -35,7 +25,7 @@ export function checkChoice(filaments: readonly PdFilament[], slots: readonly Pd
     else if (!slot || !slot.usable) blocking.push(item('empty'));
     else if (!sameFamily(f, slot)) blocking.push(item('material'));
     else if (!same(f.material, slot.material)) warnings.push(item('variant'));
-    else if (colourDistance(f.colour, slot.colour) > COLOUR_FAR) hints.push(item('colour'));
+    else if (colourFar.includes(`${f.index}:${slot.tray}`)) hints.push(item('colour'));
   }
   return { blocking, warnings, hints };
 }

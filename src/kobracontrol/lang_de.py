@@ -374,4 +374,14 @@ TEXT = {
     'Turn on LAN mode on the printer first (Settings > Network > LAN mode). This takes a minute.': 'Schalten Sie zuerst den LAN-Modus am Drucker ein (Einstellungen > Netzwerk > LAN-Modus). Das dauert eine Minute.',
     "Type the printer's address as four numbers, like 192.168.1.50.": 'Geben Sie die Druckeradresse als vier Zahlen ein, zum Beispiel 192.168.1.50.',
     'Welcome': 'Willkommen',
+    # Spooler's stock list, as the Stock tab says it
+    "Waiting for Spooler's stock list…": 'Warten auf die Bestandsliste von Spooler…',
+    "Spooler's stock list has a format Kobra Control doesn't read.": 'Die Bestandsliste von Spooler hat ein Format, das Kobra Control nicht liest.',
+    "Spooler's stock list doesn't say where it came from.": 'Die Bestandsliste von Spooler sagt nicht, woher sie stammt.',
+    "Spooler's stock list is from an earlier run; waiting for a new one.": 'Die Bestandsliste von Spooler stammt aus einem früheren Lauf; warten auf eine neue.',
+    "Spooler's spool source isn't Spoolman, so it has no stock to share.": 'Die Spulenquelle von Spooler ist nicht Spoolman, daher gibt es keinen Bestand zum Teilen.',
+    "Spooler couldn't read Spoolman: %s": 'Spooler konnte Spoolman nicht lesen: %s',
+    "Spooler's stock list holds no spools list.": 'Die Bestandsliste von Spooler enthält keine Spulenliste.',
+    "Spooler's stock list may be out of date.": 'Die Bestandsliste von Spooler ist möglicherweise veraltet.',
+    "Spooler's stock list is unreadable.": 'Die Bestandsliste von Spooler ist nicht lesbar.',
 }

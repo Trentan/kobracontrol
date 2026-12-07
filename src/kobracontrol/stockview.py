@@ -69,7 +69,7 @@ class StockMixin:
     def cmd_stock(self, refresh=False):
         """Spooler's state and stock list, with what this printer needs to use it."""
         if self.peers is None:
-            spooler = {"state": "absent", "text": peers.STATE_TEXT["absent"], "detail": "", "version": "",
+            spooler = {"state": "absent", "text": tr(peers.STATE_TEXT["absent"]), "detail": "", "version": "",
                        "session": "", "origin": ""}
             return {"spooler": spooler, "stock": {**peers.parse_stock(None, None), "state": "unavailable",
                                                   "text": spooler["text"]},

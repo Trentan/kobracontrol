@@ -267,8 +267,9 @@ def storage_from_package(path=None):
         key = [os.path.splitext(rel[0])[0]]
     else:
         return ""
-    folder = os.sep.join(root[:top + 1] + ["plugin_data"] + key)
-    return folder if os.path.isdir(folder) else ""
+    # Not required to exist: OrcaSlicer makes it on the first storage() answer, after register_capabilities on a new
+    # install. Nothing is written into it before the permissions are asked for.
+    return os.sep.join(root[:top + 1] + ["plugin_data"] + key)
 
 
 def _storage_or_raise():
@@ -1645,9 +1646,18 @@ class _HostUi:
         return getattr(orca.host.ui, name)
 
 
+def guide_before():
+    """The guide's actions run on a thread of their own, where OrcaSlicer can't show its permission dialog: these run
+    first on the UI thread (the window's message) and ask for the printer address the action is about to use."""
+    def ask(host):
+        grant_on_ui_thread(service(), host, user=True)
+    return {"use_printer": lambda args: ask(guide.chosen_host(args)),
+            "check_printer": lambda args: ask(host_of(get_store().effective().get("host") or ""))}
+
+
 def make_guide():
     return wizard.Wizard(guide_spec(), _HostUi(), os.path.join(_storage(), "wizard.json"), actions=guide_actions(),
-                         mesh=_mesh, lang=i18n.language(), theme=GUIDE_THEME, log=log)
+                         mesh=_mesh, lang=i18n.language(), theme=GUIDE_THEME, log=log, before=guide_before())
 
 
 _guide_lock = threading.Lock()
@@ -1782,6 +1792,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 sync_language()
                 target = _target()
                 grant_on_ui_thread(svc, target.preset_host)
+                grant_on_ui_thread(svc, target.override)   # the address typed in Settings
                 try:
                     plan = agent_host_plan(target.host)   # the printer chosen in Settings, never a guess
                 except Exception as e:   # no preset bundle yet
@@ -1872,8 +1883,11 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                     settings.active(get_store(self).effective()) is not None and bool({"host", "cloud_printer"} & set(changes)))
                 if not browser:
                     grant_on_ui_thread(svc, target.preset_host, user=True)
-                    for p in get_store(self).effective()["printers"] if picked else ():   # each asked about once, while the user is here
-                        grant_on_ui_thread(svc, host_of(p["host"]), user=True)
+                    saved = [host_of(p["host"]) for p in get_store(self).effective()["printers"]] if picked else []
+                    if target.override not in saved:   # the address typed in Settings (a saved one is asked below)
+                        grant_on_ui_thread(svc, target.override, user=True)
+                    for host in saved:   # each asked about once, while the user is here
+                        grant_on_ui_thread(svc, host, user=True)
                 svc.set_target(target, retry=True)   # a new address connects at once; the same one now
                 if renames:   # a renamed printer keeps its spools; Spoolman may be slow: off the UI thread
                     threading.Thread(target=svc.relink_renamed, args=(target.spoolman_url, renames),

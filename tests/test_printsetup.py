@@ -216,6 +216,25 @@ class Plate(unittest.TestCase):
         self.assertEqual(got, [("Elegoo Red", 0.25), ("#5", 0.4), ("", None), ("", None), ("", 1.0)])
 
 
+class ColourHintOnThePage(unittest.TestCase):
+    """Neon review #10: the dialog's page judged "colour differs" by plain RGB distance (0.25) while the plugin uses
+    filmatch.delta_e (DELTA_E_FAR). The plugin now sends the far pairs, so the page shows the plugin's own verdict."""
+
+    def test_the_page_gets_the_plugins_colour_verdict_for_every_pair(self):
+        data = {"slots": [slot(0, "PLA", (0, 0, 255)), slot(1, "PLA", (0, 80, 255)), slot(2, "PLA", (255, 0, 0))]}
+        fils = [{"index": 0, "type": "PLA", "colour": "#0000FF", "grams": 1}, {"index": 1, "type": "PLA", "colour": "#FFD700", "grams": 1}]
+        page = ps.page_data({}, {}, fils, data, {}, {0: T[0]}, [], None, False)
+        far = set(page["colour_far"])
+        for f in fils:
+            for s in data["slots"]:
+                key = "%d:%d" % (f["index"], T[s["global_index"]])
+                with self.subTest(key=key):
+                    self.assertEqual(key in far, ps.colour_distance(f["colour"], s["color"]) > ps.COLOUR_FAR)
+        # two blues delta_e 12 apart are close; blue against red (53) differs
+        self.assertNotIn("0:%d" % T[1], far)
+        self.assertIn("0:%d" % T[2], far)
+
+
 class Numbers(unittest.TestCase):
     def test_infinite_or_bad_numbers_read_as_zero(self):
         self.assertEqual(ps._num("inf", int), 0)

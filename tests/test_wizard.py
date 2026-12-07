@@ -225,6 +225,21 @@ class Guide(Base):
         self.assertFalse(bad["ok"])
         self.assertTrue(bad["text"])
 
+    def test_the_guide_asks_for_the_printer_address_on_the_ui_thread(self):
+        """Neon review #2: use_printer and check_printer run on the wizard's action thread, where OrcaSlicer can't show
+        its permission dialog. The guide's before hooks (run on the UI thread, where the window's message arrives) ask
+        for the typed or chosen address, and the saved one before the check."""
+        self.register()
+        svc = mock.Mock()
+        with mock.patch.object(plugin, "service", return_value=svc), mock.patch.object(plugin.locate, "lan_address", return_value=True):
+            before = plugin.make_guide().before
+            before["use_printer"]({"item": {"id": "192.0.2.21"}})
+            before["use_printer"]({"typed": " 192.0.2.22 "})
+            before["use_printer"]({"typed": "not an address"})   # nothing to ask about: the action says why
+            plugin.get_store().update({"host": "192.0.2.23"})
+            before["check_printer"]({})
+        self.assertEqual([c.args[0] for c in svc._ask_orcaslicer.call_args_list], ["192.0.2.21", "192.0.2.22", "192.0.2.23"])
+
     def test_nothing_found_says_so(self):
         self.register()
         with mock.patch.object(plugin.locate, "search", return_value=[]):

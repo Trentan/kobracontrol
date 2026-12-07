@@ -4,6 +4,16 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **The setup guide asks OrcaSlicer about your printer's address before it uses it.** The printer you picked or typed in the guide could be refused network access until OrcaSlicer was restarted.
+- **A printer address typed in Settings is allowed as soon as you save it.** Before, a new address could be refused until OrcaSlicer was restarted.
+- **Spooler's stock messages are in your language.** The Stock tab showed Spooler's state and the reason for a missing stock list in English.
+- **The print setup's "colour differs" note matches Kobra Control's own colour check.** The window used a different colour measure from the one Kobra Control has used since 0.25.0, so the two could disagree.
+- **Linking a spool no longer undoes another link made at the same moment.** When Spoolman refused one link, a link made to another slot meanwhile was lost too.
+- **The ffmpeg field is locked in the Device tab**, like the other settings only Kobra Control's own tab can change. Editing it there only led to a refused save.
+- **The setup guide opens by itself right after a new install again.** On a first install, Kobra Control couldn't find its storage folder while loading, so the guide didn't open and Spooler couldn't see it until a restart.
+
 ## [0.25.3] - 2026-12-06
 
 ### Fixed
