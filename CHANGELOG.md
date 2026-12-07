@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.25.4] - 2026-12-07
+
 ### Fixed
 
 - **The setup guide asks OrcaSlicer about your printer's address before it uses it.** The printer you picked or typed in the guide could be refused network access until OrcaSlicer was restarted.
