@@ -11,8 +11,9 @@ anyone who keeps LAN mode off. Free of the `orca` module.
                    on the account's MQTT). The ACE takes REST orders too, as hass-anycubic_cloud sends them (verified
                    there on a Kobra 3 Combo with an ACE Pro): loading and unloading filament, a slot's material and
                    colour, auto-feed and drying. During a print (running or paused), order 6 changes the nozzle and bed
-                   targets, the part fan and the speed mode; the light is order 1233 (its type UNVERIFIED, and the
-                   cloud reports no light state). Nothing else is sent: no moves, no heating or fan while idle (the
+                   targets, the part fan and the speed mode. Drying and order 6 are off until they are confirmed on a
+                   real printer (DRYING_ENABLED, PRINT_SETTINGS_ENABLED). The light is order 1233 (its type
+                   UNVERIFIED, and the cloud reports no light state). Nothing else is sent: no moves, no heating or fan while idle (the
                    cloud has no order for them), no camera, no printer setting. The cloud reports no remaining
                    filament for ACE slots: box_report leaves it unknown.
 
@@ -98,6 +99,13 @@ NOT_ON_ACCOUNT = lazy("printer %s is not on this Anycubic account any more")
 BUSY = lazy("%s is already printing; nothing was sent")
 NO_JOB = lazy("there is no print running on %s; nothing was sent")
 ONLY_PRINTING = lazy("over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent")
+SETTINGS_OFF = lazy("over Anycubic Cloud, temperature, fan and speed changes are off until they are confirmed on a real printer; "
+                    "nothing was sent")
+DRYING_OFF = lazy("over Anycubic Cloud, ACE drying is off until it is confirmed on a real printer; nothing was sent")
+# Order 6 (nozzle and bed targets, part fan, speed mode during a print) and starting an ACE drying (order 1207) heat
+# the printer, and neither is confirmed on a real printer yet: off until they are. The code stays; True turns it on.
+PRINT_SETTINGS_ENABLED = False
+DRYING_ENABLED = False
 
 # Anycubic's root CA ("AC Root CA", valid until 2123; Bob-41 tls/ca.pem): the broker's certificate is verified.
 CA_PEM = """-----BEGIN CERTIFICATE-----
@@ -812,6 +820,8 @@ class CloudPrinter:
         return True
 
     def set_dry(self, ace_ids, drying):
+        if drying.get("status") and not DRYING_ENABLED:   # stopping heats nothing: it always goes
+            raise CloudError(tr(DRYING_OFF))
         status = {"duration": int(drying.get("duration") or 0), "remain_time": None, "status": int(drying.get("status") or 0),
                   "target_temp": int(drying.get("target_temp") or 40)}
         return self._order(DRY_ORDER, [{"id": i, "drying_status": dict(status)} for i in ace_ids], during_job=True)
@@ -829,6 +839,8 @@ class CloudPrinter:
     # During a print: order 6 with hass-anycubic_cloud's AnycubicPrintingSettings keys. The fan goes this way only (the
     # cloud has no fan order for an idle printer), so set_printing_fan, which the LAN sends next to set_fan, is a no-op.
     def _settings(self, **values):
+        if not PRINT_SETTINGS_ENABLED:
+            raise CloudError(tr(SETTINGS_OFF))
         self.conn.account.job_order(self.conn.printer_id, SETTINGS_ORDER, {"settings": values})
         self.conn.poll_now()
         return True

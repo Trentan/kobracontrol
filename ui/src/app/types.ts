@@ -14,6 +14,8 @@ export interface Status {
   skipped_objects: string[]; pause_reason: { code?: number; msg?: string } | null; last_error: { msg?: string; code?: number } | null;
   phase_unit?: number | null; phase_channel?: number | null; box_set_failed: boolean; updated_at: number;
   mode: 'toolhead' | 'ace_direct' | 'ace_hub'; slots: Slot[]; loaded_slot: number; ace_units: AceUnit[]; can: Can;
+  /** Off over this connection until confirmed on a real printer, whatever the state (service.unconfirmed). */
+  unconfirmed?: ('heat' | 'dry')[];
   /** 'cloud' when this printer is reached through Anycubic Cloud (no move, heat or feed there); 'rinkhals' through the
    *  Rinkhals firmware's Moonraker (Anycubic's LAN mode off); absent on the LAN. */
   transport?: 'cloud' | 'rinkhals';

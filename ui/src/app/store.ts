@@ -147,8 +147,12 @@ export const whyId = (off: boolean) => (controlsOff.value ? 'kc-why' : off ? 'kc
 /** The same reason in words, for the control's own tooltip: a greyed control says why without a banner. `kind` is what
  *  the control does (feed, move, heat, or change the printer itself, which needs it idle). */
 const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', dry: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
+/** Why heating (or ACE drying) is off over this connection whatever the printer does: not confirmed on a real printer
+ *  yet (status.unconfirmed). '' when it is not. */
+export const unconfirmedWhy = (kind: 'heat' | 'dry'): string => (!s.status?.unconfirmed?.includes(kind) ? ''
+  : t(s.status.transport === 'rinkhals' ? 'reason.rinkhalsHeatOff' : kind === 'heat' ? 'reason.cloudSettingsOff' : 'reason.cloudDryOff'));
 export const whyText = (kind?: keyof typeof BUSY_WHY): string | undefined => controlsOff.value
-  || (kind && busy.value[kind] ? t(s.status?.transport !== 'cloud' ? BUSY_WHY[kind] : kind === 'move' ? 'reason.cloud' : kind === 'heat' ? 'reason.cloudHeat' : BUSY_WHY[kind]) : undefined) || undefined;
+  || (kind && busy.value[kind] ? ((kind === 'heat' || kind === 'dry') && unconfirmedWhy(kind)) || t(s.status?.transport !== 'cloud' ? BUSY_WHY[kind] : kind === 'move' ? 'reason.cloud' : kind === 'heat' ? 'reason.cloudHeat' : BUSY_WHY[kind]) : undefined) || undefined;
 /** Numbers in the status are real only after the printer has reported once (blank is never 0). */
 export const reported = computed(() => !!s.status?.updated_at);
 /** Spool id bound to each slot (global index). */

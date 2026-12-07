@@ -268,8 +268,31 @@ class Commands(unittest.TestCase):
         data = self.svc._data(self.conn)
         self.assertEqual((data["transport"], data["lan_mode"]), ("rinkhals", False))
         self.assertFalse(data["can"]["print"], "print start needs LAN mode")
-        self.assertTrue(data["can"]["heat"] and data["can"]["move"] and data["can"]["feed"])
+        self.assertTrue(data["can"]["move"] and data["can"]["feed"])
+        self.assertFalse(data["can"]["heat"] or data["can"]["dry"], "heating and drying are off until confirmed")
+        self.assertEqual(data["unconfirmed"], ["heat", "dry"])
         self.assertEqual([s["type"] for s in data["slots"]][:2], ["PLA", "PETG"])
+        with mock.patch.object(rinkhals, "HEAT_ENABLED", True):
+            data = self.svc._data(self.conn)
+        self.assertTrue(data["can"]["heat"] and data["can"]["dry"])
+        self.assertEqual(data["unconfirmed"], [])
+
+    def test_heating_and_drying_are_off_until_confirmed(self):
+        """rinkhals.HEAT_ENABLED off: the nozzle, the bed and ACE drying send nothing and say why; the fan, the light,
+        ACE loading and stopping a drying still go."""
+        for cmd, args in (("set_temp", {"nozzle": 200}), ("dry_start", {"aces": [0], "temp": 50, "minutes": 240})):
+            reply = self.run_cmd(cmd, **args)
+            self.assertIn("off until they are confirmed on a real printer; nothing was sent", reply.get("error", ""), cmd)
+        for call in (lambda p: p.set_idle_temperature(200), lambda p: p.set_printing_temperature("-1", bed=60),
+                     lambda p: p.set_dry([0], {"status": 1, "target_temp": 50, "duration": 240})):
+            with self.assertRaises(kobra.KobraError) as e:
+                call(self.conn.printer)
+            self.assertIn("confirmed on a real printer", str(e.exception))
+        self.ok("set_fan", pct=50)
+        self.ok("slot_feed", slot=0)
+        self.ok("dry_stop", aces=[0])
+        self.assertEqual(self.fake.scripts(), ["M106 S128", "MMU_LOAD GATE=0"])
+        self.assertEqual(self.fake.calls("POST", "/server/filament_hub/start_drying"), [])
 
     def test_print_start_is_refused_without_lan_mode(self):
         self.fake.files = [{"path": "cube.gcode", "modified": 1764600000.5, "size": 2048}]
@@ -307,6 +330,7 @@ class Commands(unittest.TestCase):
         self.assertEqual([r["path"] for r in self.fake.requests if r["path"].startswith("/printer/print/")],
                          ["/printer/print/pause", "/printer/print/resume", "/printer/print/cancel"])
 
+    @mock.patch.object(rinkhals, "HEAT_ENABLED", True)
     def test_temperatures_clamped_to_the_profile(self):
         self.ok("set_temp", nozzle=999, bed=200)   # Kobra S1: 320 / 120 (profiles.py)
         self.assertEqual(self.fake.scripts(), ["M104 S320", "M140 S120"])
@@ -335,6 +359,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.fake.scripts(), ["MMU_LOAD GATE=0", "MMU_UNLOAD GATE=1"])
         self.assertFalse("error" not in self.run_cmd("slot_feed", slot=2), "an empty gate")
 
+    @mock.patch.object(rinkhals, "HEAT_ENABLED", True)
     def test_drying(self):
         self.ok("dry_start", aces=[0], temp=50, minutes=240)
         self.ok("dry_stop", aces=[0])

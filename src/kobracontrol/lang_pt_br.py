@@ -393,4 +393,7 @@ TEXT = {
     'Moonraker at %s:%d is not Rinkhals': 'o Moonraker em %s:%d não é o Rinkhals',
     'print start needs LAN mode on the printer (Settings > Network > LAN mode)': 'iniciar uma impressão exige o modo LAN na impressora (Configurações > Rede > Modo LAN)',
     'this is not available through Rinkhals; nothing was sent': 'isto não está disponível pelo Rinkhals; nada foi enviado',
+    "over Anycubic Cloud, temperature, fan and speed changes are off until they are confirmed on a real printer; nothing was sent": "pela Anycubic Cloud, mudanças de temperatura, ventoinha e velocidade ficam desligadas até serem confirmadas numa impressora real; nada foi enviado",
+    "over Anycubic Cloud, ACE drying is off until it is confirmed on a real printer; nothing was sent": "pela Anycubic Cloud, a secagem do ACE fica desligada até ser confirmada numa impressora real; nada foi enviado",
+    "through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer; nothing was sent": "pelo Rinkhals, o aquecimento do bico e da mesa e a secagem do ACE ficam desligados até serem confirmados numa impressora real; nada foi enviado",
 }
