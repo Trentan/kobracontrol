@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-07
+
 ### Added
 
 - **The ACE works over Anycubic Cloud.** Loading and unloading filament, editing a slot's material and colour, auto-feed and drying now go through the cloud, with the same checks as on the LAN: loading waits until the printer is idle or paused, drying also runs during a print. Temperatures, moves, the light and the camera still need LAN mode, and the cloud banner says so.
