@@ -446,13 +446,37 @@ class CloudConnectionTests(unittest.TestCase):
                          ("cloud", "Anycubic Kobra 2 Pro", "Shop K2", "idle"))
         self.assertEqual(data["upload_url"], "")
         self.assertEqual(data["limits"], {"nozzle_max": 260, "bed_max": 110})
-        self.assertFalse(data["can"]["heat"] or data["can"]["move"])
-        self.assertTrue(data["can"]["print"] and data["can"]["feed"] and data["can"]["dry"])
+        self.assertFalse(data["can"]["heat"] or data["can"]["move"] or data["can"]["dry"])   # dry: off until confirmed
+        self.assertTrue(data["can"]["print"] and data["can"]["feed"])
         self.assertEqual(self.fake.requests, [])   # nothing published on the cloud broker
         self.fake.report("print/report", {"type": "print", "action": "start", "state": "printing",
                                           "data": {"taskid": "8", "filename": "a.gcode", "progress": 12}})
         wait(lambda: self.conn.view()["progress"] == 12)
 
+    def test_print_settings_and_drying_are_off_until_confirmed(self):
+        """cloud.PRINT_SETTINGS_ENABLED and cloud.DRYING_ENABLED off: no order 6 and no drying start, even during a
+        print; each says why. Stopping a drying, the ACE and the light still go."""
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["state"] == "printing")
+        data, _ = service.status_data(self.conn.view())
+        self.assertFalse(data["can"]["heat"] or data["can"]["dry"])
+        self.assertEqual(data["unconfirmed"], ["heat", "dry"])
+        off = ("over Anycubic Cloud, temperature, fan and speed changes are off until they are confirmed on a real "
+               "printer; nothing was sent")
+        self.assertEqual(self.run_cmd("set_temp", nozzle=200)["error"], off)
+        self.assertEqual(self.run_cmd("set_fan", pct=40)["error"], off)
+        self.assertEqual(self.run_cmd("set_speed", mode=3)["error"], off)
+        unit = data["ace_units"][0]["id"] if data["ace_units"] else 0
+        reply = self.run_cmd("dry_start", aces=[unit], temp=50, minutes=240)
+        self.assertIn("ACE drying is off until it is confirmed on a real printer; nothing was sent", reply["error"])
+        self.assertTrue(self.run_cmd("set_light", on=True)["result"])
+        self.assertEqual([o["order_id"] for o in orders], [1233])
+        self.assertEqual(self.fake.requests, [])
+
+    @mock.patch.object(cloud, "PRINT_SETTINGS_ENABLED", True)
     def test_idle_heat_refused_light_is_an_order(self):
         orders = []
         self.api.send_order = lambda b: orders.append(b) or {"code": 1}
@@ -465,6 +489,7 @@ class CloudConnectionTests(unittest.TestCase):
                          [(1233, 0, {"type": 3, "status": 1, "brightness": 100}), (1233, 0, {"type": 3, "status": 0, "brightness": 0})])
         self.assertEqual(self.fake.requests, [])
 
+    @mock.patch.object(cloud, "PRINT_SETTINGS_ENABLED", True)
     def test_temperatures_fan_and_speed_during_a_print(self):
         orders = []
         self.api.send_order = lambda b: orders.append(b) or {"code": 1}
@@ -569,6 +594,7 @@ class CloudConnectionTests(unittest.TestCase):
         self.orders = []
         self.api.send_order = lambda b: self.orders.append(b) or {"code": 1, "data": {"msgid": "m"}}
 
+    @mock.patch.object(cloud, "DRYING_ENABLED", True)
     def test_ace_commands_are_orders(self):
         self.with_ace()
         data, _ = service.status_data(self.conn.view())
@@ -585,6 +611,7 @@ class CloudConnectionTests(unittest.TestCase):
                          {"duration": 240, "remain_time": None, "status": 1, "target_temp": 50})
         self.assertEqual(self.fake.requests, [])   # nothing published on the cloud broker
 
+    @mock.patch.object(cloud, "DRYING_ENABLED", True)
     def test_feeding_waits_for_the_print_drying_does_not(self):
         self.with_ace()
         self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]

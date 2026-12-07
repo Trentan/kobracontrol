@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- **Controls that heat the printer and haven't been confirmed on a real printer are off until they are.** Over Anycubic Cloud, that's the nozzle and bed temperatures, the fan and the speed mode during a print, and ACE drying. Through Rinkhals, it's the nozzle and bed temperatures and ACE drying; moves, the fan, the light, files, pause, resume, stop and ACE loading and unloading still work there. The page greys these controls out and says why, and the plugin refuses them without sending anything.
+- **The light over Anycubic Cloud is marked experimental.** A note under its On and Off buttons says that if the light doesn't change, your printer doesn't support it over the cloud yet.
+
 ## [0.27.0] - 2026-12-07
 
 ### Added

@@ -207,6 +207,7 @@ class CloudAceOrders(Fixture):
     def orders(self):
         return [c["body"] for c in self.api.calls if c["path"] == "/work/operation/sendOrder"]
 
+    @mock.patch.object(cloud, "DRYING_ENABLED", True)
     def test_orders(self):
         conn = mock.Mock(account=self.account, printer_id="848000")
         printer = cloud.CloudPrinter(conn, mock.Mock())
@@ -231,6 +232,20 @@ class CloudAceOrders(Fixture):
         with self.assertRaises(kobra.KobraError):   # idle heating and moves still never go over the cloud
             printer.set_idle_temperature(200)
 
+    def test_drying_and_print_settings_off_until_confirmed(self):
+        printer = cloud.CloudPrinter(mock.Mock(account=self.account, printer_id="848000"), mock.Mock())
+        with self.assertRaises(cloud.CloudError) as e:
+            printer.set_dry([0], {"status": 1, "target_temp": 50, "duration": 240})
+        self.assertIn("ACE drying is off until it is confirmed on a real printer", str(e.exception))
+        for call in (lambda: printer.set_printing_temperature("8", 200), lambda: printer.set_fan(40),
+                     lambda: printer.set_print_speed_mode("8", 3)):
+            with self.assertRaises(cloud.CloudError) as e:
+                call()
+            self.assertIn("temperature, fan and speed changes are off until they are confirmed", str(e.exception))
+        self.assertEqual(self.orders(), [])
+        self.assertTrue(printer.set_dry([0], {"status": 0}))   # stopping a drying heats nothing
+        self.assertEqual([o["order_id"] for o in self.orders()], [1207])
+
     def test_offline_sends_nothing(self):
         self.api.printers[0]["device_status"] = 2
         printer = cloud.CloudPrinter(mock.Mock(account=self.account, printer_id="848000"), mock.Mock())
@@ -238,6 +253,14 @@ class CloudAceOrders(Fixture):
             printer.feed_filament(0, 1, 1)
         self.assertEqual(self.orders(), [])
 
+    def test_flags_off_until_confirmed(self):
+        view = {"connected": True, "mode_id": "20025", "transport": "cloud"}
+        for st in ("idle", "printing", "paused"):
+            flags = service.can_flags({**view, "state": st})
+            self.assertFalse(flags["heat"] or flags["dry"], st)
+        self.assertTrue(service.can_flags({**view, "state": "idle"})["feed"])
+
+    @mock.patch.multiple(cloud, PRINT_SETTINGS_ENABLED=True, DRYING_ENABLED=True)
     def test_flags(self):
         view = {"connected": True, "mode_id": "20025", "transport": "cloud"}
         idle, printing = service.can_flags({**view, "state": "idle"}), service.can_flags({**view, "state": "printing"})

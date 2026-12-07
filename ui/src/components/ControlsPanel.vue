@@ -7,7 +7,7 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiControlRow, OuiEmpty, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { fan, light, speed, thermometer } from '@orca-plugins/ui-foundation/src/icons';
 import HeaterControl from './HeaterControl.vue';
-import { s, run, tracker, busy, controlsOff, link, printing, reported, whyId, whyText } from '../app/store';
+import { s, run, tracker, busy, controlsOff, link, printing, reported, unconfirmedWhy, whyId, whyText } from '../app/store';
 import { t, tMaybe, fmt, locale } from '../core/i18n';
 import { acceptDot } from '../core/decimal-input';
 import { parseWhole } from '../core/logic';
@@ -32,7 +32,8 @@ const SPEED_MODES = [1, 2, 3];
 const speedDraft = ref<number | null>(null);
 const speedOptions = computed(() => SPEED_MODES.map(n => ({ value: n, label: t(`speed.mode.${n}` as 'speed.mode.1') })));
 const speedNow = computed(() => (st.value?.speed_mode ? tMaybe(`speed.mode.${st.value.speed_mode}`, t('speed.modeN', { n: st.value.speed_mode })) : '—'));
-const speedWhy = computed(() => controlsOff.value || (!printing.value ? t('reason.noPrint') : ''));
+// over Anycubic Cloud the speed is order 6 too: off with the heaters until it is confirmed on a real printer
+const speedWhy = computed(() => controlsOff.value || (onCloud.value && unconfirmedWhy('heat')) || (!printing.value ? t('reason.noPrint') : ''));
 const chamberNow = computed(() => {
   const c = st.value?.chamber_temp;
   if (!reported.value || c == null) return '—';
@@ -93,6 +94,8 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
           <Button v-for="on in [true, false]" :key="String(on)" severity="secondary" size="small" :label="t(on ? 'light.on' : 'light.off')" :disabled="!!controlsOff || tracker.isBusy('light')"
                   :aria-describedby="offId" :title="whyText()" :data-light="on ? 'on' : 'off'" @click="setLight(on)" />
         </OuiControlRow>
+        <!-- order 1233's light type is unverified: a press that changes nothing must not look like a bug -->
+        <p v-if="onCloud" class="oui-meta kc-light-note" data-test="light-experimental">{{ t('light.cloudExperimental') }}</p>
         <OuiControlRow v-else :label="t('light.label')" :icon="light" tone="lime" for="light">
           <ToggleSwitch input-id="light" :model-value="!!st.light_on" :disabled="!!controlsOff || tracker.isBusy('light')" :aria-describedby="offId" :title="whyText()" @update:model-value="setLight" />
         </OuiControlRow>
@@ -103,4 +106,5 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
 
 <style>
 .kc-speed { min-width: 124px; }
+.kc-light-note { margin: 0; }
 </style>

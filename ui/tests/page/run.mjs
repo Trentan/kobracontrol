@@ -2765,20 +2765,22 @@ test('printers: edit name and address (errors inline), a cloud printer keeps its
   const c = last('save_settings');
   eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
-test('anycubic cloud: the dashboard says what the cloud gives; controls during a print, no moves, camera or LAN-only actions; Pause and Resume ask first', `
+test('anycubic cloud: the dashboard says what the cloud gives; controls during a print once confirmed, no moves, camera or LAN-only actions; Pause and Resume ask first', `
   await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: true, feed: false, dry: true, print: false},
     profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
   const banner = text(byTest('cloud-banner'));
-  assert(banner.includes('Status, filament (loading, unloading, slot editing, drying), printing, the files on the printer and its USB stick, the light')
-    && banner.includes('temperatures, fan and speed during a print') && banner.includes('moves, heating while idle and the camera') && banner.includes('LAN mode'),
+  assert(banner.includes('Status, loading and unloading filament, slot editing, printing, the files on the printer and its USB stick, and the light (experimental)')
+    && banner.includes('Temperatures, the fan, the speed and ACE drying are off over the cloud until they are confirmed on a real printer')
+    && banner.includes('moves, heating and the camera') && banner.includes('LAN mode'),
     'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
   eq([q('[data-move="x+"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input#light')], [null, null, null, null, null],
     'nothing the cloud cannot do is offered, and no light switch claiming a state');
-  assert(q('[data-set="nozzle"]') && !q('input#fan').disabled, 'heaters and the fan during a print (order 6)');
+  assert(q('[data-set="nozzle"]') && !q('input#fan').disabled, 'heaters and the fan during a print (order 6), once the plugin turns them on');
   eq(text(q('[data-test="light-cloud"]')).includes('The cloud does not report whether it is on'), true, 'the light state is unknown, said plainly');
+  eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental');
   await click(q('[data-light="on"]'));
   await until(() => cmds('set_light').length, 'light on sent');
   await reply(last('cmd', 'set_light'), true);
@@ -2833,7 +2835,21 @@ test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries;
   eq(q('[data-move="x+"]'), null, 'no moves');
   assert(q('[data-set="nozzle"]').disabled && q('input#fan').disabled, 'no heating or fan while idle');
   assert(text(byTest('busy-why')).includes('Over Anycubic Cloud, temperatures and the fan change only during a print'), 'says why: ' + text(byTest('busy-why')));
+  eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental while idle too');
   assert(!q('[data-light="on"]').disabled, 'the light works while idle');
+`);
+test('anycubic cloud: temperatures, fan, speed and drying off until confirmed, each saying why; the light stays, marked experimental', `
+  await ready(PRINTING({transport: 'cloud', unconfirmed: ['heat', 'dry'], can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, dry: false, print: false},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  const heatWhy = 'Over Anycubic Cloud, temperature, fan and speed changes are off until they are confirmed on a real printer';
+  const dryWhy = 'Over Anycubic Cloud, ACE drying is off until it is confirmed on a real printer';
+  assert(q('[data-set="nozzle"]').disabled && q('input#fan').disabled, 'heaters and fan off');
+  eq([q('[data-set="nozzle"]').title, q('[data-focus-key="fan"]').title, q('[data-focus-key="speed"]').title], [heatWhy, heatWhy, heatWhy], 'each says why in its tooltip');
+  eq(q('[data-focus-key="speed"]').disabled, true, 'the speed (order 6) is off too');
+  eq([q('[data-dry-start="0"]').disabled, q('[data-dry-start="0"]').title], [true, dryWhy], 'drying off, saying why');
+  const why = text(byTest('busy-why'));
+  assert(why.includes(heatWhy) && why.includes(dryWhy), 'the page says both: ' + why);
+  assert(!q('[data-light="on"]').disabled && byTest('light-experimental'), 'the light stays, marked experimental');
 `);
 test('status: the printer picture is the printer\'s own model, LAN or cloud; an unknown model gets a neutral one', `
   const prof = (name, mode_id) => ({known: !!mode_id, verified: false, name, mode_id, single_client: true});
@@ -2896,6 +2912,15 @@ test('rinkhals: a tag in the header, a LAN-mode note while print start is refuse
   await post({type: 'status', data: VIEW({transport: 'rinkhals', lan_mode: true})});
   await until(() => !byTest('rinkhals-lan'), 'note gone in LAN mode');
   eq(text(byTest('rinkhals-tag')), 'Rinkhals', 'the tag stays');
+`);
+test('rinkhals: heating and drying off until confirmed, saying why once; moves, the fan and the light stay', `
+  await ready(VIEW({transport: 'rinkhals', lan_mode: true, unconfirmed: ['heat', 'dry'], can: {pause: false, resume: false, stop: false, move: true, heat: false, feed: true, dry: false, print: true},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  const off = 'Through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer';
+  eq([q('[data-set="nozzle"]').disabled, q('[data-set="nozzle"]').title, q('[data-set="bed"]').title], [true, off, off], 'heaters off, saying why');
+  eq([q('[data-dry-start="0"]').disabled, q('[data-dry-start="0"]').title], [true, off], 'drying off, saying why');
+  eq(text(byTest('busy-why')).split(off).length, 2, 'said once on the page: ' + text(byTest('busy-why')));
+  assert(!q('[data-move="x+"]').disabled && !q('input#fan').disabled && !q('input#light').disabled && !byTest('light-experimental'), 'moves, the fan and the light stay; no cloud note');
 `);
 
 test('anycubic cloud: Files lists the cloud storage, prints without options, no time-lapses', `

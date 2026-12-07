@@ -393,4 +393,7 @@ TEXT = {
     'Moonraker at %s:%d is not Rinkhals': '%s:%d 上的 Moonraker 不是 Rinkhals',
     'print start needs LAN mode on the printer (Settings > Network > LAN mode)': '开始打印需要在打印机上开启局域网模式（设置 > 网络 > 局域网模式）',
     'this is not available through Rinkhals; nothing was sent': '通过 Rinkhals 无法进行此操作；未发送任何内容',
+    "over Anycubic Cloud, temperature, fan and speed changes are off until they are confirmed on a real printer; nothing was sent": "通过 Anycubic Cloud，温度、风扇和速度的更改在真实打印机上确认之前处于关闭状态；未发送任何内容",
+    "over Anycubic Cloud, ACE drying is off until it is confirmed on a real printer; nothing was sent": "通过 Anycubic Cloud，ACE 烘干在真实打印机上确认之前处于关闭状态；未发送任何内容",
+    "through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer; nothing was sent": "通过 Rinkhals，喷嘴和热床加热以及 ACE 烘干在真实打印机上确认之前处于关闭状态；未发送任何内容",
 }

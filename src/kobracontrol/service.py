@@ -163,6 +163,15 @@ def read_only(view):
     return not profile or not (profile["lan"] or view.get("transport") == "cloud")   # a Kobra 2 only over the cloud
 
 
+def unconfirmed(view):
+    """What stays off over this connection until it is confirmed on a real printer, whatever the printer's state
+    (cloud.PRINT_SETTINGS_ENABLED and cloud.DRYING_ENABLED, rinkhals.HEAT_ENABLED): status.data `unconfirmed`."""
+    transport = view.get("transport")
+    if transport == "cloud":
+        return [f for f, on in (("heat", cloud.PRINT_SETTINGS_ENABLED), ("dry", cloud.DRYING_ENABLED)) if not on]
+    return ["heat", "dry"] if transport == "rinkhals" and not rinkhals.HEAT_ENABLED else []
+
+
 def can_flags(view):
     """What the printer state allows now (status.data `can`). An unknown model never heats, moves, feeds or prints;
     pause, resume and stop stay available for a print someone else started."""
@@ -170,10 +179,11 @@ def can_flags(view):
     idle, running, paused = on and st in IDLE, on and st == "printing", on and st == "paused"
     running_print = running and not view.get("preparing")   # heating/levelling: the printer has no print to pause yet
     # over the cloud: no moves, and heating only during a job (order 6, print settings; cloud.py)
-    ro, remote = read_only(view), view.get("transport") == "cloud"
+    ro, remote, off = read_only(view), view.get("transport") == "cloud", unconfirmed(view)
     return {"pause": running_print, "resume": paused, "stop": running or paused, "move": idle and not (ro or remote),
-            "heat": (idle and not remote or running or paused) and not ro, "feed": (idle or paused) and not ro,
-            "dry": (idle or running or paused) and not ro, "print": idle and not ro and not rinkhals.needs_lan(view)}
+            "heat": (idle and not remote or running or paused) and not ro and "heat" not in off,
+            "feed": (idle or paused) and not ro, "dry": (idle or running or paused) and not ro and "dry" not in off,
+            "print": idle and not ro and not rinkhals.needs_lan(view)}
 
 
 def status_data(view, units_before=(), bindings=None, pending_load=-1):
@@ -197,7 +207,7 @@ def status_data(view, units_before=(), bindings=None, pending_load=-1):
               "usable": ace.slot_usable_for_print(s, mode), "spool_id": bindings.get(s["global_index"])} for s in slots]
     view = {k: v for k, v in view.items() if k != "file_details"}   # some file's details, maybe not the running one
     data = {**view, "upload_url": "", "mode": mode, "slots": slots, "loaded_slot": loaded, "ace_units": units,
-            "can": can_flags(view), "limits": profiles.limits(view.get("mode_id") or "20030"),
+            "can": can_flags(view), "unconfirmed": unconfirmed(view), "limits": profiles.limits(view.get("mode_id") or "20030"),
             "profile": profiles.describe(view.get("mode_id"), view.get("model") or "", view.get("transport") == "cloud")}
     return data, units
 
@@ -655,6 +665,9 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not data["can"][flag]:
             if read_only(data):
                 raise kobra.KobraError(tr(UNKNOWN_MODEL) % (data["mode_id"], what))
+            if flag in data["unconfirmed"]:
+                raise kobra.KobraError(tr(rinkhals.HEAT_OFF if data.get("transport") == "rinkhals"
+                                          else cloud.SETTINGS_OFF if flag == "heat" else cloud.DRYING_OFF))
             if data.get("transport") == "cloud" and flag in ("move", "heat"):
                 raise kobra.KobraError(tr(cloud.NOT_ON_CLOUD if flag == "move" else cloud.ONLY_PRINTING))
             if flag == "print" and rinkhals.needs_lan(data) and data["state"] in IDLE:

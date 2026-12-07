@@ -40,6 +40,9 @@ AXES = {1: "X", 2: "Y", 3: "Z"}                            # service.AXIS's
 OK = {"state": "done", "code": 200}
 NEEDS_LAN = lazy("print start needs LAN mode on the printer (Settings > Network > LAN mode)")
 NOT_ON_RINKHALS = lazy("this is not available through Rinkhals; nothing was sent")
+HEAT_OFF = lazy("through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer; "
+                "nothing was sent")
+HEAT_ENABLED = False   # M104/M140 and start_drying are not confirmed on a real printer yet: off until they are
 
 
 def _int(v):
@@ -299,6 +302,8 @@ class MoonrakerPrinter:
                 "action": "start"}
 
     def set_idle_temperature(self, nozzle=None, bed=None):
+        if not HEAT_ENABLED:
+            raise kobra.KobraError(tr(HEAT_OFF))
         for code, value in (("M104", nozzle), ("M140", bed)):
             if value is not None:
                 self.gcode("%s S%d" % (code, round(value)))
@@ -344,6 +349,8 @@ class MoonrakerPrinter:
 
     def set_dry(self, ace_ids, drying):
         """mmu_ace.py:2380-2416: start takes id, duration (minutes), temp and fan_speed; stop takes id."""
+        if drying.get("status") and not HEAT_ENABLED:
+            raise kobra.KobraError(tr(HEAT_OFF))
         for i in ace_ids:
             if drying.get("status"):
                 self._post("/server/filament_hub/start_drying", {"id": i, "duration": int(drying.get("duration") or 0),
