@@ -35,8 +35,8 @@ function cancelWaiting(): void {
 // old status must not hide it, as the controls it turns off point at it.
 const busyWhy = computed(() => {
   const b = busy.value, st = s.status, cloud = st?.transport === 'cloud';
-  // over Anycubic Cloud, moving and heating are never possible: one sentence says so
-  const own = cloud ? [b.feed && t('reason.noFeed'), (b.move || b.heat) && t('reason.cloud')] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), b.heat && t('reason.noHeat')];
+  // over Anycubic Cloud there are no moves (the dashboard leaves them out) and heating waits for a print
+  const own = cloud ? [b.feed && t('reason.noFeed'), b.heat && t('reason.cloudHeat')] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), b.heat && t('reason.noHeat')];
   const list = s.tab === 'dash' ? [...own, b.print && t('reason.noDeviceChange'),
     st?.state === 'printing' && st.preparing && !st.can.pause && fmt.pair(t('act.pause'), t('reason.preparing'))]
     : s.tab === 'files' ? [b.print && t('reason.noPrintNow')] : [];

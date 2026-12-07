@@ -22,13 +22,17 @@ import type { FileDetails, FileEntry, FileMaterial, FilesResult, VideoEntry, Vid
 // no folders to work with and no message to move, rename or create one, and no download. So the storage behind the
 // browser lists and deletes, and nothing else: the browser then has no folder tree, no "Move to" and no dragging. The
 // printer's two lists (print files, time-lapses) are a switch over the table.
-type Place = 'local' | 'videos';
+type Place = 'local' | 'videos' | 'printer' | 'usb';
 const place = ref<Place>('local');
-// Over Anycubic Cloud the list is the account's cloud files (cloud.py CloudPrinter.list_files): no time-lapses, no
-// file details, no print options (the cloud order takes none).
+// Over Anycubic Cloud 'local' is the account's cloud files, and the printer's own files and its USB stick are two more
+// places (cloud.py CloudPrinter.list_files, orders 101-104): no time-lapses, no file details, no print options (the
+// cloud order takes none).
 const onCloud = computed(() => s.status?.transport === 'cloud');
 // Time-lapses are listed for a connected printer (idle or printing).
 const hasVideos = computed(() => s.phase === 'connected' && !onCloud.value);
+const placeOk = (p: Place) => p === 'local' || (p === 'videos' ? hasVideos.value : onCloud.value);
+/** The place argument of the file commands: only the cloud's printer and USB lists name one. */
+const where = () => (onCloud.value && place.value !== 'local' && place.value !== 'videos' ? { place: place.value } : {});
 // What the printer last listed. The rows are drawn from these (below), so they follow the page's language and clock.
 const local = ref<FileEntry[]>([]);
 const videos = ref<VideoEntry[]>([]);
@@ -45,14 +49,14 @@ const backend: OuiFileBackend = {
       videos.value = ((await bridge.command('videos', {}, generation)) as VideosResult).videos ?? [];
       return videos.value.map(v => ({ id: v.filename, name: v.name || v.filename }));
     }
-    local.value = ((await bridge.command('files', {}, generation)) as FilesResult).files ?? [];
+    local.value = ((await bridge.command('files', where(), generation)) as FilesResult).files ?? [];
     return local.value.map(f => ({ id: f.name, name: f.name }));
   },
   // The browser has already asked. A delete that removed only some rejects with how many are left.
   async remove(ids) {
     deleting = place.value;
-    if (deleting === 'local') {
-      const r = await run({ key: 'files-delete', label: t('act.delete'), cmd: 'file_delete', args: { names: ids }, quiet: true });
+    if (deleting !== 'videos') {
+      const r = await run({ key: 'files-delete', label: t('act.delete'), cmd: 'file_delete', args: { names: ids, ...where() }, quiet: true });
       if (!r.ok) throw failed(r);
       // The plugin answers with the list as it is now: a name still in it was not deleted.
       const now: FileEntry[] = (r.result as Partial<FilesResult> | null)?.files ?? [];
@@ -74,7 +78,7 @@ const files = useFileBackend(backend, {
   onError: (_action, e) => { if (!(e instanceof Said)) tracker.notify('error', t('msg.failed', { action: t(deleting === 'videos' ? 'act.videoDelete' : 'act.delete'), error: message(e) })); },
 });
 // Another printer, or the same one answering again: read its list.
-watch(() => [s.epoch, s.phase], () => { if (!hasVideos.value) place.value = 'local'; void files.reload(); });
+watch(() => [s.epoch, s.phase], () => { if (!placeOk(place.value)) place.value = 'local'; void files.reload(); });
 /** The other list: nothing stays selected across the two. */
 function openList(to: Place) { if (to !== place.value) { files.selected = []; place.value = to; void files.reload(); } }
 
@@ -83,7 +87,7 @@ const disk = computed(() => { const st = s.status?.storage; return st?.total ? t
 const seconds = (ts: number) => (ts > 1e12 ? ts / 1000 : ts);
 
 // ---------------------------------------------------------------- one file selected: its details and the print options
-const one = computed(() => (place.value === 'local' && files.selected.length === 1 ? files.selected[0] : null));
+const one = computed(() => (place.value !== 'videos' && files.selected.length === 1 ? files.selected[0] : null));
 const details = ref<FileDetails | null>(null);
 const detailsError = ref('');
 const thumbs = ref<Record<string, string>>({});
@@ -145,13 +149,13 @@ async function print() {
   if (!await ask({ title: t('confirm.print.title'), text: t('confirm.print.text', { name, printer: printerName.value }) + (warn ? '\n' + warn : ''),
     yes: t('confirm.print.yes'), no: t('common.cancel'), danger: !!warn })) return;
   const r = await run({ key: 'print', label: t('act.print'), cmd: 'file_print', args: { name, auto_leveling: options.value.leveling, vibration_compensation: options.value.vibration,
-    flow_calibration: flow, timelapse },
+    flow_calibration: flow, timelapse, ...where() },
     okText: t('ok.print'), timeoutMs: 60000 });
   if (r.ok) files.selected = [];
 }
 // Enter or a double click on a file: it becomes the one selected, with the keyboard on Start printing.
 async function onOpen(id: string) {
-  if (place.value !== 'local') return;
+  if (place.value === 'videos') return;
   files.selected = [id];
   await nextTick();
   document.querySelector<HTMLElement>('[data-focus-key="print-start"]')?.focus();
@@ -162,7 +166,9 @@ const query = ref('');
 // Every print file here is G-code and its name says so: only the odd one out is tagged.
 const KIND: Record<string, string> = { '3mf': '3MF' };
 const kind = (name: string) => KIND[name.slice(name.lastIndexOf('.') + 1).toLowerCase()];
-const places = computed<{ id: Place; name: string }[]>(() => [{ id: 'local', name: t('files.local') }, { id: 'videos', name: t('videos.title') }]);
+const places = computed<{ id: Place; name: string }[]>(() => (onCloud.value
+  ? [{ id: 'local', name: t('cloud.title') }, { id: 'printer', name: t('files.printer') }, { id: 'usb', name: t('files.usb') }]
+  : [{ id: 'local', name: t('files.local') }, { id: 'videos', name: t('videos.title') }]));
 const needle = computed(() => query.value.trim().toLowerCase());
 const NEWEST = { key: 'modified', down: true } as const;   // a printer's list reads newest first: the file just sent is on top
 // The search is fuzzy (case, accents and separators do not matter; the letters in order): best match first, matches marked.
@@ -187,7 +193,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
     items: n => (needle.value ? t('files.count', { shown: n, total: total.value }) : tn(vid ? 'videos.count' : 'files.items', n)), selected: n => tn('files.selected', n),
     clear: t('common.clear'), moveTo: '', remove: t('files.delete'),
     removeTitle: n => tn(vid ? 'videos.deleteTitle' : 'files.deleteTitle', n), removeText: t('files.deleteText'), andMore: n => t('files.andMore', { n }), cancel: t('common.cancel'),
-    empty: needle.value ? t('files.noMatch', { q: query.value.trim() }) : vid ? t('videos.empty') : t(onCloud.value ? 'files.cloud.empty' : 'files.empty'),
+    empty: needle.value ? t('files.noMatch', { q: query.value.trim() }) : vid ? t('videos.empty') : t(onCloud.value && place.value === 'local' ? 'files.cloud.empty' : 'files.empty'),
     emptyText: needle.value || onCloud.value ? undefined : vid ? t('videos.emptyHint') : t('files.emptyHint'),
     loading: vid ? t('videos.loading') : t('files.loading'), loadFailed: vid ? t('videos.loadFailed') : t('files.loadFailed'), retry: t('common.retry'),
     nothingSelected: t('files.noneSelected'), nothingSelectedText: vid ? undefined : t('files.selectHint'),
@@ -198,7 +204,7 @@ const labels = computed<OuiFileBrowserLabels>(() => {
 
 <template>
   <OuiPageHeader :title="t('nav.files')" data-test="files-head">
-    <template #meta><span data-test="disk">{{ onCloud ? t('cloud.title') : disk }}</span></template>
+    <template #meta><span data-test="disk">{{ onCloud ? places.find(p => p.id === place)?.name : disk }}</span></template>
     <template #actions>
       <OuiHint v-if="hasVideos" :label="t('videos.title')" :text="t('videos.noDownload')" data-test="videos-note" />
       <Button severity="secondary" :label="t('common.refresh')" :loading="files.loading" :disabled="!targetKnown" data-test="refresh" @click="files.reload()">
@@ -216,14 +222,14 @@ const labels = computed<OuiFileBrowserLabels>(() => {
   <OuiFileBrowser v-else fill v-bind="files.props" :files="rows" :ranked="!!needle" :labels="labels" :sort="NEWEST" :readonly="!!controlsOff" :describedby="whyId(false)" :data-place="place" view-key="kobracontrol"
                   v-on="files.on" @open="onOpen">
     <template #toolbar>
-      <span v-if="hasVideos" class="kc-seg" role="group" :aria-label="t('files.places')" data-test="files-lists">
+      <span v-if="hasVideos || onCloud" class="kc-seg" role="group" :aria-label="t('files.places')" data-test="files-lists">
         <Button v-for="p in places" :key="p.id" size="small" :severity="place === p.id ? undefined : 'secondary'" :text="place !== p.id" :aria-pressed="place === p.id"
                 :label="p.name" :data-list="p.id" @click="openList(p.id)" />
       </span>
       <span class="oui-spacer" />
       <InputText v-model="query" type="search" size="small" :placeholder="t('files.searchPh')" :aria-label="t('files.search')" class="fv-q" data-test="files-q" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" />
     </template>
-    <template v-if="place === 'local'" #actions="{ file }">
+    <template v-if="place !== 'videos'" #actions="{ file }">
       <div class="fv-print" role="region" :aria-label="t('files.panel', { name: file.name })" data-test="print-panel">
         <p v-if="detailsError" class="kc-err" role="alert">{{ t('files.detailsError', { error: detailsError }) }}</p>
         <OuiEmpty v-else-if="!details && !onCloud" compact state="loading" :title="t('files.detailsLoading')" role="status" />
