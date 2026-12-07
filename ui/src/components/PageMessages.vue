@@ -35,11 +35,11 @@ function cancelWaiting(): void {
 // old status must not hide it, as the controls it turns off point at it.
 const busyWhy = computed(() => {
   const b = busy.value, st = s.status, cloud = st?.transport === 'cloud';
-  // over Anycubic Cloud there are no moves (the dashboard leaves them out) and heating waits for a print; what is off
+  // over Anycubic Cloud there are no moves (the moves widget is off, saying so) and heating waits for a print; what is off
   // until it is confirmed on a real printer says so first (Rinkhals gives heating and drying one reason: said once)
   const heat = b.heat && (unconfirmedWhy('heat') || t(cloud ? 'reason.cloudHeat' : 'reason.noHeat'));
   const dry = b.dry && unconfirmedWhy('dry');
-  const own = cloud ? [b.feed && t('reason.noFeed'), heat, dry] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), heat, dry !== heat && dry];
+  const own = cloud ? [b.feed && t('reason.noFeed'), b.move && t('reason.cloud'), heat, dry] : [b.feed && t('reason.noFeed'), b.move && t('reason.noMove'), heat, dry !== heat && dry];
   const list = s.tab === 'dash' ? [...own, b.print && t('reason.noDeviceChange'),
     st?.state === 'printing' && st.preparing && !st.can.pause && fmt.pair(t('act.pause'), t('reason.preparing'))]
     : s.tab === 'files' ? [b.print && !needsLan.value && t('reason.noPrintNow')] : [];

@@ -2500,7 +2500,7 @@ test('settings: what is typed waits for Save, a switch saves at once; unsaved is
   const m = last('save_settings');
   eq(m.settings, {host: '192.168.1.60', printer_name: 'Bench Kobra', ffmpeg_path: '/opt/ffmpeg', camera_enabled: false, auto_leveling: true, vibration_compensation: false,
     flow_calibration: false, timelapse: false, spoolman_url: 'http://box:7912', spoolman_auto: true, spoolman_report_usage: true, print_dialog: true, remember_print_options: true,
-    bridge_enabled: false, bridge_port: 8765, cloud_enabled: false, cloud_printer: ''}, 'every setting, by its name');
+    bridge_enabled: false, bridge_port: 8765, cloud_enabled: false}, 'every setting, by its name');
   assert(!toasts().includes('Settings saved'), 'not saved before the answer');
   await reply(m, {});
   assert(toasts().includes('Settings saved'), 'saved after the answer');
@@ -2648,29 +2648,37 @@ test('anycubic cloud: Anycubic Slicer Next sign-in shows the email; a pasted tok
   const log = text(byTest('console-log'));
   assert(log.includes('> Anycubic Cloud sign-in') && !log.includes('eyJsecret') && !log.includes('token=') && !log.includes('cloud_sign_in'), 'the log names the action, never its arguments: ' + log);
 `);
-test('anycubic cloud: choosing a printer saves cloud_printer; Use the LAN printer clears it', CLOUD_JS + `
+test('anycubic cloud: the account printers are saved printers; Use and Add pick them like the LAN ones', CLOUD_JS + `
+  const SAVED = [{id: 'lan1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'c42', name: 'Garage K2', host: '', cloud: '42'}];
   await ready(VIEW());
-  await post(CLOUD_ON());
+  await post(CLOUD_ON({printers: SAVED, active_printer: 'lan1'}));
+  await until(() => byTest('printer-pick'), 'two saved printers: the header select');
   await tab('settings');
   await until(() => last('cmd', 'cloud_state'), 'state asked');
   await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: true, email: 'me@example.org', slicer_log: true});
   await until(() => last('cmd', 'cloud_printers'), 'printers asked');
   await reply(last('cmd', 'cloud_printers'), CLOUD_PRINTERS);
+  await until(() => last('config'), 'the saved printers are read again after the plugin listed the account');
+  await reply(last('config'), {});
   await until(() => byTest('cloud-printers'), 'list shown');
   const rows = text(byTest('cloud-printers'));
   assert(rows.includes('Garage K2') && rows.includes('Kobra 2 Pro') && rows.includes('Online') && rows.includes('Offline'), 'rows: ' + rows);
-  eq(byTest('cloud-use-lan'), null, 'on the LAN printer: nothing to go back to');
-  await click(q('[data-printer="42"] input'));
+  eq(qa('[data-test="cloud-printers"] input[type="radio"]').length, 0, 'no separate choice of a cloud printer');
+  eq(byTest('cloud-use-lan'), null, 'no separate way back to the LAN printer');
+  await click(q('[data-printer="42"] [data-test="cloud-use"]'));
   const m = last('save_settings');
-  eq([m.settings.cloud_enabled, m.settings.cloud_printer], [true, '42'], 'chosen and saved');
+  eq([m.settings.active_printer, m.settings.printers.length], ['c42', 2], 'Use picks the saved printer, like the header select');
   await reply(m, {});
-  await post(CLOUD_ON({cloud_printer: '42'}));
-  eq(q('[data-printer="42"] input').checked, true, 'checked');
-  await click(byTest('cloud-refresh'));
-  eq(cmds('cloud_printers').length, 2, 'Refresh asks again');
-  await reply(last('cmd', 'cloud_printers'), CLOUD_PRINTERS);
-  await click(byTest('cloud-use-lan'));
-  eq(last('save_settings').settings.cloud_printer, '', 'back to the LAN printer');
+  await post(CLOUD_ON({printers: SAVED, active_printer: 'c42'}));
+  await until(() => q('[data-printer="42"] [data-test="cloud-in-use"]'), 'in use');
+  await click(q('[data-printer="77"] [data-test="cloud-add"]'));
+  const a = last('save_settings');
+  eq(a.settings.printers.map(p => [p.name, p.cloud]), [['Bench Kobra', ''], ['Garage K2', '42'], ['Office K2', '77']], 'a removed account printer comes back with Add');
+  eq(a.settings.active_printer, a.settings.printers[2].id, 'and is in use');
+  await reply(a, {});
+  await tab('dash');
+  const pick = byTest('printer-pick');
+  assert(text(pick).includes('Garage K2') || text(pick).includes('Bench Kobra'), 'the header select: ' + text(pick));
 `);
 test('printers: none saved is one printer as before; the first add keeps it; header select switches and is remembered', `
   await ready(VIEW());
@@ -2776,8 +2784,11 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
     'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
-  eq([q('[data-move="x+"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input#light')], [null, null, null, null, null],
-    'nothing the cloud cannot do is offered, and no light switch claiming a state');
+  eq([byTest('camera'), q('input#light')], [null, null], 'no camera stop and no light switch claiming a state');
+  // the same dashboard as a LAN printer: what the cloud has no order for stays, off, saying why
+  assert(q('[data-move="x+"]').disabled && q('[data-move="x+"]').title === 'Not available over Anycubic Cloud', 'moves shown, off: ' + q('[data-move="x+"]').title);
+  assert(byTest('rename').disabled && byTest('rename').title === 'Not available over Anycubic Cloud', 'Rename shown, off');
+  assert(text(byTest('assist')).includes('Not available over Anycubic Cloud') && !q('[data-assist]'), 'Print Assist says why, no switches');
   assert(q('[data-set="nozzle"]') && !q('input#fan').disabled, 'heaters and the fan during a print (order 6), once the plugin turns them on');
   eq(text(q('[data-test="light-cloud"]')).includes('The cloud does not report whether it is on'), true, 'the light state is unknown, said plainly');
   eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental');
@@ -2796,7 +2807,8 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
   assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
   assert(byTest('temps') && byTest('device') && !byTest('temps-card'), 'the controls and the printer facts beside the camera');
   assert(!q('[data-feed]'), 'no Feed or Retract while it prints');
-  assert(!text(byTest('busy-why')).includes('Anycubic Cloud') && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
+  assert(!text(byTest('busy-why')).includes('change only during a print') && text(byTest('busy-why')).includes('Not available over Anycubic Cloud')
+    && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
     'feeding waits for the print; heating works during it: ' + text(byTest('busy-why')));
   await click(byTest('pause'));
   assert(dialogOpen() && dialogText().includes('Pause the print on Bench Kobra? The order goes through Anycubic Cloud.'), 'asks: ' + dialogText());
@@ -2832,7 +2844,7 @@ test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries;
   assert(!q('[data-dry-start="0"]').disabled, 'drying can start');
   await click(q('[data-dry-start="0"]')); await yes();
   eq(cmds('dry_start').length, 1, 'drying over the cloud');
-  eq(q('[data-move="x+"]'), null, 'no moves');
+  assert(q('[data-move="x+"]').disabled, 'moves shown, off');
   assert(q('[data-set="nozzle"]').disabled && q('input#fan').disabled, 'no heating or fan while idle');
   assert(text(byTest('busy-why')).includes('Over Anycubic Cloud, temperatures and the fan change only during a print'), 'says why: ' + text(byTest('busy-why')));
   eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental while idle too');
@@ -2934,7 +2946,7 @@ test('anycubic cloud: Files lists the cloud storage, prints without options, no 
   await click(fileRow('cover.gcode'));
   await reply(last('cmd', 'file_details'), {name: 'cover.gcode', thumbnail: null});
   await until(() => byTest('print-start'), 'print button');
-  eq(q('input#opt-level'), null, 'no print options: the cloud order takes none');
+  assert(byTest('print-options').disabled && text(byTest('options-cloud')) === 'Not available over Anycubic Cloud', 'print options off: the cloud order takes none');
   await click(byTest('print-start')); await yes();
   eq(cmds('file_print').map(m => m.args.name), ['cover.gcode'], 'printed by name');
   await reply(last('cmd', 'file_print'), {started: 'cover.gcode'});

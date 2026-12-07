@@ -48,7 +48,8 @@ const msg = computed(() => {
   if (s.camReason === 'no_stream') return t('cam.reason.no_stream');
   return t('cam.reason.failed', { error: s.camError });
 });
-// Over Anycubic Cloud there is no camera to show: a plain note, not an error (the printer is fine).
+// Over Anycubic Cloud there is no camera to show yet: a plain note, not an error (the printer is fine). The seam for a
+// cloud camera: once the plugin streams one, this card drops the note and shows it like the LAN one.
 const onCloud = computed(() => s.status?.transport === 'cloud');
 // No ffmpeg: the camera can't run at all, so it shows as off with that one reason (the plugin does not start it).
 const off = computed(() => noFfmpeg.value || (link.value !== 'connected' && !s.camOn));

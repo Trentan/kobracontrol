@@ -16,6 +16,9 @@ import type { MessageKey } from '../core/messages';
 // The details and the switches come from messages read in Anycubic Slicer Next's Workbench; they are not yet tried
 // on a Kobra X, so a firmware that ignores them just shows less.
 const st = computed(() => s.status);
+// Over Anycubic Cloud the printer has no order for Rename or Print Assist: both stay, off, saying so (Rinkhals: facts only).
+const onCloud = computed(() => st.value?.transport === 'cloud');
+const lanOrCloud = computed(() => !st.value?.transport || onCloud.value);
 
 // The details and switches are asked for when this panel is shown with the printer idle, once per connection. An ask
 // that failed (loadDevice puts s.device back to '') is made again the next time the printer becomes idle, not in a loop.
@@ -42,6 +45,7 @@ interface Switch { key: string; option: number | null; on: boolean }
 // The order of Anycubic Slicer Next's Print Assist dialog. option null: auto-feed, which is each ACE's own setting.
 const ORDER: [string, number | null][] = [['breakAlert', 3], ['jamAlert', 4], ['autoFeed', null], ['remain', 5], ['belt', 0], ['lostStep', 1]];
 const switches = computed<Switch[]>(() => {
+  if (onCloud.value) return [];
   const assist = st.value?.assist ?? null, units = st.value?.ace_units ?? [];
   return ORDER.flatMap(([key, option]): Switch[] => {
     if (option == null) return units.length ? [{ key, option, on: units.every(u => u.auto_feed) }] : [];
@@ -50,7 +54,7 @@ const switches = computed<Switch[]>(() => {
   });
 });
 // The printer's own switches (all but auto-feed) are missing: still being asked, or the firmware did not answer.
-const assistNote = computed(() => (st.value?.assist != null ? '' : s.device === 'done' ? t('assist.none') : s.device === 'asking' ? t('assist.asking')
+const assistNote = computed(() => (onCloud.value ? t('reason.cloud') : st.value?.assist != null ? '' : s.device === 'done' ? t('assist.none') : s.device === 'asking' ? t('assist.asking')
   : st.value && !controlsOff.value ? t('assist.whenIdle') : ''));
 // A switch shows the printer's value, never the click: it is drawn again from that value when asked.
 const rev = ref(0);
@@ -66,7 +70,7 @@ const name = (key: string) => t(TEXT[key][0]);
 const NAME_MAX = 32;
 const validName = (v: string) => { const n = v.trim().replace(/\s+/g, ' ');
   return n && new TextEncoder().encode(n).length <= NAME_MAX && !/["<>\\\u0000-\u001f]/.test(n) ? n : ''; };
-const renameOff = computed(() => changeOff.value || !st.value?.printer_name);
+const renameOff = computed(() => changeOff.value || onCloud.value || !st.value?.printer_name);
 async function rename() {
   const typed = await prompt({ title: t('confirm.rename.title'), text: t('confirm.rename.text', { max: NAME_MAX }),
     input: { label: t('device.name'), value: st.value?.printer_name ?? '' }, yes: t('confirm.rename.yes'), no: t('common.cancel') });
@@ -90,16 +94,16 @@ async function toggle(sw: Switch, on: boolean) {
 
 <template>
   <OuiPanel :title="t('device.panel')" :icon="printer" :flush="!st" data-test="device">
-    <template v-if="st && !st.transport" #actions>
-      <Button severity="secondary" text size="small" :label="t('device.rename')" :disabled="renameOff" :aria-describedby="whyId" :title="whyText('print')"
+    <template v-if="st && lanOrCloud" #actions>
+      <Button severity="secondary" text size="small" :label="t('device.rename')" :disabled="renameOff" :aria-describedby="whyId" :title="onCloud ? t('reason.cloud') : whyText('print')"
               :loading="tracker.isBusy('rename')" data-focus-key="rename" data-test="rename" @click="rename">
         <template #icon><OuiIcon :icon="edit" :size="14" /></template></Button>
     </template>
     <OuiEmpty v-if="!st" compact :state="link === 'offline' ? 'offline' : 'loading'" :title="t('status.noStatus')" />
     <div v-else class="oui-controls kc-device">
       <OuiKeyValue v-if="facts.length" :items="facts" data-test="device-facts" />
-      <!-- Rename and Print Assist are LAN commands: over Anycubic Cloud or Rinkhals only the facts are shown. -->
-      <div v-if="!st.transport" :key="rev" class="oui-controls-group" data-test="assist">
+      <!-- Rename and Print Assist are LAN commands: off over Anycubic Cloud, left out over Rinkhals. -->
+      <div v-if="lanOrCloud" :key="rev" class="oui-controls-group" data-test="assist">
         <p class="oui-label">{{ t('assist.title') }}</p>
         <!-- its own line under the heading: beside it, it read as a caption of the heading -->
         <OuiStatus v-if="assistNote" :state="s.device === 'asking' ? 'connecting' : 'idle'" variant="plain" class="kc-assist-note" data-test="assist-none" role="status">{{ assistNote }}</OuiStatus>
