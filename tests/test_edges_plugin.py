@@ -82,6 +82,11 @@ class Mask(unittest.TestCase):
             self.assertNotIn(secret, text)
         self.assertIn("api_key=[hidden]", text)
 
+    def test_single_quoted_secrets_and_basic_auth_are_hidden(self):
+        text = diagnostics.mask("{'password': 'hunter22', 'token': 'qwer1234'} Authorization: Basic dXNlcjpwYXNz")
+        for secret in ("hunter22", "qwer1234", "dXNlcjpwYXNz"):
+            self.assertNotIn(secret, text)
+
     def test_long_ids_need_a_digit_and_a_letter(self):
         self.assertEqual(diagnostics.mask("serial AB12CD34EF56GH"), "serial [id]")
         self.assertEqual(diagnostics.mask("abcdefghijklmnop"), "abcdefghijklmnop")   # a long word is no id

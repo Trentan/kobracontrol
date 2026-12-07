@@ -819,6 +819,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         feed_status 10/11 (a feed or retract finished, from here, the touchscreen or an automatic refill) gets
         feedFilament type 3 for its slot two seconds later. Sent once per event: a status that lingers in later
         reports is not acknowledged again; it is re-armed once the box reports anything else."""
+        if view.get("transport") == "cloud":   # feed type 3 over the cloud is unconfirmed: never sent by itself
+            return
         now = time.monotonic()
         due = []
         with self.lock:
@@ -1173,7 +1175,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         return aces
 
     def cmd_auto_feed(self, ace, on):
-        data = self._data()
+        data = self._allowed("feed", tr("changing auto-feed"))
         return self._sent(self._printer().set_auto_feed(self._aces(data, [ace])[0], bool(on)))
 
     def cmd_dry_start(self, aces, temp, minutes):

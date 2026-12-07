@@ -604,11 +604,15 @@ class Account:
             return self.call("POST", "/work/operation/sendOrder", {"order_id": ORDERS[action], "printer_id": int(pid),
                              "project_id": _int(project["id"]), "data": None, "ams_info": None, "settings": None})
 
-    def order(self, pid, order_id, data):
-        """An order without a job (the ACE's), after a fresh look: the printer is on the account and online. One order
-        at a time; project_id 0 as hass-anycubic_cloud sends these. -> True."""
+    def order(self, pid, order_id, data, during_job=False):
+        """An order without a job (the ACE's), after a fresh look: the printer is on the account and online and, unless
+        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old). One order at a
+        time; project_id 0 as hass-anycubic_cloud sends these. -> True."""
         with self._order:
-            self._fresh(pid)
+            entry = self._fresh(pid)
+            project = None if during_job else self.active_project(pid)
+            if project is not None and not _int(project.get("pause")):
+                raise CloudError(tr(BUSY) % (entry.get("name") or pid))
             self.call("POST", "/work/operation/sendOrder", {"order_id": order_id, "printer_id": int(pid), "project_id": 0,
                                                             "data": data, "ams_info": None, "settings": None})
         return True
@@ -733,15 +737,15 @@ class CloudPrinter:
 
     # The ACE: one order each, with hass-anycubic_cloud's data (_send_order_multi_color_box_*): the LAN's multiColorBox
     # data, except that a retract names no slot and drying sends remain_time null.
-    def _order(self, order_id, box):
-        self.conn.account.order(self.conn.printer_id, order_id, {"multi_color_box": box})
+    def _order(self, order_id, box, during_job=False):
+        self.conn.account.order(self.conn.printer_id, order_id, {"multi_color_box": box}, during_job)
         self.conn.poll_now()
         return True
 
     def set_dry(self, ace_ids, drying):
         status = {"duration": int(drying.get("duration") or 0), "remain_time": None, "status": int(drying.get("status") or 0),
                   "target_temp": int(drying.get("target_temp") or 40)}
-        return self._order(DRY_ORDER, [{"id": i, "drying_status": dict(status)} for i in ace_ids])
+        return self._order(DRY_ORDER, [{"id": i, "drying_status": dict(status)} for i in ace_ids], during_job=True)
 
     def feed_filament(self, box_id, local_slot, type_):
         slot = -1 if type_ == RETRACT else local_slot

@@ -385,4 +385,5 @@ TEXT = {
     "Spooler's stock list may be out of date.": 'Lista zapasów Spoolera może być nieaktualna.',
     "Spooler's stock list is unreadable.": 'Listy zapasów Spoolera nie da się odczytać.',
     "Anycubic Cloud closed the printer's session right after it opened": 'Anycubic Cloud zamknął sesję drukarki zaraz po jej otwarciu',
+    'changing auto-feed': 'zmiana automatycznego podawania',
 }

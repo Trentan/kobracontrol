@@ -28,8 +28,8 @@ _MAC = re.compile(r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b")
 _IP = re.compile(r"\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b")
 _CLOUD_ID = re.compile(r"\bcloud:\d+")
 _SECRET_KV = re.compile(r"(?i)\b(\w*(?:token|password|passwd|pwd|secret|key)\w*|sign|nonce|access_code|username|cn|did|usn)"
-                        r"(\"?\s*[:=]\s*\"?)[^\s\"',;&}]+")   # also api_key, access_token, appSecret, apiKey
-_BEARER = re.compile(r"(?i)\b(bearer\s+)[^\s\"',;&}]+")
+                        r"([\"']?\s*[:=]\s*[\"']?)[^\s\"',;&}]+")   # also api_key, access_token, appSecret, apiKey
+_BEARER = re.compile(r"(?i)\b((?:bearer|basic|digest)\s+)[^\s\"',;&}]+")
 _LONG_ID = re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{12,}\b")   # keys, serials, device ids
 _VERSION_LABEL = re.compile(r"(?i)(firmware|version)\"?\s*[:=]?\s*\"?$")
 _HOME = re.compile(r"(?i)([A-Z]:\\Users\\)[^\\/\r\n\"']+|(/Users/|/home/)[^\\/\s]+")   # Windows names may hold spaces

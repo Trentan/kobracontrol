@@ -235,6 +235,20 @@ class AccountTests(unittest.TestCase):
             self.account.order(52074, 1212, data)
         self.assertEqual(len(orders), 1)
 
+    def test_an_ace_order_rereads_the_job(self):
+        """The cloud view can be REST_EVERY seconds old: a print that started meanwhile refuses a load, an unload or a
+        slot edit, as the LAN's live view would. Paused is fine (as on the LAN); drying runs during a print."""
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        feed = {"multi_color_box": [{"id": 0, "feed_status": {"slot_index": 1, "type": 1}}]}
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0}]
+        with self.assertRaises(cloud.CloudError):
+            self.account.order(52074, 1208, feed)
+        self.assertTrue(self.account.order(52074, 1207, {"multi_color_box": []}, during_job=True))
+        self.api.projects[0]["pause"] = 1
+        self.assertTrue(self.account.order(52074, 1208, feed))
+        self.assertEqual([o["order_id"] for o in orders], [1207, 1208])
+
     def test_another_printer_is_never_used(self):
         self.api.printers = [dict(PRINTER, id=1, name="Other")]
         with self.assertRaises(cloud.CloudError) as e:
@@ -457,6 +471,25 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertIn("not possible while the printer is", self.run_cmd("slot_feed", slot=1)["error"])
         self.assertIn("not available over Anycubic Cloud", self.run_cmd("set_temp", nozzle=200)["error"])
         self.assertTrue(self.run_cmd("dry_start", aces=[0], temp=50, minutes=60)["result"])
+        self.assertEqual([o["order_id"] for o in self.orders], [1207])
+
+    def test_no_feed_acknowledgement_goes_over_the_cloud(self):
+        """A finished load (feed_status 10/11, from here, the touchscreen or Anycubic's app) is acknowledged with feed
+        type 3 on the LAN; over the cloud that order is unconfirmed, so it is never sent by itself."""
+        self.with_ace()
+        view = {**self.conn.view(), "multi_color_box": [{"id": 0, "feed_status": {"current_status": 10, "slot_index": 1}}]}
+        with mock.patch.object(service, "FEED_ACK_DELAY", 0.0):
+            self.svc._feed_ack(self.conn, view)
+            self.svc._feed_ack(self.conn, view)
+        self.assertEqual(self.orders, [])
+
+    def test_auto_feed_follows_the_feed_gate(self):
+        self.with_ace()
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["state"] == "printing")
+        self.assertIn("not possible while the printer is", self.run_cmd("auto_feed", ace=0, on=True)["error"])
+        self.assertTrue(self.run_cmd("dry_stop", aces=[0])["result"])   # stopping the heat is always allowed
         self.assertEqual([o["order_id"] for o in self.orders], [1207])
 
     def test_print_with_ace_mapping(self):
