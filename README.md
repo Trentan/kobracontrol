@@ -76,9 +76,9 @@ For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printe
 
 | Over the cloud | |
 |---|---|
-| Works | Status (temperatures, job, progress), the ACE slots, print from OrcaSlicer or the tab, your Anycubic Cloud files on the Files tab, pause, resume and stop (pause and resume ask first) |
-| Does not | Heating, moving, homing, the light, filament and drying commands, the camera, the printer's own file list. The page leaves them out and says why once. |
-| Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
+| Works | Status (temperatures, job, progress), the ACE slots (loading and unloading filament, editing a slot, auto-feed, drying; the cloud reports no remaining filament, so it shows as unknown), print from OrcaSlicer or the tab, your Anycubic Cloud files on the Files tab, pause, resume and stop (pause and resume ask first) |
+| Does not | Heating, moving, homing, the light, the camera, the printer's own file list. The page leaves them out and says why once. |
+| Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print and ACE orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
 | Kept on your computer | `cloud.json` in the plugin's storage folder (readable only by you on macOS and Linux), never logged. **Sign out** deletes it. |
 
 **The risk.** Kobra Control uses Anycubic's unofficial app interface the way Anycubic Slicer Next does. Anycubic can change or block it at any time, and using it may be against Anycubic's terms: your account could be limited. Signing in may end the session Anycubic Slicer Next has open on the same account. A printer in LAN mode is not on the cloud; use the LAN connection for it. Untested on a real printer so far: testers welcome. Details are in [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in).
@@ -272,6 +272,18 @@ No. With Spooler running and sharing its stock list, the tab shows Spooler's lis
 <summary>Can a spool use my own tuned filament preset?</summary>
 
 Yes, through OrcaSlicer's sync from AMS. In Spoolman add a Text extra field with the key `orca_filament_preset` to spools or filaments (**Settings > Extra fields**) and type your preset's name in it; the spool's value wins over the filament's. It must be one of your own presets and compatible with the printer. Sync can only load a standalone preset (one that inherits nothing, such as a detached copy); a preset made with **Save as** inherits its parent and sync would load the parent, so the slot keeps the usual preset. A name that isn't found shows a notice once. Details in [docs/setup.md](docs/setup.md#8-use-your-own-filament-preset-for-a-spool-optional).
+</details>
+
+<details>
+<summary>Kobra Control acts like an older version, or OrcaSlicer's Plugins window lists it more than once.</summary>
+
+More than one copy of Kobra Control is installed, and OrcaSlicer runs only one of them, maybe an old one. This happens after installing from a file and also subscribing on Orca Cloud, or after installing a second download that the browser saved as `kobracontrol_any (1).whl`. **Settings > General > Requirements** in the Kobra Control tab names each other copy, with where it is installed and its version. Keep one: in OrcaSlicer's **Plugins** window remove the others, then restart OrcaSlicer. To update a file install, install the new `kobracontrol_any.whl` under the same file name, so it replaces the old copy.
+</details>
+
+<details>
+<summary>Where are Kobra Control's logs? What do I send with a bug report?</summary>
+
+Press **Settings > General > Save diagnostics**. It writes a text file into a `diagnostics` folder inside the plugin's own storage folder, shows its full path and has **Open folder**. The file holds the versions, how the printer is reached, the last log lines and more, with passwords, tokens, e-mail addresses, serial numbers and addresses hidden. Attach that file to the issue. There is no separate Kobra Control log file to look for, and no Python is needed.
 </details>
 
 <details>

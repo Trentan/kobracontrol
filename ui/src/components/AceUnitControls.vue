@@ -32,10 +32,10 @@ const tempValue = computed(() => parseWhole(temp.value, TEMP.min, TEMP.max));
 const minutesValue = computed(() => (hours.value != null && hours.value >= HOURS.min && hours.value <= HOURS.max ? Math.round(hours.value * 60) : null));
 // Off for the page's reason (#kc-why) or because the printer does not allow heating now (#kc-busy); a value outside
 // the printer's limits is refused here, with the limits.
-const startOff = computed(() => !!controlsOff.value || busy.value.heat || tempValue.value == null || minutesValue.value == null || tracker.isBusy(`dry:${props.unit.id}`));
+const startOff = computed(() => !!controlsOff.value || busy.value.dry || tempValue.value == null || minutesValue.value == null || tracker.isBusy(`dry:${props.unit.id}`));
 const invalid = computed(() => ((temp.value != null && tempValue.value == null) ? t('dry.tempInvalid', TEMP)
   : (hours.value != null && minutesValue.value == null) ? t('dry.timeInvalid', { min: fmt.number(HOURS.min, 1), max: fmt.number(HOURS.max, 0) }) : ''));
-const offId = computed(() => whyId(busy.value.heat));
+const offId = computed(() => whyId(busy.value.dry));
 
 async function start() {
   const tp = tempValue.value, mn = minutesValue.value;
@@ -65,12 +65,12 @@ const stop = () => run({ key: `dry:${props.unit.id}`, label: t('act.dryStop', { 
       <span :id="`dry-why-${unit.id}`" class="kc-err" role="status">{{ invalid }}</span>
       <span class="oui-spacer" />
       <InputNumber v-bind="dot" :locale="locale" :max-fraction-digits="1" :model-value="temp" :input-id="`dry-t-${unit.id}`" :min="TEMP.min" :max="TEMP.max" :use-grouping="false" suffix=" °C" :allow-empty="true" size="small"
-                   :placeholder="`${TEMP.min}–${TEMP.max} °C`" :input-style="{ width: '92px' }" :aria-label="t('dry.temp')" :disabled="!!controlsOff || busy.heat" :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? `dry-why-${unit.id}` } } }"
+                   :placeholder="`${TEMP.min}–${TEMP.max} °C`" :input-style="{ width: '92px' }" :aria-label="t('dry.temp')" :disabled="!!controlsOff || busy.dry" :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? `dry-why-${unit.id}` } } }"
                    @input="e => (temp = asNumber(e.value))" @update:model-value="v => (temp = v)" />
       <InputNumber v-bind="dot" :locale="locale" :max-fraction-digits="1" :model-value="hours" :input-id="`dry-h-${unit.id}`" :min="HOURS.min" :max="HOURS.max" :step="0.5" :use-grouping="false" :suffix="' ' + t('unit.h')" :allow-empty="true" size="small"
-                   :placeholder="`${fmt.number(HOURS.min, 1)}–${HOURS.max} ${t('unit.h')}`" :input-style="{ width: '92px' }" :aria-label="t('dry.time')" :disabled="!!controlsOff || busy.heat" :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? `dry-why-${unit.id}` } } }"
+                   :placeholder="`${fmt.number(HOURS.min, 1)}–${HOURS.max} ${t('unit.h')}`" :input-style="{ width: '92px' }" :aria-label="t('dry.time')" :disabled="!!controlsOff || busy.dry" :pt="{ pcInputText: { root: { 'aria-describedby': offId ?? `dry-why-${unit.id}` } } }"
                    @input="e => (hours = asNumber(e.value))" @update:model-value="v => (hours = v)" />
-      <Button severity="secondary" size="small" :label="t('dry.start')" :aria-label="t('dry.startLabel', { ace: label })" :disabled="startOff" :aria-describedby="offId ?? `dry-why-${unit.id}`" :title="whyText('heat')"
+      <Button severity="secondary" size="small" :label="t('dry.start')" :aria-label="t('dry.startLabel', { ace: label })" :disabled="startOff" :aria-describedby="offId ?? `dry-why-${unit.id}`" :title="whyText('dry')"
               :loading="tracker.isBusy(`dry:${unit.id}`)" :data-focus-key="`dry-start:${unit.id}`" :data-dry-start="unit.id" @click="start" />
     </template>
   </div>

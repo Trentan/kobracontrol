@@ -76,9 +76,9 @@ Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impresso
 
 | Pela nuvem | |
 |---|---|
-| Funciona | Status (temperaturas, trabalho, progresso), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes) |
-| Não funciona | Aquecer, mover, levar à origem, filamento e secagem, a câmera, a lista de arquivos da impressora. São recusados antes de qualquer envio. |
-| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
+| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática, secagem; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes) |
+| Não funciona | Aquecer, mover, levar à origem, a luz, a câmera, a lista de arquivos da impressora. São recusados antes de qualquer envio. |
+| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão e do ACE, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
 | Fica no seu computador | `cloud.json` na pasta do plugin (legível só por você no macOS e no Linux), nunca nos logs. **Sair** apaga o arquivo. |
 
 **O risco.** O Kobra Control usa a interface não oficial dos apps da Anycubic, do mesmo jeito que o Anycubic Slicer Next. A Anycubic pode mudá-la ou bloqueá-la a qualquer momento, e usá-la pode violar os termos da Anycubic: sua conta pode ser limitada. Entrar aqui pode encerrar a sessão aberta do Anycubic Slicer Next na mesma conta. Uma impressora em modo LAN não fica na nuvem; use a conexão LAN para ela. Ainda não testado numa impressora real: testadores são bem-vindos. Detalhes em [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in) (em inglês).
@@ -257,6 +257,18 @@ O Painel avisa, com um botão para a ponte de envio, quando o perfil de impresso
 <summary>Um carretel pode usar o meu próprio perfil de filamento ajustado?</summary>
 
 Sim, pela sincronização do AMS do OrcaSlicer. No Spoolman, adicione um campo extra de texto com a chave `orca_filament_preset` em carretéis ou filamentos (**Settings > Extra fields**) e escreva nele o nome do seu perfil; o valor do carretel vale mais que o do filamento. Precisa ser um perfil seu e compatível com a impressora. A sincronização só carrega um perfil independente (que não herda de nenhum, como uma cópia desvinculada); um perfil criado com **Salvar como** herda do pai e a sincronização carregaria o pai, então o slot fica com o perfil de sempre. Um nome não encontrado mostra um aviso uma vez. Detalhes em [docs/setup.md](docs/setup.md#8-use-your-own-filament-preset-for-a-spool-optional).
+</details>
+
+<details>
+<summary>O Kobra Control age como uma versão antiga, ou a janela Plugins do OrcaSlicer mostra ele mais de uma vez.</summary>
+
+Há mais de uma cópia do Kobra Control instalada, e o OrcaSlicer roda só uma delas, talvez uma antiga. Isso acontece depois de instalar por arquivo e também assinar no Orca Cloud, ou depois de instalar um segundo download que o navegador salvou como `kobracontrol_any (1).whl`. **Settings > General > Requirements** na aba do Kobra Control mostra cada outra cópia, com onde está instalada e a versão. Fique com uma: na janela **Plugins** do OrcaSlicer, remova as outras e reinicie o OrcaSlicer. Para atualizar uma instalação por arquivo, instale o novo `kobracontrol_any.whl` com o mesmo nome de arquivo, para que ele substitua a cópia antiga.
+</details>
+
+<details>
+<summary>Onde ficam os logs do Kobra Control? O que mando num relato de problema?</summary>
+
+Aperte **Settings > General > Save diagnostics**. Ele grava um arquivo de texto numa pasta `diagnostics` dentro da pasta de armazenamento do próprio plugin, mostra o caminho completo e tem **Open folder**. O arquivo traz as versões, como a impressora é alcançada, as últimas linhas de log e mais, com senhas, tokens, endereços de e-mail, números de série e endereços ocultos. Anexe esse arquivo ao relato. Não há um arquivo de log separado do Kobra Control para procurar, e não precisa de Python.
 </details>
 
 <details>

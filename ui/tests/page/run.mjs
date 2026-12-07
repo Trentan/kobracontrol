@@ -1317,6 +1317,21 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   eq(text(state('ffmpeg')), 'Checking…', 'the file checks too');
 `);
 
+test('requirements: each other installed copy is named with where it is and its version', `
+  await ready(VIEW());
+  await post({...REQS(), copies: [{path: 'C:/Orca/orca_plugins/kobracontrol_any (1).whl', version: '0.19.1'}, {path: 'C:/Orca/orca_plugins/old', version: ''}]});
+  await tab('settings');
+  await click(q('.oui-settings-link[data-section="needs-h"]'));
+  const rows = qa('[data-need^="copy-"]');
+  eq(rows.length, 2, 'one row per other copy');
+  eq(rows[0].dataset.state, 'attention', 'needs attention');
+  assert(text(rows[0]).includes('Another copy of Kobra Control') && text(rows[0]).includes('kobracontrol_any (1).whl') && text(rows[0]).includes('0.19.1'), 'path and version: ' + text(rows[0]));
+  assert(text(rows[1]).includes('version unknown') && text(rows[1]).includes('Plugins window'), 'unknown version, how to fix: ' + text(rows[1]));
+  assert(q('.oui-settings-link[data-section="needs-h"][data-state="warn"]'), 'the nav warns');
+  await post(REQS());
+  eq(qa('[data-need^="copy-"]').length, 0, 'gone once removed');
+`);
+
 test('requirements: no Anycubic Slicer Next turns off the default search only; a typed path still searches', `
   await ready(VIEW());
   await post(REQS());
@@ -2751,15 +2766,17 @@ test('printers: edit name and address (errors inline), a cloud printer keeps its
   eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
 test('anycubic cloud: the dashboard says what the cloud gives; no controls, moves, camera or LAN-only actions; Pause and Resume ask first', `
-  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, print: false},
+  await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: false, feed: false, dry: true, print: false},
     profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
   const banner = text(byTest('cloud-banner'));
-  assert(banner.includes('Status, filament and printing only') && banner.includes('LAN mode'), 'one banner says what the cloud gives and how to get the rest: ' + banner);
+  assert(banner.includes('Status, filament (loading, unloading, slot editing, drying) and printing') && banner.includes('temperatures, moves, the light and the camera') && banner.includes('LAN mode'),
+    'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
-  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input[id^="auto-"]')], [null, null, null, null, null, null],
+  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('camera'), byTest('rename'), byTest('assist'), byTest('light')], [null, null, null, null, null, null],
     'nothing the cloud cannot do is offered');
+  assert(q('input#auto-0') && q('[data-dry-start="0"]') && !q('[data-dry-start="0"]').disabled, 'auto-feed and drying go through the cloud, drying while it prints too');
   const cam = byTest('cam-lan-only');
   const empty = cam && cam.closest('.oui-empty');
   assert(empty && text(empty).includes('The camera works only in LAN mode.') && text(cam).includes('LAN mode on the printer'), 'the camera card says why, plainly: ' + (empty && text(empty)));
@@ -2767,7 +2784,9 @@ test('anycubic cloud: the dashboard says what the cloud gives; no controls, move
   assert(empty && empty.getAttribute('data-state') !== 'error' && empty.getAttribute('data-state') !== 'offline' && !cam.closest('[role="alert"]'), 'no error tone: ' + (empty && empty.outerHTML.slice(0, 200)));
   assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
   assert(byTest('temps-card') && byTest('device'), 'the temperatures and the printer facts take their place');
-  assert(!q('[data-feed]'), 'no Feed or Retract to grey out');
+  assert(!q('[data-feed]'), 'no Feed or Retract while it prints');
+  assert(text(byTest('busy-why')).includes('Not available over Anycubic Cloud') && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
+    'feeding waits for the print; heating and moves never go over the cloud: ' + text(byTest('busy-why')));
   await click(byTest('pause'));
   assert(dialogOpen() && dialogText().includes('Pause the print on Bench Kobra? The order goes through Anycubic Cloud.'), 'asks: ' + dialogText());
   await no();
@@ -2781,6 +2800,28 @@ test('anycubic cloud: the dashboard says what the cloud gives; no controls, move
   assert(dialogText().includes('Resume the print on Bench Kobra?'), 'resume asks: ' + dialogText());
   await yes();
   eq(cmds('resume').length, 1, 'confirmed resume sent');
+`);
+test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries; no reported amount is unknown, never Low or 0%', `
+  const slots = SLOTS().map(s => ({...s, activity: '', percent: null, weight: null}));
+  await ready(VIEW({transport: 'cloud', slots, loaded_slot: -1, can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: true, dry: true, print: true},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  const states = qa('.kc-slot [data-test="slot-state"]').map(text);
+  assert(!states.includes('Low'), 'no Low on a slot the cloud gives no amount for: ' + states);
+  const amounts = qa('.kc-slot .oui-slot-amount').map(text);
+  assert(amounts.length && amounts.every(a => !a.includes('0%')), 'no 0% on any slot card: ' + amounts);
+  eq(text(q('[data-slot="4"] .oui-slot-amount')), 'weight unknown', 'the amount is unknown');
+  const spool = q('[data-slot="4"] .oui-spool');
+  eq([spool.dataset.level, spool.hasAttribute('data-unknown')], ['1', true], 'the full reel in the slot colour with the unknown badge');
+  await click(q('[data-feed="4"]')); await yes();
+  await until(() => cmds('slot_feed').length, 'feed sent');
+  eq(cmds('slot_feed').map(m => m.args), [{slot: 4}], 'Feed goes to the plugin');
+  await click(q('input#auto-0'));
+  await until(() => cmds('auto_feed').length, 'auto feed sent');
+  eq(cmds('auto_feed').map(m => m.args), [{ace: 0, on: true}], 'auto-feed over the cloud');
+  assert(!q('[data-dry-start="0"]').disabled, 'drying can start');
+  await click(q('[data-dry-start="0"]')); await yes();
+  eq(cmds('dry_start').length, 1, 'drying over the cloud');
+  eq([q('[data-move="x+"]'), q('[data-set="nozzle"]'), byTest('light')], [null, null, null], 'no moves, heating or light');
 `);
 test('status: the printer picture is the printer\'s own model, LAN or cloud; an unknown model gets a neutral one', `
   const prof = (name, mode_id) => ({known: !!mode_id, verified: false, name, mode_id, single_client: true});

@@ -7,9 +7,12 @@ anyone who keeps LAN mode off. Free of the `orca` module.
                    account's MQTT reports and a slow REST poll, `printer` a CloudPrinter.
   CloudPrinter     what jobs.py and service.py call on kobra.Printer: upload, print, pause, resume and stop are REST
                    orders, each after a fresh look at the printer and its job; the Files tab lists, prints and deletes
-                   the account's cloud files. Nothing else is sent: no heat, move, feed, light, camera or printer
-                   setting goes over the cloud (hass-anycubic_cloud has the light only as unused work in progress, and
-                   only during a print).
+                   the account's cloud files. The ACE takes REST orders too, as hass-anycubic_cloud sends them (verified
+                   there on a Kobra 3 Combo with an ACE Pro): loading and unloading filament, a slot's material and
+                   colour, auto-feed and drying. Nothing else is sent: no heat, move, light, camera or printer setting
+                   goes over the cloud (hass-anycubic_cloud has the light only as unused work in progress with an
+                   unconfirmed type, and the cloud reports no light state). The cloud reports no remaining filament
+                   for ACE slots: box_report leaves it unknown.
 
 Ported from two MIT-licensed projects; their copyright and permission notices are in NOTICE.md:
   OrcaSlicer plugin "OrcaCubic" (https://github.com/cathome1/OrcaCubic), Copyright (c) 2026 cathome1: the request
@@ -62,6 +65,9 @@ TOKEN_FILE = "cloud.json"
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
+# ACE orders (hass-anycubic_cloud const/enums.py AnycubicOrderID)
+DRY_ORDER, FEED_ORDER, SLOT_ORDER, AUTO_FEED_ORDER = 1207, 1208, 1211, 1212
+RETRACT = 2                     # feed_status type: 1 feed, 2 retract, 3 finish (AnycubicFeedType)
 VERB = {"pause": "pausing", "resume": "resuming", "stop": "stopping"}
 NO_FILE_TRIES, NO_FILE_WAIT = 3, 3.0   # a fresh upload can answer "No file found" for a few seconds (Bob-41)
 REST_EVERY = 15.0               # s between REST status polls; MQTT reports arrive in between
@@ -598,6 +604,19 @@ class Account:
             return self.call("POST", "/work/operation/sendOrder", {"order_id": ORDERS[action], "printer_id": int(pid),
                              "project_id": _int(project["id"]), "data": None, "ams_info": None, "settings": None})
 
+    def order(self, pid, order_id, data, during_job=False):
+        """An order without a job (the ACE's), after a fresh look: the printer is on the account and online and, unless
+        during_job (drying), runs no job or a paused one (the view can be REST_EVERY seconds old). One order at a
+        time; project_id 0 as hass-anycubic_cloud sends these. -> True."""
+        with self._order:
+            entry = self._fresh(pid)
+            project = None if during_job else self.active_project(pid)
+            if project is not None and not _int(project.get("pause")):
+                raise CloudError(tr(BUSY) % (entry.get("name") or pid))
+            self.call("POST", "/work/operation/sendOrder", {"order_id": order_id, "printer_id": int(pid), "project_id": 0,
+                                                            "data": data, "ams_info": None, "settings": None})
+        return True
+
     def mqtt_credentials(self, entry):
         """(kobra.Credentials for the broker, MQTT client id) of one printer entry."""
         if not self.signed_in:
@@ -607,12 +626,22 @@ class Account:
                                  str(entry.get("machine_type") or ""), str(entry.get("name") or "")), client_id
 
 
+def _without_unknown_amounts(box):
+    """The box with each slot's consumables_percent and weight left out when the cloud gives 0 or nothing: it reports no
+    remaining filament for ACE slots, and 0 would read as an empty spool."""
+    slots = box.get("slots")
+    if not isinstance(slots, list):
+        return box
+    return {**box, "slots": [{k: v for k, v in sl.items() if k not in ("consumables_percent", "weight") or v}
+                             if isinstance(sl, dict) else sl for sl in slots]}
+
+
 def box_report(info):
     """The ACE units in a /v2/printer/info answer as the multiColorBox/report kobra.State folds, None without any. An
     ACE 2 Pro is an ordinary unit there with model_id 40002 (an ACE Pro is 40001)."""
     boxes = info.get("multi_color_box")
     boxes = [boxes] if isinstance(boxes, dict) else boxes if isinstance(boxes, list) else []
-    boxes = [b for b in boxes if isinstance(b, dict) and _int(b.get("id")) is not None]
+    boxes = [_without_unknown_amounts(b) for b in boxes if isinstance(b, dict) and _int(b.get("id")) is not None]
     if not boxes:
         return None
     data = {"multi_color_box": boxes}
@@ -705,6 +734,28 @@ class CloudPrinter:
 
     def stop_print(self, taskid="-1"):
         return self._control("stop")
+
+    # The ACE: one order each, with hass-anycubic_cloud's data (_send_order_multi_color_box_*): the LAN's multiColorBox
+    # data, except that a retract names no slot and drying sends remain_time null.
+    def _order(self, order_id, box, during_job=False):
+        self.conn.account.order(self.conn.printer_id, order_id, {"multi_color_box": box}, during_job)
+        self.conn.poll_now()
+        return True
+
+    def set_dry(self, ace_ids, drying):
+        status = {"duration": int(drying.get("duration") or 0), "remain_time": None, "status": int(drying.get("status") or 0),
+                  "target_temp": int(drying.get("target_temp") or 40)}
+        return self._order(DRY_ORDER, [{"id": i, "drying_status": dict(status)} for i in ace_ids], during_job=True)
+
+    def feed_filament(self, box_id, local_slot, type_):
+        slot = -1 if type_ == RETRACT else local_slot
+        return self._order(FEED_ORDER, [{"id": box_id, "feed_status": {"slot_index": slot, "type": type_}}])
+
+    def set_ams_slot_info(self, box_id, local_slot, type_, color):
+        return self._order(SLOT_ORDER, [{"id": box_id, "slots": [{"index": local_slot, "type": type_, "color": list(color)}]}])
+
+    def set_auto_feed(self, ace_id, on):
+        return self._order(AUTO_FEED_ORDER, [{"id": ace_id, "auto_feed": 1 if on else 0}])
 
     def __getattr__(self, name):
         if name.startswith("__"):

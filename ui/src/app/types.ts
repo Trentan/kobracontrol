@@ -4,7 +4,7 @@ export interface Slot {
 }
 export interface Drying { status: number; target_temp: number; duration: number; remain_time: number; humidity: number | null; current_temp: number | null }
 export interface AceUnit { id: number; auto_feed: boolean; humidity?: number | null; temp?: number | null; status?: number; model_id?: number; drying: Drying }
-export interface Can { pause: boolean; resume: boolean; stop: boolean; move: boolean; heat: boolean; feed: boolean; print: boolean }
+export interface Can { pause: boolean; resume: boolean; stop: boolean; move: boolean; heat: boolean; feed: boolean; dry?: boolean; print: boolean }
 export interface Status {
   camera_url?: string;   // the printer's stream: rtsp:// needs ffmpeg, http:// plays in the page
   connected: boolean; state: string; preparing: boolean; kobra_state: string; printer_name: string; model: string; firmware: string;
@@ -63,6 +63,8 @@ export interface VideosResult { videos: VideoEntry[] }
 /** Something the plugin needs and cannot install itself (src/kobracontrol/requirements.py). */
 export type RequirementId = 'ffmpeg' | 'anycubic_slicer' | 'printer_agents' | 'spoolman' | 'certificate' | 'spooler';
 export interface Requirement { id: RequirementId; state: 'ok' | 'missing' | 'unknown'; details: string }
+/** Another installed Kobra Control copy (src/kobracontrol/copies.py): its folder, and its version ("" when unknown). */
+export interface OtherCopy { path: string; version: string }
 export interface Certificate { found: boolean; source?: string }
 export interface Limits { nozzle_max: number; bed_max: number }
 export interface Config {

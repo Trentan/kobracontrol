@@ -7,7 +7,7 @@ import { cancelDialog } from '../core/dialog';
 import { autoRefresh, cleanEvery, userBusy, REFRESH_DEFAULT_S } from '../core/autorefresh';
 import { boundSlots, withPendingLinks } from '../core/logic';
 import { playable } from '../core/player';
-import type { Certificate, Config, Info, Limits, Located, PresetMatch, Requirement, RequirementId, Spool, Status, StockView, UsageView } from './types';
+import type { Certificate, Config, Info, Limits, Located, OtherCopy, PresetMatch, Requirement, RequirementId, Spool, Status, StockView, UsageView } from './types';
 
 export type Phase = 'connecting' | 'connected' | 'noTarget' | 'noCertificate' | 'unreachable';
 export const LIMITS: Limits = { nozzle_max: 300, bed_max: 100 };
@@ -60,6 +60,8 @@ export const s = reactive({
   /** Settings > Requirements, as the plugin last checked them; `checking` while its file checks run. */
   requirements: [] as Requirement[],
   checking: false,
+  /** Other installed Kobra Control copies (OrcaSlicer runs only one of them), from the same message. */
+  copies: [] as OtherCopy[],
   /** The widgets on the Dashboard's open layout: the camera streams only while its widget is there. */
   widgets: [] as string[],
 });
@@ -136,15 +138,16 @@ export const controlsOff = computed(() => {
  *  their tooltip (whyText) and point at the page's hidden sentence (#kc-busy). All false while `controlsOff` says more. */
 export const busy = computed(() => {
   const can = controlsOff.value ? null : s.status?.can;
-  return { feed: !!can && !can.feed, move: !!can && !can.move, heat: !!can && !can.heat, print: !!can && !can.print };
+  // drying an ACE: its own flag (also over Anycubic Cloud, which never heats the printer); a plugin without it says heat
+  return { feed: !!can && !can.feed, move: !!can && !can.move, heat: !!can && !can.heat, dry: !!can && !(can.dry ?? can.heat), print: !!can && !can.print };
 });
 /** The id of the text that says why a control is off: the page's (#kc-why), the busy one (#kc-busy), or none. */
 export const whyId = (off: boolean) => (controlsOff.value ? 'kc-why' : off ? 'kc-busy' : undefined);
 /** The same reason in words, for the control's own tooltip: a greyed control says why without a banner. `kind` is what
  *  the control does (feed, move, heat, or change the printer itself, which needs it idle). */
-const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
+const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', dry: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
 export const whyText = (kind?: keyof typeof BUSY_WHY): string | undefined => controlsOff.value
-  || (kind && busy.value[kind] ? t(kind !== 'print' && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
+  || (kind && busy.value[kind] ? t((kind === 'move' || kind === 'heat') && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
 /** Numbers in the status are real only after the printer has reported once (blank is never 0). */
 export const reported = computed(() => !!s.status?.updated_at);
 /** Spool id bound to each slot (global index). */
@@ -340,7 +343,8 @@ function onMessage(m: any): void {
     case 'offline': s.offline = String(m.error ?? ''); s.retryAt = Number(m.retry_at) || 0; s.now = Date.now(); break;
     case 'frame': s.frame = m.image; s.video = false; s.camError = ''; s.camReason = ''; break;
     case 'camera_error': if (s.camOn) { s.camError = String(m.error ?? ''); s.camReason = String(m.reason ?? 'failed'); s.frame = ''; s.video = false; } break;
-    case 'requirements': s.requirements = Array.isArray(m.items) ? m.items : []; s.checking = m.checking === true; break;
+    case 'requirements': s.requirements = Array.isArray(m.items) ? m.items : []; s.checking = m.checking === true;
+      s.copies = Array.isArray(m.copies) ? m.copies.filter((c: any) => typeof c?.path === 'string').map((c: any) => ({ path: c.path, version: String(c.version ?? '') })) : []; break;
     case 'notice': tracker.notify('info', String(m.text ?? '')); break;
     case 'config': s.certificate = m.certificate ?? null; s.located = m.located ?? null; s.limits = { ...LIMITS, ...(m.limits ?? {}) }; configHandlers.forEach(h => h(m)); break;
     case 'selection_changed': void hello(); break;

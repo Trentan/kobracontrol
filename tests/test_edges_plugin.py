@@ -3,6 +3,7 @@ host calls missing or raising, unreadable storage, permission denials, odd input
 macOS paths, a clock set back. Fake orca host only; the few connected cases use FakeKobra on 127.0.0.1.
 Run: python3 -m unittest tests/test_edges_plugin.py -v"""
 
+import io
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ import threading
 import time
 import types
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -72,6 +74,18 @@ class Mask(unittest.TestCase):
         for secret in ("abc", "hunter2", "1234", "bob"):
             self.assertNotIn(secret, text.replace("[hidden]", ""))
         self.assertIn('"token": "[hidden]"', text)
+
+    def test_compound_secret_names_and_bearer_tokens_are_hidden(self):
+        text = diagnostics.mask('api_key=abcdefgh "access_token": "qwertyui" apiKey: zxcvbnmm refresh_token=poiuytre '
+                                'client_secret=lkjhgfds appSecret=mnbvcxzq "pwd":"asdfghjk" Authorization: Bearer ghjklqwe')
+        for secret in ("abcdefgh", "qwertyui", "zxcvbnmm", "poiuytre", "lkjhgfds", "mnbvcxzq", "asdfghjk", "ghjklqwe"):
+            self.assertNotIn(secret, text)
+        self.assertIn("api_key=[hidden]", text)
+
+    def test_single_quoted_secrets_and_basic_auth_are_hidden(self):
+        text = diagnostics.mask("{'password': 'hunter22', 'token': 'qwer1234'} Authorization: Basic dXNlcjpwYXNz")
+        for secret in ("hunter22", "qwer1234", "dXNlcjpwYXNz"):
+            self.assertNotIn(secret, text)
 
     def test_long_ids_need_a_digit_and_a_letter(self):
         self.assertEqual(diagnostics.mask("serial AB12CD34EF56GH"), "serial [id]")
@@ -543,14 +557,22 @@ class PluginCase(unittest.TestCase):
 # ====================================================================== plugin.py: small helpers
 
 class Helpers(PluginCase):
+    def test_log_goes_to_stderr_which_orcaslicer_keeps(self):
+        # OrcaSlicer 2.5 tees only sys.stderr into <data folder>/log/python_*.log; stdout goes nowhere on Windows
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            _REAL_LOG("kept line")
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(err.getvalue(), "[kobracontrol] kept line\n")
+
     def test_log_survives_a_console_that_cannot_print_unicode(self):
         printed = []
 
-        def fake_print(line):
+        def fake_print(line, file=None):
             if not line.isascii():
                 raise UnicodeEncodeError("ascii", line, 0, 1, "nope")
             printed.append(line)
-        with mock.patch("builtins.print", fake_print), mock.patch.object(sys, "stdout", types.SimpleNamespace(encoding=None)):
+        with mock.patch("builtins.print", fake_print), mock.patch.object(sys, "stderr", types.SimpleNamespace(encoding=None)):
             _REAL_LOG("Drucker «Küche»")
         self.assertEqual(printed, ["[kobracontrol] Drucker ?K?che?"])
         self.assertTrue(plugin._log_tail.lines()[-1].endswith("[kobracontrol] Drucker «Küche»"))

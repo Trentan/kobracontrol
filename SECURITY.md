@@ -110,8 +110,9 @@ Anycubic's cloud. Turning it on changes what leaves your computer:
   on Amazon S3 (the G-code you print, through a one-time upload address Anycubic hands out). OrcaSlicer asks
   you to allow these hosts when you turn the cloud on. Nothing else is contacted.
 - **What:** your Anycubic sign-in token, the account's printer list, the print files you send (as sliced,
-  never changed; uploaded as temporary files) and the print, pause, resume and stop orders you give. Over the
-  cloud nothing heats, moves or feeds: those commands are refused in the plugin before anything is sent. The
+  never changed; uploaded as temporary files), the print, pause, resume and stop orders you give, and the ACE
+  orders (load, unload, slot material and colour, auto-feed, drying). Over the cloud nothing heats the printer or
+  moves it, and the light stays off: those commands are refused in the plugin before anything is sent. The
   Files tab lists, prints and deletes files in the account's cloud storage.
 - **Save diagnostics** (Settings > General) writes a text file into the plugin's own storage folder and sends it
   nowhere. Tokens, keys, e-mail and MAC addresses, serial numbers, cloud printer ids, IP addresses and the user
