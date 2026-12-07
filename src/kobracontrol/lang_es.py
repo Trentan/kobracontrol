@@ -388,4 +388,9 @@ TEXT = {
     'changing auto-feed': 'cambiar la alimentación automática',
     "over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent": "a través de Anycubic Cloud, las temperaturas, el ventilador y la velocidad solo cambian durante una impresión; no se envió nada",
     "not a file place on this printer: %r": "no es una ubicación de archivos de esta impresora: %r",
+    # Rinkhals (rinkhals.py)
+    'Moonraker answered HTTP %d to %s: %s': 'Moonraker respondió HTTP %d a %s: %s',
+    'Moonraker at %s:%d is not Rinkhals': 'el Moonraker de %s:%d no es Rinkhals',
+    'print start needs LAN mode on the printer (Settings > Network > LAN mode)': 'iniciar una impresión necesita el modo LAN en la impresora (Ajustes > Red > Modo LAN)',
+    'this is not available through Rinkhals; nothing was sent': 'esto no está disponible a través de Rinkhals; no se envió nada',
 }

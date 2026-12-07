@@ -2879,6 +2879,25 @@ test('anycubic cloud: on the LAN there is no tag and Pause asks nothing', `
   eq(cmds('pause').length, 1, 'sent at once');
 `);
 
+test('rinkhals: a tag in the header, a LAN-mode note while print start is refused, the controls stay', `
+  await ready(VIEW({transport: 'rinkhals', lan_mode: false, can: {pause: false, resume: false, stop: false, move: true, heat: true, feed: true, dry: true, print: false},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  eq(text(byTest('rinkhals-tag')), 'Rinkhals', 'tag in the page header');
+  eq(byTest('cloud-tag'), null, 'not the cloud tag');
+  const note = text(byTest('rinkhals-lan'));
+  assert(note.includes('Print start needs LAN mode') && note.includes('Settings > Network > LAN mode'), 'the LAN-mode note: ' + note);
+  assert(q('[data-move="x+"]') && q('[data-set="nozzle"]') && byTest('camera'), 'moves, heating and the camera are there');
+  eq([byTest('rename'), byTest('assist')], [null, null], 'no LAN-only rename or Print Assist');
+  await tab('files');
+  await until(() => last('cmd', 'files'), 'files asked');
+  assert(byTest('rinkhals-lan'), 'the note on Files too');
+  eq(byTest('busy-banner'), null, 'no second banner saying the printer is busy');
+  await tab('dash');
+  await post({type: 'status', data: VIEW({transport: 'rinkhals', lan_mode: true})});
+  await until(() => !byTest('rinkhals-lan'), 'note gone in LAN mode');
+  eq(text(byTest('rinkhals-tag')), 'Rinkhals', 'the tag stays');
+`);
+
 test('anycubic cloud: Files lists the cloud storage, prints without options, no time-lapses', `
   await ready(VIEW({transport: 'cloud', can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: false, print: true}}));
   await tab('files');

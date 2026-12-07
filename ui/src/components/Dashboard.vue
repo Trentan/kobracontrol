@@ -98,6 +98,7 @@ const editAt = ref<HTMLElement | null>(null);
 <template>
   <OuiPageHeader v-if="!firstRun && !blank" :title="name" :meta="meta" data-test="printer-head">
     <template v-if="st?.transport === 'cloud'" #meta>{{ meta }} <OuiStatus state="idle" data-test="cloud-tag">{{ t('cloud.title') }}</OuiStatus></template>
+    <template v-else-if="st?.transport === 'rinkhals'" #meta>{{ meta }} <OuiStatus state="idle" data-test="rinkhals-tag">Rinkhals</OuiStatus><!-- the firmware's name, the same in every language --></template>
     <template #actions><span ref="editAt" class="kc-dash-edit" /></template>
   </OuiPageHeader>
 

@@ -63,6 +63,8 @@ export const zhCN: Record<MessageKey, string> = {
   'reason.slotEmpty': "此槽位没有耗材丝",
   'reason.otherLoaded': "已装入的是另一个槽位：退料只会退出已装入的槽位",
   'reason.noPrintNow': "打印机当前无法开始打印",
+  'rinkhals.lan.title': "开始打印需要局域网模式",
+  'rinkhals.lan.body': "此打印机通过 Rinkhals 连接。状态、温度、移动、灯光、摄像头、文件和 ACE 均可使用。如需开始打印，请在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。",
   'common.cancel': "取消",
   'common.undo': "撤销",
   'common.close': "关闭",

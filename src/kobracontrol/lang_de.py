@@ -388,4 +388,9 @@ TEXT = {
     'changing auto-feed': 'das automatische Einziehen ändern',
     "over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent": "über Anycubic Cloud ändern sich Temperaturen, Lüfter und Geschwindigkeit nur während eines Drucks; es wurde nichts gesendet",
     "not a file place on this printer: %r": "kein Dateiort dieses Druckers: %r",
+    # Rinkhals (rinkhals.py)
+    'Moonraker answered HTTP %d to %s: %s': 'Moonraker antwortete mit HTTP %d auf %s: %s',
+    'Moonraker at %s:%d is not Rinkhals': 'Moonraker unter %s:%d ist kein Rinkhals',
+    'print start needs LAN mode on the printer (Settings > Network > LAN mode)': 'zum Starten eines Drucks muss am Drucker der LAN-Modus an sein (Einstellungen > Netzwerk > LAN-Modus)',
+    'this is not available through Rinkhals; nothing was sent': 'das ist über Rinkhals nicht möglich; es wurde nichts gesendet',
 }
