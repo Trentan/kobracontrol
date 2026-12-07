@@ -85,7 +85,7 @@ once when it moved; Spooler does the same with Kobra Control's.
 | `bambu.py` | Translates the view to the Device tab's status JSON and Device tab commands to printer commands | no |
 | `fmp4.py` | The printer's HTTP-FLV (H.264) as fragmented MP4 for the page's player | no |
 | `camera.py` | For the tab: `Relay` (the stream, through `fmp4.py`, to the page's player) and the `ffmpeg` to JPEG fallback | no |
-| `cloud_camera.py` | Anycubic Cloud camera: per-printer features (`/v5/printer/home`), order 1001 for an Agora ticket, the bundled Agora Web SDK (`agora-rtc.min.js`) in parts; the page plays it (`ui/src/core/cloudCamera.ts`). Never a `stopCapture` | no |
+| `cloud_camera.py` | Anycubic Cloud camera: per-printer features (the printers list's `features`, else `/v5/printer/home` `data.printer.features`), order 1001 for an Agora ticket, the bundled Agora Web SDK (`agora-rtc.min.js`) in parts; the page plays it (`ui/src/core/cloudCamera.ts`). Never a `stopCapture` | no |
 | `files.py` | Printer file list, details, delete, print; time-lapse video list and delete | no |
 | `spoolman.py`, `peers.py`, `spooler_bridge.py`, `stockview.py`, `usage.py` | Spoolman, Spooler presence and stock, filament use | no |
 | `settings.py` | Settings store | no |

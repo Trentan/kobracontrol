@@ -3,9 +3,12 @@
 The plugin only asks Anycubic Cloud for a viewing ticket; the page plays the picture itself with the Agora Web SDK
 (agora-rtc-sdk-ng, MIT, shipped unmodified next to the page as SDK_FILE and handed to the page on its first cloud
 camera start). What is sent, reimplemented from how Anycubic Slicer Next behaves (no Anycubic code copied):
-  GET  /v5/printer/home?printer_id=<id>      data.features: shengwang_rdt_support on = Agora, off = AWS KVS
+  the printers list entry's `features` ([{name, value}]; GET /v5/printer/home?printer_id=<id> data.printer.features
+  only when the entry has none): shengwang_rdt_support on = Agora, off = AWS KVS
   POST /work/operation/sendOrder             {"order_id": 1001, "printer_id": <id>, "shengwang_rtc_support": true}:
-                                             the cloud tells the printer to stream and answers with the channel
+                                             the cloud tells the printer to stream and answers with the channel:
+                                             data.shengwang {appid, channel, rtc_token, client_uid, uid (the printer's
+                                             own Agora uid: the publisher), encryption_*}; data.token is AWS's (unused)
 Nothing goes over MQTT: no start, and never a stopCapture (it would cut every other viewer of the account; the printer
 stops by itself when its last viewer leaves). Stopping is the page leaving the channel.
 
@@ -48,7 +51,8 @@ def _ids(v):
 
 
 def has_camera(entry):
-    """False only when the printers list says so: has_camera 0, or type_function_ids without the camera module."""
+    """False only when the printers list says so: has_camera 0, or type_function_ids without the camera module. A Kobra X
+    entry has no has_camera at all: absent counts as a camera."""
     if str(entry.get("has_camera")) == "0":
         return False
     ids = _ids(entry.get("type_function_ids"))
@@ -64,7 +68,9 @@ def agora_ticket(data):
     salt = sw.get("encryption_kdf_salt") or ""
     return {"kind": "agora", "appid": str(sw["appid"]), "channel": str(sw["channel"]),
             "token": str(sw.get("rtc_token") or "") or None, "uid": sw.get("client_uid") or None,
-            "printer_uid": cloud._obj(data.get("shengwang_device")).get("uid"),
+            # the printer's uid: shengwang.uid on a Kobra X (live check 2026-12-07); shengwang_device.uid as Anycubic's
+            # app also reads it, when a reply carries one
+            "printer_uid": cloud._obj(data.get("shengwang_device")).get("uid") or sw.get("uid") or None,
             "encryption": {"mode": str(sw.get("encryption_mode") or "").lower().replace("_", "-"),
                            "key": str(sw.get("encryption_key") or ""), "salt": salt if isinstance(salt, str) else ""}}
 
@@ -88,8 +94,6 @@ def sdk_text():
 class CloudCameraMixin:
     """Service commands: cloud_camera (a ticket for the selected cloud printer) and cloud_camera_sdk (the SDK)."""
 
-    _camera_features = None   # printer id -> features, read once per printer
-
     def cmd_cloud_camera_sdk(self, part=0):
         text = sdk_text()
         parts = max(1, -(-len(text) // SDK_PART))
@@ -104,14 +108,14 @@ class CloudCameraMixin:
         if not isinstance(conn, cloud.CloudConnection):
             return {"kind": "lan"}
         account, pid = conn.account, conn.printer_id
-        if not has_camera(account._fresh(pid)):   # also: on the account and online
+        entry = account._fresh(pid)   # also: on the account and online
+        if not has_camera(entry):
             return {"kind": "none"}
-        if self._camera_features is None:
-            self._camera_features = {}
-        if pid not in self._camera_features:
-            home = account.call("GET", "/v5/printer/home?printer_id=%d" % int(pid))
-            self._camera_features[pid] = features(cloud._obj(home.get("data")).get("features"))
-        if not self._camera_features[pid].get(FEATURE):
+        found = entry.get("features")
+        if not isinstance(found, (list, dict)):
+            home = cloud._obj(account.call("GET", "/v5/printer/home?printer_id=%d" % int(pid)).get("data"))
+            found = cloud._obj(home.get("printer")).get("features")
+        if not features(found).get(FEATURE):
             return {"kind": "kvs"}
         body = {"order_id": ORDER, "printer_id": int(pid), "shengwang_rtc_support": True}
         try:

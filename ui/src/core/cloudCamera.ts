@@ -75,6 +75,8 @@ export class CloudCamera {
     this.timer = window.setTimeout(() => this.fail(run, 'timeout'), NO_VIDEO_MS);
     client.on('user-published', async (user, kind) => {
       if (kind !== 'video' || run !== this.run) return;
+      // the printer's picture only: another viewer of the account that publishes is not the camera
+      if (t.kind === 'agora' && t.printer_uid != null && String(user.uid) !== String(t.printer_uid)) return;
       try {
         await client.subscribe(user, 'video');
         const track = user.videoTrack?.getMediaStreamTrack();

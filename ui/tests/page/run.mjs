@@ -2845,7 +2845,7 @@ const FAKE_AGORA = `window.AgoraRTC = (() => {
       return c;
     } };
 })();`;
-const TICKET = {kind: 'agora', appid: 'app1', channel: 'ch1', token: 'tok', uid: 4242, printer_uid: 9, encryption: {mode: 'aes-128-gcm2', key: 'k3y', salt: 'c2FsdA=='}};
+const TICKET = {kind: 'agora', appid: 'app1', channel: 'ch1', token: 'tok', uid: 4242, printer_uid: 9, encryption: {mode: 'aes-256-gcm2', key: 'k3y', salt: 'c2FsdA=='}};
 test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the ticket, plays the printer; Turn off only leaves', `
   await ready(VIEW({transport: 'cloud'}));
   Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});   // the Linux CI runner: as on macOS
@@ -2862,8 +2862,11 @@ test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the tick
   await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
   await until(() => __agora.calls.some(c => c[0] === 'join'), 'joined');
   eq(__agora.client.cfg, {mode: 'live', codec: 'h264', role: 'host'}, 'client as Anycubic makes it');
-  eq(__agora.calls.filter(c => c[0] === 'encryption' || c[0] === 'join'), [['encryption', 'aes-128-gcm2', 'k3y', [115, 97, 108, 116]], ['join', 'app1', 'ch1', 'tok', 4242]],
+  eq(__agora.calls.filter(c => c[0] === 'encryption' || c[0] === 'join'), [['encryption', 'aes-256-gcm2', 'k3y', [115, 97, 108, 116]], ['join', 'app1', 'ch1', 'tok', 4242]],
     'encryption set before the join, salt decoded');
+  __agora.client.publishPrinter(5);
+  await sleep(300);
+  eq(__agora.calls.filter(c => c[0] === 'subscribe'), [], 'another publisher than the printer is not subscribed');
   __agora.client.publishPrinter(9);
   const v = q('[data-test="cam-video"]');
   await until(() => v.videoWidth === 320 && !q('.cam-empty') && !v.classList.contains('cam-hidden'), 'the printer plays');

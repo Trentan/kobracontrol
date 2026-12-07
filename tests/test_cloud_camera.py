@@ -19,11 +19,16 @@ from test_cloud import ACCESS, FakeApi  # noqa: E402
 from test_service import FakeCamera, FakeSpoolman  # noqa: E402
 
 SECRET = "007eJxSecretRtcToken"
-ORDER_DATA = {"shengwang": {"appid": "app1", "channel": "ch1", "rtc_token": SECRET, "client_uid": 4242,
-                            "encryption_mode": "AES_128_GCM2", "encryption_key": "k3y", "encryption_kdf_salt": "c2FsdA=="},
-              "shengwang_device": {"uid": 9}, "token": {"region": "us-east-2", "tmpSecretId": "id", "tmpSecretKey": "sk",
-                                                         "sessionToken": "st"}}
+# sendOrder 1001's data as a Kobra X answered it (live check 2026-12-07; values replaced): no shengwang_device block,
+# shengwang.uid is the printer's own Agora uid (the publisher)
+ORDER_DATA = {"msgid": "m1", "shengwang": {"appid": "app1", "channel": "ch1", "rtc_token": SECRET, "client_uid": 4242, "uid": 9,
+                                           "encryption_mode": "AES_256_GCM2", "encryption_key": "k3y", "encryption_kdf_salt": "c2FsdA==",
+                                           "event_id": "e1"},
+              "token": {"expiration": 1, "region": "us-east-2", "tmpSecretId": "id", "tmpSecretKey": "sk", "sessionToken": "st"}}
 HOME = "/v5/printer/home?printer_id=52074"
+AGORA = [{"name": "shengwang_rdt_support", "value": True}, {"name": "shengwang_rtc_support", "value": True}]
+# a getPrinters entry as the Kobra X sends it: features as [{name, value}], type_function_ids with 22, no has_camera key
+KOBRA_X = {"machine_type": 20030, "features": AGORA, "type_function_ids": [1, 22]}
 
 
 class Helpers(unittest.TestCase):
@@ -35,6 +40,7 @@ class Helpers(unittest.TestCase):
 
     def test_has_camera(self):
         self.assertTrue(cloud_camera.has_camera({}))   # unknown: try
+        self.assertTrue(cloud_camera.has_camera(KOBRA_X), "a Kobra X has no has_camera key: absent is allowed")
         self.assertTrue(cloud_camera.has_camera({"has_camera": 1, "type_function_ids": [1, 22]}))
         self.assertTrue(cloud_camera.has_camera({"type_function_ids": "1,22,30"}))
         self.assertFalse(cloud_camera.has_camera({"has_camera": 0}))
@@ -43,7 +49,9 @@ class Helpers(unittest.TestCase):
     def test_agora_ticket(self):
         t = cloud_camera.agora_ticket(ORDER_DATA)
         self.assertEqual(t, {"kind": "agora", "appid": "app1", "channel": "ch1", "token": SECRET, "uid": 4242, "printer_uid": 9,
-                             "encryption": {"mode": "aes-128-gcm2", "key": "k3y", "salt": "c2FsdA=="}})
+                             "encryption": {"mode": "aes-256-gcm2", "key": "k3y", "salt": "c2FsdA=="}})
+        with_device = {**ORDER_DATA, "shengwang_device": {"uid": 77}}
+        self.assertEqual(cloud_camera.agora_ticket(with_device)["printer_uid"], 77, "shengwang_device.uid first when sent")
         with self.assertRaises(cloud.CloudError):
             cloud_camera.agora_ticket({"token": ORDER_DATA["token"]})   # only AWS credentials: not playable here
 
@@ -73,7 +81,7 @@ class Command(unittest.TestCase):
                                    camera_factory=FakeCamera, relay_factory=FakeCamera, spoolman_factory=FakeSpoolman)
         self.addCleanup(self.svc.close)
         self.api = FakeApi()
-        self.api.answers[HOME] = {"code": 1, "data": {"features": [{"name": "shengwang_rdt_support", "value": 1}]}}
+        self.api.printers[0].update(KOBRA_X)
         self.orders = []
         self.api.send_order = lambda body: self.orders.append(body) or {"code": 1, "data": ORDER_DATA}
         self.account = cloud.Account(os.path.join(self.dir, "cloud.json"), self.logs.append, http=self.api)
@@ -86,14 +94,22 @@ class Command(unittest.TestCase):
         self.assertEqual((t["kind"], t["channel"], t["token"]), ("agora", "ch1", SECRET))
         self.assertEqual(self.orders, [{"order_id": 1001, "printer_id": 52074, "shengwang_rtc_support": True}])
         self.svc.cmd_cloud_camera()
-        self.assertEqual(self.api.paths().count(HOME), 1, "features read once per printer")
+        self.assertNotIn(HOME, self.api.paths(), "the printers list carries the features: no extra call")
         self.assertEqual(len(self.orders), 2, "each start asks again (a fresh token)")
         self.assertFalse([line for line in self.logs if SECRET in line or "k3y" in line], "no token or key in the log")
 
     def test_kvs_printer_sends_nothing(self):
-        self.api.answers[HOME] = {"code": 1, "data": {"features": {"shengwang_rdt_support": False}}}
+        self.api.printers[0]["features"] = [{"name": "shengwang_rdt_support", "value": False}]
         self.assertEqual(self.svc.cmd_cloud_camera(), {"kind": "kvs"})
         self.assertEqual(self.orders, [])
+
+    def test_features_from_printer_home_when_the_entry_has_none(self):
+        del self.api.printers[0]["features"]
+        self.api.answers[HOME] = {"code": 1, "data": {"printer": {"features": AGORA}}}
+        self.assertEqual(self.svc.cmd_cloud_camera()["kind"], "agora")
+        self.assertEqual(self.api.paths().count(HOME), 1)
+        self.api.answers[HOME] = {"code": 1, "data": {"features": AGORA}}   # not where the cloud puts them
+        self.assertEqual(self.svc.cmd_cloud_camera(), {"kind": "kvs"})
 
     def test_no_camera_sends_nothing(self):
         self.api.printers[0]["has_camera"] = 0
