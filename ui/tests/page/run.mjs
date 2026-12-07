@@ -1317,6 +1317,21 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   eq(text(state('ffmpeg')), 'Checking…', 'the file checks too');
 `);
 
+test('requirements: each other installed copy is named with where it is and its version', `
+  await ready(VIEW());
+  await post({...REQS(), copies: [{path: 'C:/Orca/orca_plugins/kobracontrol_any (1).whl', version: '0.19.1'}, {path: 'C:/Orca/orca_plugins/old', version: ''}]});
+  await tab('settings');
+  await click(q('.oui-settings-link[data-section="needs-h"]'));
+  const rows = qa('[data-need^="copy-"]');
+  eq(rows.length, 2, 'one row per other copy');
+  eq(rows[0].dataset.state, 'attention', 'needs attention');
+  assert(text(rows[0]).includes('Another copy of Kobra Control') && text(rows[0]).includes('kobracontrol_any (1).whl') && text(rows[0]).includes('0.19.1'), 'path and version: ' + text(rows[0]));
+  assert(text(rows[1]).includes('version unknown') && text(rows[1]).includes('Plugins window'), 'unknown version, how to fix: ' + text(rows[1]));
+  assert(q('.oui-settings-link[data-section="needs-h"][data-state="warn"]'), 'the nav warns');
+  await post(REQS());
+  eq(qa('[data-need^="copy-"]').length, 0, 'gone once removed');
+`);
+
 test('requirements: no Anycubic Slicer Next turns off the default search only; a typed path still searches', `
   await ready(VIEW());
   await post(REQS());

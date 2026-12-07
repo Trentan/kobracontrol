@@ -9,6 +9,8 @@
     spoolman          slot <-> spool links and usage booking (missing: those actions are off)
     certificate       the client certificate in use (bundled or saved); plugin.py reads it with the config
     spooler           the sibling plugin, for its stock on the Dashboard; plugin.py reads it with the config
+    copies            not an item: the message's "copies" lists other installed Kobra Control copies (copies.py),
+                      looked for with the file checks; each is logged, so Save diagnostics names it too
 
 Each item is {"id", "state": "ok" | "missing" | "unknown", "details"}. The two file checks run on a thread of their
 own, never at import or registration and never on OrcaSlicer's UI thread, and are kept until Check again or a
@@ -19,6 +21,7 @@ import threading
 
 import camera
 import certs
+import copies
 
 OK, MISSING, UNKNOWN = "ok", "missing", "unknown"
 FILE_CHECKS = ("ffmpeg", "anycubic_slicer")
@@ -54,7 +57,7 @@ class Checker:
     def __init__(self, on_done=lambda: None, log=print):
         self.on_done, self.log = on_done, log
         self._lock = threading.Lock()
-        self._gen, self._done, self._setting, self._results = 0, 0, None, None
+        self._gen, self._done, self._setting, self._results, self._copies = 0, 0, None, None, []
 
     def ensure(self, ffmpeg_setting="", force=False):
         with self._lock:
@@ -74,10 +77,18 @@ class Checker:
             except Exception as e:   # a check that fails says "unknown", never kills the thread
                 self.log("kobracontrol: requirement %s not checked (%r)" % (id_, e))
                 results[id_] = item(id_, UNKNOWN)
+        try:
+            found = copies.other_copies()
+        except Exception as e:   # unreadable plugin folders: no copy named, never a dead thread
+            self.log("kobracontrol: other installed copies not looked for (%r)" % e)
+            found = []
+        for c in found:
+            self.log("kobracontrol: another copy of Kobra Control (version %s) is installed at %s; OrcaSlicer runs "
+                     "only one: remove the others" % (c["version"] or "unknown", c["path"]))
         with self._lock:
             if gen != self._gen:   # a newer check started meanwhile: its answer is the one that counts
                 return
-            self._results, self._done = results, gen
+            self._results, self._copies, self._done = results, found, gen
         self.on_done()
 
     def mark_missing(self, id_):
@@ -97,6 +108,11 @@ class Checker:
             results = self._results or {}
         return [results.get(id_) or item(id_, UNKNOWN) for id_ in FILE_CHECKS]
 
+    def copies(self):
+        """The other installed copies the last check found ([] before it)."""
+        with self._lock:
+            return list(self._copies)
+
     def ffmpeg(self):
         """The ffmpeg the last check found, "" when it is missing, None before any answer (the camera then looks
         for ffmpeg itself, once). A re-check keeps the last answer until its own is in."""
@@ -109,7 +125,7 @@ class Checker:
 
 def message(checker, agent_seen, spoolman_url, host_items=()):
     """host_items: the certificate and Spooler items plugin.py took from its config message (UI thread)."""
-    return {"type": "requirements", "checking": checker.checking,
+    return {"type": "requirements", "checking": checker.checking, "copies": checker.copies(),
             "items": checker.items() + [item("printer_agents", OK if agent_seen else MISSING),
                                         item("spoolman", OK if spoolman_url else MISSING, spoolman_url or "")]
             + list(host_items)}
