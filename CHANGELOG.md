@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.25.5] - 2026-12-07
+
 ### Fixed
 
 - **Sync to project sets every slot's colour even when OrcaSlicer refuses the tool call for it.** The colours now go through the slot colour setting instead. Shared Orca UI foundation 5.22.5, which also brings fixes to filament matching, the setup guide and the Device tab page.
