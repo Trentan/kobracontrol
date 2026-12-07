@@ -207,7 +207,7 @@ class Guide(Base):
             i18n.set_language(lang)
             spec = plugin.guide_spec()
             clean = wizard.validate(spec, plugin.guide_actions())
-            self.assertEqual([s["kind"] for s in clean["steps"]], ["info", "scan", "check", "form", "companions", "done"])
+            self.assertEqual([s["kind"] for s in clean["steps"]], ["info", "form", "form", "scan", "check", "form", "companions", "done"])
             if lang != "en":
                 self.assertNotEqual(clean["title"], "Set up Kobra Control", lang)
 

@@ -1,28 +1,54 @@
-"""Kobra Control's start wizard (ui-foundation wizard.py): the steps as data and the plugin actions they run. Free
-of the `orca` module; plugin.py wires it to the host, the service and the settings. Local network only.
+"""Kobra Control's start wizard (ui-foundation wizard.py): the steps as data and the plugin actions they run. Free of
+the `orca` module; plugin.py wires it to the host, the service and the settings.
+
+The first choice is how Kobra Control reaches the printer: over the local network (LAN mode) or through Anycubic Cloud.
+The steps are the same for both (the wizard has no branches): the sign-in step signs in to the cloud and says it is not
+needed over the network, and the printer list shows the printers found on the network and, while signed in, the
+account's printers. Every printer picked is a saved printer (Settings > Printers), so the printer select switches
+between them alike.
 
 Every text goes through tr(), so the guide is built in the plugin's language when it opens (spec())."""
 
 import ipaddress
 
+import cloud
 import locate
+import settings
 from i18n import tr
 
-VERSION = 1   # a higher version opens the guide once more for those who finished or skipped this one
+VERSION = 2   # a higher version opens the guide once more for those who finished or skipped this one
+LAN, CLOUD = "lan", "cloud"
 
 
 def spec():
     return {"id": "kobracontrol", "version": VERSION, "title": tr("Set up Kobra Control"), "steps": [
         {"id": "welcome", "kind": "info", "title": tr("Welcome"),
-         "body": [tr("Kobra Control runs your Anycubic printer from OrcaSlicer over your local network: its status, "
-                     "camera, ACE slots and files, and Print and Send from OrcaSlicer."),
-                  tr("Turn on LAN mode on the printer first (Settings > Network > LAN mode). This takes a minute.")]},
+         "body": [tr("Kobra Control runs your Anycubic printer from OrcaSlicer: its status, camera, ACE slots and "
+                     "files, and Print and Send from OrcaSlicer."),
+                  tr("It reaches the printer over your local network (LAN mode), or through Anycubic Cloud for "
+                     "printers without LAN mode. This takes a minute.")]},
+        {"id": "connect", "kind": "form", "title": tr("Connection"), "load": "connection_values",
+         "save": "save_connection",
+         "body": tr("LAN mode is faster and works without the internet: turn it on at the printer (Settings > Network "
+                    "> LAN mode). Anycubic Cloud goes through Anycubic's servers with your Anycubic account; you can "
+                    "use both and switch between the printers later."),
+         "fields": [{"key": "how", "kind": "select", "label": tr("Reach the printer"), "value": LAN,
+                     "options": [{"value": LAN, "label": tr("Local network (LAN mode)")},
+                                 {"value": CLOUD, "label": "Anycubic Cloud"}]}]},
+        {"id": "account", "kind": "form", "title": tr("Anycubic account"), "load": "account_values", "save": "sign_in",
+         "body": tr("Anycubic Cloud only: Kobra Control signs in with the account Anycubic Slicer Next uses on this "
+                    "computer. Leave the token empty and press Next for that, or paste a token. Over the local "
+                    "network, press Next."),
+         "fields": [{"key": "token", "kind": "text", "label": tr("Token (optional)"), "placeholder": "eyJ…",
+                     "help": tr("In Anycubic Slicer Next's folders, find id_token= in its newest files and copy the "
+                                "long text after it.")}]},
         {"id": "find", "kind": "scan", "title": tr("Find your printer"),
-         "body": tr("Printers in LAN mode on this network are listed. Pick yours, or type its address."),
+         "body": tr("The printers in LAN mode on this network and, when signed in, your Anycubic account's printers "
+                    "are listed. Pick yours, or type its address."),
          "action": "find_printers", "save": "use_printer",
          "manual": {"label": tr("Printer address"), "placeholder": "192.0.2.10"}},
-        {"id": "test", "kind": "check", "title": tr("Connection"), "action": "check_printer", "optional": True,
-         "body": tr("Kobra Control logs in to the printer and reads its status. Nothing on the printer changes.")},
+        {"id": "test", "kind": "check", "title": tr("Check the printer"), "action": "check_printer", "optional": True,
+         "body": tr("Kobra Control reaches the printer and reads its status. Nothing on the printer changes.")},
         {"id": "send", "kind": "form", "title": tr("Print and Send"), "load": "bridge_values", "save": "save_bridge",
          "body": tr("OrcaSlicer's Print and Send reach the printer through Kobra Control's upload bridge. When you "
                     "select your Kobra printer preset, Kobra Control fills in its print host; save the preset then."),
@@ -43,8 +69,13 @@ def _fail(text, **data):
     return {"ok": False, "text": text, "data": data}
 
 
+def _values(args):
+    return args.get("values") if isinstance(args.get("values"), dict) else {}
+
+
 def chosen_host(args):
-    """The address use_printer saves: the picked item's, else the typed one; "" when it is not four numbers."""
+    """The address use_printer saves: the picked item's, else the typed one; "" when it is not four numbers (a cloud
+    printer's item has no address)."""
     item = args.get("item") if isinstance(args.get("item"), dict) else {}
     host = str(item.get("id") or args.get("typed") or "").strip()
     try:
@@ -54,29 +85,96 @@ def chosen_host(args):
     return host
 
 
-def actions(store, search=None, check=None, on_saved=None):
-    """{name: function(args) -> {"ok", "text", "data"}} for spec(). store: settings.Store; search() -> [(ip, headers)]
-    (locate.search); check(host) -> [(label, ok, detail)]; on_saved(): the printer address changed."""
-    search = search or locate.search
-
-    def find_printers(args):
-        found = search()
-        items = [{"id": ip, "label": headers.get("SERVER") or tr("Anycubic printer"), "detail": ip}
-                 for ip, headers in found]
-        return _ok("" if items else tr("No printer answered. Check that LAN mode is on, or type its address."),
-                   items=items)
-
-    def use_printer(args):
-        host = chosen_host(args)
-        if not host:
-            return _fail(tr("Type the printer's address as four numbers, like 192.168.1.50."))
+def use_saved(store, host="", cloud_id="", name=""):
+    """Make this printer the one in use. A saved one (same address or cloud printer) is picked; another joins Settings >
+    Printers. With nothing saved, a LAN address is the one printer's address, as before Settings > Printers."""
+    cfg = store.effective()
+    printers = list(cfg["printers"])
+    same = next((p for p in printers if (cloud_id and p["cloud"] == cloud_id)
+                 or (host and not cloud_id and settings.host_key(p["host"]) == settings.host_key(host))), None)
+    if same is not None:
+        store.update({"active_printer": same["id"]})
+    elif printers or cloud_id:
+        entry = {"id": settings.new_id(printers), "name": settings.printer_label(name), "host": host, "cloud": cloud_id}
+        store.update({"printers": printers + [entry], "active_printer": entry["id"]})
+    else:
         store.update({"host": host})
+
+
+def actions(store, search=None, check=None, on_saved=None, account=None, current=None, on_cloud=None):
+    """{name: function(args) -> {"ok", "text", "data"}} for spec(). store: settings.Store; search() -> [(ip, headers)]
+    (locate.search); check(host) -> [(label, ok, detail)]; on_saved(): the printer in use changed. account: the
+    service's cloud commands (cmd_cloud_state, cmd_cloud_find, cmd_cloud_sign_in, cmd_cloud_printers); current() -> the
+    address or "cloud:<id>" in use; on_cloud(): the cloud was just turned on (plugin.sync_cloud)."""
+    search = search or locate.search
+    current = current or (lambda: store.effective().get("host") or "")
+
+    def saved():
         if on_saved:
             on_saved()
         return _ok()
 
+    def on_the_cloud():
+        return bool(store.effective()["cloud_enabled"]) and account is not None
+
+    def connection_values(args):
+        return _ok(values={"how": CLOUD if store.effective()["cloud_enabled"] else LAN})
+
+    def save_connection(args):
+        """Anycubic Cloud turns the cloud on; LAN mode leaves it as it is (printers of both kinds can be saved)."""
+        if _values(args).get("how") == CLOUD:
+            store.update({"cloud_enabled": True})
+            if on_cloud:
+                on_cloud()
+        return _ok()
+
+    def account_values(args):
+        return _ok(values={"token": ""})
+
+    def sign_in(args):
+        if not on_the_cloud():
+            return _ok()
+        token = str(_values(args).get("token") or "").strip()
+        try:
+            if token:
+                account.cmd_cloud_sign_in(token)
+            elif not account.cmd_cloud_state()["signed_in"]:
+                account.cmd_cloud_find()
+        except Exception as e:   # the service's own words: what to do next (paste a token, allow reading the logs)
+            return _fail(str(e))
+        return _ok()
+
+    def cloud_items():
+        if not on_the_cloud() or not account.cmd_cloud_state()["signed_in"]:
+            return []
+        return [{"id": cloud.HOST_PREFIX + p["id"], "label": p["name"] or p["model"] or tr("Anycubic printer"),
+                 "detail": " · ".join(x for x in (p["model"], "Anycubic Cloud") if x)}   # a name: not translated
+                for p in account.cmd_cloud_printers()]
+
+    def find_printers(args):
+        items = [{"id": ip, "label": headers.get("SERVER") or tr("Anycubic printer"), "detail": ip}
+                 for ip, headers in search()]
+        try:
+            items += cloud_items()
+        except Exception as e:   # the network's printers still show
+            return _ok(str(e), items=items)
+        return _ok("" if items else tr("No printer answered. Check that LAN mode is on, or type its address."),
+                   items=items)
+
+    def use_printer(args):
+        item = args.get("item") if isinstance(args.get("item"), dict) else {}
+        cloud_id = cloud.printer_id(str(item.get("id") or ""))
+        if cloud_id:
+            use_saved(store, cloud_id=cloud_id, name=item.get("label") or "")
+            return saved()
+        host = chosen_host(args)
+        if not host:
+            return _fail(tr("Type the printer's address as four numbers, like 192.168.1.50."))
+        use_saved(store, host=host, name=item.get("label") or "")
+        return saved()
+
     def check_printer(args):
-        host = store.effective().get("host") or ""
+        host = current()
         if not host:
             return _fail(tr("No printer chosen yet."), rows=[{"label": tr("Printer"), "ok": False,
                                                                  "detail": tr("No printer chosen yet.")}])
@@ -87,9 +185,10 @@ def actions(store, search=None, check=None, on_saved=None):
         return _ok(values={"bridge": bool(store.effective()["bridge_enabled"])})
 
     def save_bridge(args):
-        values = args.get("values") if isinstance(args.get("values"), dict) else {}
-        store.update({"bridge_enabled": values.get("bridge") is True})
+        store.update({"bridge_enabled": _values(args).get("bridge") is True})
         return _ok()
 
-    return {"find_printers": find_printers, "use_printer": use_printer, "check_printer": check_printer,
-            "bridge_values": bridge_values, "save_bridge": save_bridge}
+    return {"connection_values": connection_values, "save_connection": save_connection,
+            "account_values": account_values, "sign_in": sign_in, "find_printers": find_printers,
+            "use_printer": use_printer, "check_printer": check_printer, "bridge_values": bridge_values,
+            "save_bridge": save_bridge}
