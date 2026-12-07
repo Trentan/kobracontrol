@@ -1327,22 +1327,26 @@ class SyncCloud(PluginCase):
         plugin.sync_cloud(svc)
         self.assertIsNone(svc.cloud)
 
-    def test_turned_on_asks_about_each_cloud_host(self):
+    def test_turned_on_asks_about_each_cloud_host_without_a_dns_lookup(self):
+        """Neon review #5: the hosts were asked about with socket.getaddrinfo on the UI thread, a real DNS lookup of
+        each cloud host there (OrcaSlicer froze while the resolver waited). The audited urllib.Request event for
+        https://<host> asks the same way, with no network I/O, and matches the load-time grant."""
         plugin.get_store().update({"cloud_enabled": True})
-        made, looked = [], []
+        made, asked = [], []
         self.patch(cloud, "Account", lambda path, log: made.append(path) or "account")
+        self.patch(plugin.socket, "getaddrinfo", mock.Mock(side_effect=AssertionError("a DNS lookup on the UI thread")))
 
-        def lookup(host, port):
-            looked.append((host, port))
-            if host == cloud.MQTT_HOST:
-                raise PermissionError("refused in OrcaSlicer's dialog")
-        self.patch(plugin.socket, "getaddrinfo", lookup)
+        def audit(event, *args):
+            if event == "urllib.Request":
+                asked.append(args[0])
+                if args[0] == "https://" + cloud.MQTT_HOST:
+                    raise PermissionError("refused in OrcaSlicer's dialog")
+        self.patch(plugin.sys, "audit", audit)
         svc = types.SimpleNamespace(cloud=None)
         plugin.sync_cloud(svc, ask=True)
         self.assertEqual(svc.cloud, "account")
         self.assertEqual(made, [os.path.join(self.storage, cloud.TOKEN_FILE)])
-        self.assertEqual([h for h, _ in looked], list(plugin.cloud_hosts()))
-        self.assertEqual({p for _, p in looked}, {443})
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
         self.assertTrue(self.logged("network access to %s" % cloud.MQTT_HOST))
         plugin.sync_cloud(svc, ask=True)   # already signed in: not asked again
         self.assertEqual(len(made), 1)

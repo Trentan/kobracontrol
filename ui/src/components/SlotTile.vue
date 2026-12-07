@@ -235,7 +235,7 @@ function fitList() {
 
     <!-- The OrcaSlicer preset on one line: its label, then the name, which is Change's trigger (OuiPresetMatch inline). -->
     <div v-if="match && !editing" class="sl-match" :data-match="key" @click="placeList">
-      <span class="oui-label sl-match-title" :title="match.name || undefined">{{ t('match.title') }}</span>
+      <span class="oui-label sl-match-title" :title="shown(match.name) || undefined">{{ t('match.title') }}</span>
       <OuiPresetMatch inline :name="shown(match.name)" :confident="match.confident" :remembered="match.source === 'remembered' && !!match.remembered_key"
                       :candidates="candidates" :labels="matchLabels" :busy="s.matchBusy" @pick="pickShown" />
     </div>

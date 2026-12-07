@@ -384,4 +384,5 @@ TEXT = {
     "Spooler's stock list holds no spools list.": 'Spooler 的库存列表中没有耗材列表。',
     "Spooler's stock list may be out of date.": 'Spooler 的库存列表可能已过期。',
     "Spooler's stock list is unreadable.": '无法读取 Spooler 的库存列表。',
+    "Anycubic Cloud closed the printer's session right after it opened": 'Anycubic Cloud 在打开打印机会话后立即将其关闭',
 }

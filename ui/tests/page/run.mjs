@@ -1627,9 +1627,13 @@ test('stock table: thumbnails stay small and nothing overlaps, with many spools,
     }
     const rows = qa('tbody tr', wrap).slice(0, 6).map(tr => tr.getBoundingClientRect().height);
     assert(Math.max(...rows) < 90, 'compact rows at ' + (width || 'wide') + ': ' + rows.join(','));
-    const panel = wrap.closest('.oui-panel').getBoundingClientRect();
-    assert(panel.height <= innerHeight - 100, 'the list is no taller than the window under the bars: ' + panel.height + ' of ' + innerHeight);
-    assert(wrap.scrollHeight > wrap.clientHeight, 'many spools scroll inside');
+    // Neon review #15: one scroll owner. The list grows with its spools and the page scrolls; the list never scrolls
+    // up and down inside a page that scrolls too (two scrollbars, nested).
+    assert(wrap.scrollHeight <= wrap.clientHeight + 1, 'the list does not scroll inside: ' + wrap.scrollHeight + ' > ' + wrap.clientHeight);
+    const pageEl = wrap.closest('.oui-page');
+    const scrollsY = el => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
+    const nested = qa('*', pageEl).filter(scrollsY);
+    assert(!nested.length, 'no vertical scroller inside the Stock page: ' + nested.map(e => e.className).join(' | '));
     assert(document.documentElement.scrollWidth <= innerWidth, 'the page does not scroll sideways at ' + (width || 'wide'));
   }
   style.remove();

@@ -4,6 +4,19 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sync to project sets every slot's colour even when OrcaSlicer refuses the tool call for it.** The colours now go through the slot colour setting instead. Shared Orca UI foundation 5.22.5, which also brings fixes to filament matching, the setup guide and the Device tab page.
+- **A request from the page in the Device tab that fails is reported as failed.** Before, it was answered as if it had worked.
+- **Anycubic Cloud uploads go only to Anycubic's storage.** An upload address pointing anywhere else is refused before any of the file is sent.
+- **A jog with an impossible distance is refused.** An infinite distance was turned into a full-length move.
+- **Turning on Anycubic Cloud no longer freezes OrcaSlicer while it looks up the cloud addresses.** OrcaSlicer still asks you about each one.
+- **IPv6 printer addresses and cloud printers are asked for correctly when OrcaSlicer loads.** Before, an IPv6 address was asked for in a form OrcaSlicer couldn't use, and a cloud printer was asked for as if it were on your network.
+- **An Anycubic Cloud printer that drops its session right after connecting is no longer shown as connected**, and its session is closed when the first status read fails.
+- **Slot cards show clean preset names, also in their tooltip.** Two presets with the same name are told apart by their printer, or by "(Spooler)", instead of showing OrcaSlicer's internal name.
+- **The Stock tab scrolls as one page.** The spool list scrolled inside a page that scrolled too.
+- **Turning the upload bridge off while it was restarting no longer leaves it running.**
+
 ## [0.25.4] - 2026-12-07
 
 ### Fixed
