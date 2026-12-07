@@ -369,6 +369,16 @@ class Apply(unittest.TestCase):
         self.assertEqual(host.commits, [(1, "A", {}), (2, "B", {})])   # no filament_colour tried in a transaction after
         self.assertTrue(any("colour of filament 1 refused" in line for line in logs))
 
+    def test_refused_tools_colour_still_set_through_set_slot_color(self):
+        """ui-foundation 5.22.4 (U1 finding H4): with plugin tools not allowed, Sync to project dropped every colour
+        though set_slot_color was there. Kobra's vendored projectsync now falls back to it: the colours are kept."""
+        seen = []
+        host = _Host(tools=_Tools(refuse_colour=True), slot_color=lambda n, colours: seen.append((n, colours)))
+        done, problems, _ = self.run_apply(host, [_step(1, "A", "#FF0000"), _step(2, "B", "#0000FF")], count=2)
+        self.assertEqual(seen, [(1, ["#FF0000"]), (2, ["#0000FF"])])
+        self.assertEqual(problems, [])
+        self.assertEqual(done, [[1, "A"], [2, "B"]])
+
     def test_colour_in_the_transaction(self):
         host = _Host()
         done, problems, _ = self.run_apply(host, [_step(1, "A", "#FF0000")], count=1)

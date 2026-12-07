@@ -91,6 +91,19 @@ class DeviceTab(test_plugin.Base):
         for part in ("default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'"):
             self.assertIn(part, csp)
 
+    def test_a_message_whose_handler_fails_is_answered_as_failed(self):
+        """ui-foundation 5.22.5 (pagehost): a message whose handler raised was answered 204, so the Device tab's page
+        took it as delivered and waited for a reply that never came. Kobra's bridge now answers 500."""
+        real = plugin.KobraControlPage.handle
+
+        def handle(page, data, browser=False):
+            if isinstance(data, dict) and data.get("type") == "boom":
+                raise RuntimeError("a bug in the handler")
+            return real(page, data, browser=browser)
+        with mock.patch.object(plugin.KobraControlPage, "handle", handle):
+            status, data, _ = self.request("POST", "/orca/message", {"type": "boom", "id": 7})
+        self.assertEqual((status, json.loads(data)), (500, {"error": "failed"}))
+
     def test_hello_connects_and_the_reply_reaches_only_this_page(self):
         self.send({"type": "hello", "id": 1})
         reply = self.reply(1)
