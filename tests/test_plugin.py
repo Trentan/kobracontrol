@@ -330,6 +330,20 @@ class Registration(unittest.TestCase):
         page.on_message({"type": "save_settings", "id": 2, "settings": {}})
         self.assertEqual(svc.calls, [("ask", "127.0.0.1"), ("set_target", "127.0.0.1")])
 
+    def test_save_and_hello_ask_for_the_settings_address(self):
+        """Neon review #3: a printer address typed in Settings (one printer, no saved printers) was never asked for on
+        Save, so its connection was refused until a restart declared it at load."""
+        svc = FakeSvc()
+        page = self.page_with(svc)
+        with mock.patch.object(plugin.locate, "lan_address", return_value=True):
+            page.on_message({"type": "save_settings", "id": 1, "settings": {"host": "192.168.1.60"}})
+            self.assertIn(("ask", "192.168.1.60"), svc.calls)
+            self.assertLess(svc.calls.index(("ask", "192.168.1.60")), [c[0] for c in svc.calls].index("set_target"))
+            plugin._granted.discard("192.168.1.60")
+            svc.calls.clear()
+            page.on_message({"type": "hello", "id": 2})
+            self.assertIn(("ask", "192.168.1.60"), svc.calls)
+
     def test_refused_address_is_asked_again_only_on_a_user_action(self):
         """A No in OrcaSlicer's dialog is not followed by another dialog on every hello or selection change; Save
         and connecting the Device tab ask again."""
@@ -459,6 +473,22 @@ class StorageRefusedAtRegister(unittest.TestCase):
         network = self._register(package)
         self.assertIn("http://192.168.1.9", network)
         self.assertIn("http://127.0.0.1", network)
+
+    def test_a_new_install_before_its_folder_exists(self):
+        """Neon review #6: OrcaSlicer makes plugin_data/<key> on the first plugin.storage() answer, which
+        register_capabilities can't get. A new install found no folder, so it never offered the guide and joined the
+        mesh with no data folder for the whole session. The folder is derived without requiring it to exist."""
+        package = os.path.join(self.data, "orca_plugins", "kobracontrol-0.25.4-py3-none-any.whl", "__whl_extracted__",
+                               "kobracontrol", "kobracontrol", "plugin.py")
+        folder = os.path.join(self.data, "orca_plugins", "plugin_data", "kobracontrol-0.25.4-py3-none-any")
+        self.assertEqual(plugin.storage_from_package(package), folder)
+        saved = (plugin._fresh, plugin._mesh)
+        self.addCleanup(lambda: (setattr(plugin, "_fresh", saved[0]), setattr(plugin, "_mesh", saved[1])))
+        self.addCleanup(plugin.leave_mesh)
+        self._register(package)
+        self.assertTrue(plugin._fresh)
+        self.assertEqual(plugin._mesh.root, self.data)
+        self.assertFalse(os.path.exists(os.path.join(folder, "settings.json")))   # nothing written before a save
 
     def test_no_folder_known_still_loads(self):
         network = self._register(os.path.join(self.data, "elsewhere", "kobracontrol", "plugin.py"))

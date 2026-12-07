@@ -1070,6 +1070,27 @@ class ServiceSpoolman(unittest.TestCase):
         self.assertEqual(out, {"bindings": {"0": 2}})
         self.assertEqual(FakeSm.calls, [(2, "Anycubic Kobra X S1"), (1, "")])
 
+    def test_a_failed_bind_keeps_a_bind_made_meanwhile(self):
+        """Neon review #11: a refused bind put back the whole links dict it saw first, wiping another slot's link made
+        while it waited on Spoolman. Only its own slot is put back."""
+        FakeSm.spools_data = [raw_spool(1), raw_spool(2), raw_spool(3, location="Anycubic Kobra X S1")]
+        with self.bound():
+            self.svc.cmd_spools()
+        real = FakeSm.set_location
+
+        def set_location(this, sid, loc):
+            if sid == 1:   # while slot 0's bind waits on Spoolman, slot 1 is linked; then Spoolman refuses slot 0's
+                FakeSm.set_location = real
+                with self.bound():
+                    self.svc.cmd_bind(1, 2)
+                raise sm.SpoolmanError("Spoolman said HTTP 500", "rejected")
+            return real(this, sid, loc)
+        FakeSm.set_location = set_location
+        self.addCleanup(setattr, FakeSm, "set_location", real)
+        with self.assertRaises(sm.SpoolmanError), self.bound():
+            self.svc.cmd_bind(0, 1)
+        self.assertEqual(self.svc.bindings, {0: 3, 1: 2})
+
     def test_failed_bind_for_an_older_selection_leaves_the_links_alone(self):
         FakeSm.spools_data = [raw_spool(2)]
         with self.bound():

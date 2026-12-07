@@ -142,7 +142,7 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
           <template v-if="s.camReason === 'no_ffmpeg' || noFfmpeg" #status><OuiStatus state="warn">{{ t('camset.noFfmpeg') }}</OuiStatus></template>
           <OuiFormRow :label="t('camset.default')" for="c-cam"><ToggleSwitch v-model="form.camera" input-id="c-cam" data-test="cam-default" /></OuiFormRow>
           <OuiFormRow :label="t('camset.ffmpeg')" for="c-ffmpeg" :hint="t('camset.ffmpegHelp')">
-            <InputText id="c-ffmpeg" v-model="form.ffmpeg" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('camset.ffmpegPh')" @keydown.enter="onEnter" />
+            <InputText id="c-ffmpeg" v-model="form.ffmpeg" :disabled="deviceTab" :title="deviceTab ? t('devicetab.tabOnly') : undefined" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('camset.ffmpegPh')" @keydown.enter="onEnter" />
           </OuiFormRow>
         </OuiFormSection>
       </div>

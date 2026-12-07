@@ -374,4 +374,14 @@ TEXT = {
     'Turn on LAN mode on the printer first (Settings > Network > LAN mode). This takes a minute.': '请先在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。这需要一分钟。',
     "Type the printer's address as four numbers, like 192.168.1.50.": '请以四个数字的形式输入打印机地址，例如 192.168.1.50。',
     'Welcome': '欢迎',
+    # Spooler's stock list, as the Stock tab says it
+    "Waiting for Spooler's stock list…": '正在等待 Spooler 的库存列表…',
+    "Spooler's stock list has a format Kobra Control doesn't read.": 'Spooler 的库存列表格式无法被 Kobra Control 读取。',
+    "Spooler's stock list doesn't say where it came from.": 'Spooler 的库存列表未说明其来源。',
+    "Spooler's stock list is from an earlier run; waiting for a new one.": 'Spooler 的库存列表来自上一次运行；正在等待新的列表。',
+    "Spooler's spool source isn't Spoolman, so it has no stock to share.": 'Spooler 的耗材来源不是 Spoolman，因此没有可共享的库存。',
+    "Spooler couldn't read Spoolman: %s": 'Spooler 无法读取 Spoolman：%s',
+    "Spooler's stock list holds no spools list.": 'Spooler 的库存列表中没有耗材列表。',
+    "Spooler's stock list may be out of date.": 'Spooler 的库存列表可能已过期。',
+    "Spooler's stock list is unreadable.": '无法读取 Spooler 的库存列表。',
 }

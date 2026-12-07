@@ -43,6 +43,17 @@ def _fail(text, **data):
     return {"ok": False, "text": text, "data": data}
 
 
+def chosen_host(args):
+    """The address use_printer saves: the picked item's, else the typed one; "" when it is not four numbers."""
+    item = args.get("item") if isinstance(args.get("item"), dict) else {}
+    host = str(item.get("id") or args.get("typed") or "").strip()
+    try:
+        ipaddress.IPv4Address(host)
+    except ValueError:
+        return ""
+    return host
+
+
 def actions(store, search=None, check=None, on_saved=None):
     """{name: function(args) -> {"ok", "text", "data"}} for spec(). store: settings.Store; search() -> [(ip, headers)]
     (locate.search); check(host) -> [(label, ok, detail)]; on_saved(): the printer address changed."""
@@ -56,11 +67,8 @@ def actions(store, search=None, check=None, on_saved=None):
                    items=items)
 
     def use_printer(args):
-        item = args.get("item") if isinstance(args.get("item"), dict) else {}
-        host = str(item.get("id") or args.get("typed") or "").strip()
-        try:
-            ipaddress.IPv4Address(host)
-        except ValueError:
+        host = chosen_host(args)
+        if not host:
             return _fail(tr("Type the printer's address as four numbers, like 192.168.1.50."))
         store.update({"host": host})
         if on_saved:

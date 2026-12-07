@@ -42,7 +42,7 @@ import time
 import urllib.parse
 
 import filelock
-from i18n import lazy
+from i18n import lazy, tr
 
 SCHEMA = "orca-plugin-presence"
 VERSION = 1
@@ -200,39 +200,39 @@ def parse_stock(doc, presence, now=None):
     """The stock list Spooler published, checked against its running presence.
 
     {"state": "ok" | "stale" | "missing" | "error" | "mismatch", "code", "text", "rows", "key", "ts", "origin", ...}
-    "code" names the reason (the page shows its own text for it, in the page's language); "text" stays English.
+    "code" names the reason; "text" says it in the plugin's language.
     "key" names the Spooler run and Spoolman source the rows come from; an assignment made from a list
     with another key is refused. "mismatch": the file is from an earlier Spooler run or source.
     """
     now = time.time() if now is None else now
-    out = {"state": "missing", "code": "waiting", "text": "Waiting for Spooler's stock list…", "rows": [], "key": "",
+    out = {"state": "missing", "code": "waiting", "text": tr("Waiting for Spooler's stock list…"), "rows": [], "key": "",
            "ts": None, "origin": "", "source": "", "low_stock_grams": None}
     if doc is None:
         return out
     if doc.get("schema") != STOCK_SCHEMA or doc.get("version") != STOCK_VERSION:
-        return {**out, "state": "error", "code": "format", "text": "Spooler's stock list has a format Kobra Control doesn't read."}
+        return {**out, "state": "error", "code": "format", "text": tr("Spooler's stock list has a format Kobra Control doesn't read.")}
     origin = doc.get("origin") if isinstance(doc.get("origin"), dict) else {}
     gen, session = origin.get("gen"), doc.get("session")
     if not isinstance(gen, int) or isinstance(gen, bool) or not isinstance(session, str) or not session:
-        return {**out, "state": "error", "code": "no_origin", "text": "Spooler's stock list doesn't say where it came from."}
+        return {**out, "state": "error", "code": "no_origin", "text": tr("Spooler's stock list doesn't say where it came from.")}
     out.update(origin=normalize_origin(origin.get("url")), source=_text(origin.get("source")),
                ts=_num(doc.get("ts")), low_stock_grams=_num(doc.get("low_stock_grams")))
     if (presence or {}).get("session") != session:
-        return {**out, "state": "mismatch", "code": "earlier_run", "text": "Spooler's stock list is from an earlier run; waiting for a new one."}
+        return {**out, "state": "mismatch", "code": "earlier_run", "text": tr("Spooler's stock list is from an earlier run; waiting for a new one.")}
     out["key"] = "%s:%d" % (session, gen)
     if out["source"] != "spoolman":
-        return {**out, "key": "", "state": "error", "code": "not_spoolman", "text": "Spooler's spool source isn't Spoolman, so it has no stock to share."}
+        return {**out, "key": "", "state": "error", "code": "not_spoolman", "text": tr("Spooler's spool source isn't Spoolman, so it has no stock to share.")}
     if doc.get("error"):
         return {**out, "state": "error", "code": "spoolman_error", "detail": _text(doc.get("error")),
-                "text": "Spooler couldn't read Spoolman: %s" % _text(doc.get("error"))}
+                "text": tr("Spooler couldn't read Spoolman: %s") % _text(doc.get("error"))}
     spools = doc.get("spools")
     if not isinstance(spools, list):
-        return {**out, "key": "", "state": "error", "code": "no_list", "text": "Spooler's stock list holds no spools list."}
+        return {**out, "key": "", "state": "error", "code": "no_list", "text": tr("Spooler's stock list holds no spools list.")}
     rows = [r for r in (_row(s) for s in spools[:STOCK_MAX]) if r]
     out["rows"] = rows
     age = None if out["ts"] is None else now - out["ts"]
     if age is None or age > STOCK_STALE or age < -FUTURE_SLACK:
-        out.update(state="stale", code="stale", text="Spooler's stock list may be out of date.")
+        out.update(state="stale", code="stale", text=tr("Spooler's stock list may be out of date."))
     else:
         out.update(state="ok", code="ok", text="")
     return out
@@ -405,7 +405,7 @@ class SpoolerLink:
         if state == "active" and provides.get("stock") != STOCK_VERSION:
             state, detail = "incompatible", "stock list version %r" % (provides.get("stock"),)
         books = provides.get("books") if state == "active" else None
-        return {"state": state, "text": STATE_TEXT[state], "detail": detail,
+        return {"state": state, "text": tr(STATE_TEXT[state]), "detail": detail,
                 "version": _text((doc or {}).get("plugin_version")),
                 # Printer kinds whose filament use Spooler itself books in Spoolman, when its presence says so.
                 # Spooler 0.26 never books an Anycubic printer (its Kobra link reads slots only, no print state),
@@ -422,5 +422,5 @@ class SpoolerLink:
             return peer, {**parse_stock(None, None), "state": "unavailable", "code": "unavailable", "text": peer["text"]}
         doc, problem = read_json(peer_file(self.root, SPOOLER, STOCK_FILE))
         if doc is None and problem != "missing":
-            return peer, {**parse_stock(None, None), "state": "error", "code": "unreadable", "text": "Spooler's stock list is unreadable."}
+            return peer, {**parse_stock(None, None), "state": "error", "code": "unreadable", "text": tr("Spooler's stock list is unreadable.")}
         return peer, parse_stock(doc, peer, self.clock())

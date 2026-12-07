@@ -11,5 +11,6 @@ export const PRINT_DATA = {
   trays: {'0': 4, '2': 5},
   options: [{key: 'auto_leveling', on: true, lock: ''}, {key: 'vibration_compensation', on: true, lock: ''},
     {key: 'flow_calibration', on: false, lock: 'setting'}, {key: 'timelapse', on: false, lock: 'unsupported'}],
+  colour_far: ['0:5', '0:6', '0:7', '2:4', '2:6', '2:7'],   // printsetup.colour_far for these colours
   auto_feed: true, remember: true,
 };

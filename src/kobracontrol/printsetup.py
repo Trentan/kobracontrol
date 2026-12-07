@@ -345,8 +345,16 @@ def page_slots(data, links):
     return out
 
 
+def colour_far(filaments, slots):
+    """["<filament index>:<tray>", ...]: the pairs whose colours differ (check()'s "colour" hint), so the dialog's page
+    shows the plugin's own verdict (filmatch.delta_e) instead of measuring colours itself."""
+    return ["%d:%d" % (f["index"], ace.tray_id(s)) for f in filaments for s in slots
+            if colour_distance(f["colour"], s["color"]) > COLOUR_FAR]
+
+
 def page_data(printer, job, filaments, data, links, trays, options, auto_feed, remember_on):
     return {"printer": printer, "job": job, "filaments": filaments, "slots": page_slots(data, links),
+            "colour_far": colour_far(filaments, data["slots"]),
             "trays": {str(k): v for k, v in trays.items()}, "options": options, "auto_feed": auto_feed,
             "remember": bool(remember_on)}
 

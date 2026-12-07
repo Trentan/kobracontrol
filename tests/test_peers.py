@@ -109,6 +109,40 @@ class StockParseTests(unittest.TestCase):
         self.assertEqual(peers.parse_stock(stock_doc(error="HTTP 500"), {"session": "s1"}, NOW)["detail"], "HTTP 500")
 
 
+class StockTextTranslated(unittest.TestCase):
+    """Neon review #8: Spooler's state and the stock list's reason stayed English on a page in another language."""
+
+    def setUp(self):
+        import i18n
+        self.i18n = i18n
+        self.addCleanup(i18n.set_language, "en")
+
+    def texts(self):
+        other = stock_doc()
+        other["origin"]["source"] = "bambu"
+        docs = [None, {**stock_doc(), "version": 9}, stock_doc(session="old"), other, stock_doc(error="HTTP 500"),
+                {**stock_doc(), "spools": "x"}, stock_doc(ts=NOW - peers.STOCK_STALE - 1)]
+        out = [peers.parse_stock(doc, {"session": "s1"}, NOW)["text"] for doc in docs]
+        root = Root(self)
+        link = peers.SpoolerLink(root.path, log=lambda m: None, clock=lambda: NOW)
+        out.append(link.spooler()["text"])   # absent
+        out.append(link.stock()[1]["text"])   # unavailable: the peer's text
+        root.write(peers.PRESENCE_FILE, spooler_presence())
+        root.write(peers.STOCK_FILE, "{broken")
+        out.append(link.stock()[1]["text"])   # unreadable
+        return out
+
+    def test_every_state_and_reason_text_follows_the_language(self):
+        english = self.texts()
+        self.assertTrue(all(english))
+        for lang in ("pt-BR", "es", "de", "zh-CN", "pl"):
+            self.i18n.set_language(lang)
+            with self.subTest(lang=lang):
+                self.assertEqual([t for t, en in zip(self.texts(), english) if t == en], [])
+        self.i18n.set_language("pt-BR")
+        self.assertIn("HTTP 500", self.texts()[4])
+
+
 class PresenceFileTests(unittest.TestCase):
     def test_start_publishes_wants_and_stop_says_stopped(self):
         root = Root(self)

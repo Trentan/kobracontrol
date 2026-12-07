@@ -226,6 +226,19 @@ def _finite(value):
         raise ValueError(tr("not a number"))
     return number
 
+def _undo_bind(now, was, slot, spool_id):
+    """The links after a refused bind of spool_id to slot: its own change put back, any link made meanwhile kept."""
+    out = dict(now)
+    if out.get(slot) == spool_id:
+        del out[slot]
+        if slot in was and was[slot] not in out.values():
+            out[slot] = was[slot]
+    for g, s in was.items():   # the slot the spool was moved off, unless something else took it meanwhile
+        if s == spool_id and g != slot and g not in out and spool_id not in out.values():
+            out[g] = s
+    return out
+
+
 class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
     def __init__(self, publish, log=print, cert_dir="", tls=None, http_port=18910, mqtt_port=9883,
                  fetch=kobra.fetch_credentials, ledger_path=None, spools_path=None, camera_factory=camera.Camera, relay_factory=camera.Relay,
@@ -1502,7 +1515,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         except BaseException:
             with self.lock:
                 if current and (gen is None or gen == self.generation):
-                    self.bindings = was
+                    self.bindings = _undo_bind(self.bindings, was, slot, spool_id)
             raise
         finally:
             with self.lock:
