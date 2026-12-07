@@ -6,7 +6,9 @@ import { camera, cameraOff, settings } from '@orca-plugins/ui-foundation/src/ico
 import * as bridge from '../core/bridge';
 import { s, openSettings, controlsOff, link, printerName, noFfmpeg, requirement } from '../app/store';
 import { t } from '../core/i18n';
+import type { MessageKey } from '../core/messages';
 import { Player } from '../core/player';
+import { CloudCamera, type CloudCamError, type CloudCamState } from '../core/cloudCamera';
 
 // The picture's shape (the widget's setting): the card hugs that box at any widget width, the picture is shown whole in it.
 const props = withDefaults(defineProps<{ config?: { aspect?: string } }>(), { config: () => ({}) });
@@ -48,9 +50,29 @@ const msg = computed(() => {
   if (s.camReason === 'no_stream') return t('cam.reason.no_stream');
   return t('cam.reason.failed', { error: s.camError });
 });
-// Over Anycubic Cloud there is no camera to show yet: a plain note, not an error (the printer is fine). The seam for a
-// cloud camera: once the plugin streams one, this card drops the note and shows it like the LAN one.
+// Over Anycubic Cloud the page plays the camera itself (core/cloudCamera.ts): the plugin only hands over a ticket and
+// the player, so no lease, no ffmpeg and no stream from the plugin.
 const onCloud = computed(() => s.status?.transport === 'cloud');
+const cvid = ref<HTMLVideoElement | null>(null);
+const cloudState = ref<CloudCamState>('off');
+const cloudError = ref<CloudCamError | ''>('');
+const cloudDetail = ref('');
+const cloudCam = new CloudCamera(() => cvid.value, {
+  sdk: part => bridge.command('cloud_camera_sdk', { part }),
+  ticket: () => bridge.command('cloud_camera'),
+}, (state, error, detail) => { cloudState.value = state; cloudError.value = error ?? ''; cloudDetail.value = detail ?? ''; });
+const CLOUD_WHY: Record<CloudCamError, MessageKey> = {
+  unsupported: 'cam.cloud.unsupported', linux: 'cam.cloud.linux', none: 'cam.cloud.none', kvs: 'cam.cloud.kvs', sdk: 'cam.cloud.sdk',
+  ticket: 'cam.cloud.ticket', join: 'cam.cloud.join', timeout: 'cam.cloud.timeout', left: 'cam.cloud.left', network: 'cam.cloud.network',
+  expired: 'cam.cloud.expired',
+};
+const cloudMsg = computed(() => (cloudError.value ? t(CLOUD_WHY[cloudError.value], { error: cloudDetail.value }) : t('cam.cloud.connecting')));
+const cloudStart = () => { void cloudCam.start(); };
+const cloudStop = () => { void cloudCam.stop(); };
+// Another printer, or this one off the cloud: whatever played is left.
+watch([onCloud, printerName], () => { if (cloudState.value !== 'off') cloudStop(); });
+watch(() => s.status?.cloud_video?.n, n => { const r = s.status?.cloud_video; if (n && r) cloudCam.report(r); });
+onBeforeUnmount(() => { if (cloudState.value !== 'off') cloudStop(); });
 // No ffmpeg: the camera can't run at all, so it shows as off with that one reason (the plugin does not start it).
 const off = computed(() => noFfmpeg.value || (link.value !== 'connected' && !s.camOn));
 // While a re-check runs the last answer stands; say it is being looked at again rather than only "missing".
@@ -67,13 +89,30 @@ const alt = computed(() => t('cam.alt', { printer: printerName.value }));
   <OuiPanel class="cam-card" :icon="camera" tone="sky" flush aria-labelledby="cam-h">
     <template #title><span id="cam-h">{{ t('cam.title') }}</span></template>
     <template #actions>
+      <Button v-if="onCloud && cloudState !== 'off'" severity="secondary" size="small" :label="t('cam.stop')" data-focus-key="camera" data-test="camera" @click="cloudStop"><template #icon><OuiIcon :icon="cameraOff" :size="14" /></template></Button>
       <Button v-if="shown && !onCloud" severity="secondary" size="small" :label="t('cam.stop')" data-focus-key="camera" data-test="camera" @click="toggle"><template #icon><OuiIcon :icon="cameraOff" :size="14" /></template></Button>
       <OuiWidgetMaximize />
     </template>
     <!-- The same reason as every other control: the page shows one connection state. -->
-    <OuiEmpty v-if="onCloud" compact :icon="cameraOff" :title="t('cam.lanOnly')">
-      <span data-test="cam-lan-only">{{ t('cam.lanOnlyHint') }}</span>
-    </OuiEmpty>
+    <template v-if="onCloud">
+      <OuiEmpty v-if="cloudState === 'off' && link !== 'connected'" compact state="offline" :icon="cameraOff" :title="t('cam.unavailable')">
+        <span data-test="cam-why">{{ controlsOff || t('reason.waiting') }}</span>
+      </OuiEmpty>
+      <OuiCamera v-else-if="cloudState === 'off'" fit="contain" state="off" :style="shape" :alt="alt" :title="t('cam.offTitle')" :text="t('cam.cloud.offHint')">
+        <template #actions><Button severity="secondary" size="small" :label="t('cam.start')" data-focus-key="camera" data-test="camera" @click="cloudStart"><template #icon><OuiIcon :icon="camera" :size="14" /></template></Button></template>
+      </OuiCamera>
+      <OuiCamera v-else class="cam-view" fit="contain" state="live" :style="shape" :alt="alt" data-cloud-cam>
+        <template #picture>
+          <video ref="cvid" class="oui-camera-picture" :class="{ 'cam-hidden': cloudState !== 'live' }" muted autoplay playsinline disablepictureinpicture data-test="cam-video" :aria-label="alt"></video>
+          <OuiEmpty v-if="cloudState !== 'live'" class="cam-empty" :state="cloudState === 'error' ? 'error' : 'loading'" :icon="cameraOff" :title="cloudMsg" role="status" :data-reason="cloudError">
+            <template v-if="cloudState === 'error' && !['unsupported', 'linux', 'none', 'kvs'].includes(cloudError)" #actions>
+              <Button size="small" severity="secondary" :label="t('cam.start')" data-test="cam-retry" @click="cloudStart"><template #icon><OuiIcon :icon="camera" :size="14" /></template></Button>
+            </template>
+          </OuiEmpty>
+        </template>
+        <template v-if="cloudState === 'live'" #overlay><span class="oui-chip">{{ t('cam.live') }}</span></template>
+      </OuiCamera>
+    </template>
     <OuiEmpty v-else-if="off" compact :state="noFfmpeg ? 'empty' : 'offline'" :icon="cameraOff" :title="t('cam.unavailable')">
       <span data-test="cam-why">{{ why }}</span>
       <template v-if="noFfmpeg" #actions><Button size="small" severity="secondary" text :label="t('cam.ffmpegSettings')" data-test="cam-req" @click="openSettings('needs-h')" /></template>

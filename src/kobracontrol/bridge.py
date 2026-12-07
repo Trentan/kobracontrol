@@ -52,6 +52,13 @@ VERSION = {"api": "0.1", "server": "1.0.0", "text": "OctoPrint 1.0.0 (Kobra Cont
 CHUNK = 64 * 1024
 STALE_PART_S = 3600.0          # an upload's temp file older than this was left by a crash
 CONNECTIONS_MAX = 8            # the page's long poll holds one; OrcaSlicer's requests and a reload the others
+# The cloud camera (cloud_camera.py): the Agora SDK in the page reaches Agora's access points and edge gateways (any port)
+# over HTTPS and WSS. The picture itself is WebRTC, which CSP does not govern. ponytail: patched here, not in the
+# foundation's pagehost.py (a copy kept equal to it); move it there as a PageHost option if U1 Control needs it too.
+CLOUD_CAMERA_CONNECT = " ".join("%s://*.%s:*" % (scheme, domain) for domain in ("agora.io", "sd-rtn.com", "rtesvc.com", "rtnsvc.com")
+                                for scheme in ("https", "wss"))
+if CLOUD_CAMERA_CONNECT not in pagehost.CSP:   # tests/test_cloud_camera.py checks it took
+    pagehost.CSP = pagehost.CSP.replace("connect-src 'self'", "connect-src 'self' " + CLOUD_CAMERA_CONNECT, 1)
 
 
 class Refused(Exception):

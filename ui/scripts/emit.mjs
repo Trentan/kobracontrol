@@ -27,3 +27,8 @@ for (const name of ['filmatch', 'projectsync', 'pagehost', 'mesh', 'wizard']) {
   const text = await readFile(new URL(`../node_modules/@orca-plugins/ui-foundation/python/${from}.py`, import.meta.url), 'utf8');
   await writeFile(new URL(`../../src/kobracontrol/${name}.py`, import.meta.url), text.replace(/\r\n/g, '\n'));
 }
+// The Agora Web SDK for the cloud camera (agora-rtc-sdk-ng, MIT), unmodified: the wheel ships it beside app.html and the
+// page asks the plugin for it on its first cloud camera start (src/kobracontrol/cloud_camera.py), so the page stays small.
+const sdk = await readFile(new URL('../node_modules/agora-rtc-sdk-ng/AgoraRTC_N-production.min.js', import.meta.url), 'utf8');
+if (!sdk.includes('Copyright AgoraInc.')) throw new Error('agora-rtc-sdk-ng: copyright header missing');
+await writeFile(new URL('../../src/kobracontrol/ui/agora-rtc.min.js', import.meta.url), sdk.replace(/\r\n/g, '\n'));

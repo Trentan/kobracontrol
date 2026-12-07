@@ -406,4 +406,5 @@ TEXT = {
     "Reach the printer": "连接打印机的方式",
     "The printers in LAN mode on this network and, when signed in, your Anycubic account's printers are listed. Pick yours, or type its address.": "列出此网络中处于局域网模式的打印机，以及登录后你 Anycubic 账户中的打印机。选择你的打印机，或输入其地址。",
     "Token (optional)": "令牌（可选）",
+    'Anycubic Cloud sent no camera channel for this printer': 'Anycubic Cloud 未发送此打印机的摄像头频道',
 }

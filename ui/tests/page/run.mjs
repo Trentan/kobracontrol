@@ -2773,18 +2773,18 @@ test('printers: edit name and address (errors inline), a cloud printer keeps its
   const c = last('save_settings');
   eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
-test('anycubic cloud: the dashboard says what the cloud gives; controls during a print once confirmed, no moves, camera or LAN-only actions; Pause and Resume ask first', `
+test('anycubic cloud: the dashboard says what the cloud gives; controls during a print once confirmed, no moves or LAN-only actions; Pause and Resume ask first', `
   await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: true, feed: false, dry: true, print: false},
     profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
   const banner = text(byTest('cloud-banner'));
   assert(banner.includes('Status, loading and unloading filament, slot editing, printing, the files on the printer and its USB stick, and the light (experimental)')
     && banner.includes('Temperatures, the fan, the speed and ACE drying are off over the cloud until they are confirmed on a real printer')
-    && banner.includes('moves, heating and the camera') && banner.includes('LAN mode'),
+    && banner.includes('moves and heating') && !banner.includes('camera') && banner.includes('LAN mode'),
     'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
-  eq([byTest('camera'), q('input#light')], [null, null], 'no camera stop and no light switch claiming a state');
+  eq(q('input#light'), null, 'no light switch claiming a state');
   // the same dashboard as a LAN printer: what the cloud has no order for stays, off, saying why
   assert(q('[data-move="x+"]').disabled && q('[data-move="x+"]').title === 'Not available over Anycubic Cloud', 'moves shown, off: ' + q('[data-move="x+"]').title);
   assert(byTest('rename').disabled && byTest('rename').title === 'Not available over Anycubic Cloud', 'Rename shown, off');
@@ -2799,12 +2799,9 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
   await until(() => cmds('set_light').length === 2, 'light off sent');
   eq(cmds('set_light').map(m => m.args), [{on: true}, {on: false}], 'two buttons, one order each');
   assert(q('input#auto-0') && q('[data-dry-start="0"]') && !q('[data-dry-start="0"]').disabled, 'auto-feed and drying go through the cloud, drying while it prints too');
-  const cam = byTest('cam-lan-only');
-  const empty = cam && cam.closest('.oui-empty');
-  assert(empty && text(empty).includes('The camera works only in LAN mode.') && text(cam).includes('LAN mode on the printer'), 'the camera card says why, plainly: ' + (empty && text(empty)));
-  eq(text(empty).split('The camera works only in LAN mode.').length, 2, 'said once');
-  assert(empty && empty.getAttribute('data-state') !== 'error' && empty.getAttribute('data-state') !== 'offline' && !cam.closest('[role="alert"]'), 'no error tone: ' + (empty && empty.outerHTML.slice(0, 200)));
-  assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
+  assert(byTest('camera') && text(q('.cam-card')).includes('through Anycubic Cloud'), 'the cloud camera can be turned on: ' + text(q('.cam-card')));
+  eq(cmds('cloud_camera'), [], 'nothing asked before Turn on');
+  eq(last('lease').camera, false, 'no plugin camera lease for the cloud');
   assert(byTest('temps') && byTest('device') && !byTest('temps-card'), 'the controls and the printer facts beside the camera');
   assert(!q('[data-feed]'), 'no Feed or Retract while it prints');
   assert(!text(byTest('busy-why')).includes('change only during a print') && text(byTest('busy-why')).includes('Not available over Anycubic Cloud')
@@ -2823,6 +2820,119 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
   assert(dialogText().includes('Resume the print on Bench Kobra?'), 'resume asks: ' + dialogText());
   await yes();
   eq(cmds('resume').length, 1, 'confirmed resume sent');
+`);
+// A stand-in for the Agora Web SDK, sent by the scripted plugin as the SDK's text: records what the page asks of it and
+// publishes a canvas stream as the printer's video. Nothing reaches Agora.
+const FAKE_AGORA = `window.AgoraRTC = (() => {
+  const log = window.__agora = { calls: [], client: null };
+  return {
+    setLogLevel(l) { log.calls.push(['setLogLevel', l]); }, disableLogUpload() { log.calls.push(['disableLogUpload']); },
+    createClient(cfg) {
+      const handlers = {};
+      const c = log.client = { cfg, handlers,
+        on(ev, fn) { handlers[ev] = fn; }, removeAllListeners() { log.calls.push(['removeAllListeners']); for (const k in handlers) delete handlers[k]; },
+        setEncryptionConfig(mode, key, salt) { log.calls.push(['encryption', mode, key, Array.from(salt)]); },
+        async join(appid, channel, token, uid) { log.calls.push(['join', appid, channel, token, uid]); return uid; },
+        async subscribe(user, kind) { log.calls.push(['subscribe', user.uid, kind]); },
+        async leave() { log.calls.push(['leave']); },
+        publishPrinter(uid) {
+          const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+          const g = canvas.getContext('2d'); const tick = () => { g.fillStyle = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); g.fillRect(0, 0, 320, 180); };
+          tick(); setInterval(tick, 50);
+          const track = canvas.captureStream(20).getVideoTracks()[0];
+          handlers['user-published']({ uid, videoTrack: { getMediaStreamTrack: () => track } }, 'video');
+        } };
+      return c;
+    } };
+})();`;
+const TICKET = {kind: 'agora', appid: 'app1', channel: 'ch1', token: 'tok', uid: 4242, printer_uid: 9, encryption: {mode: 'aes-128-gcm2', key: 'k3y', salt: 'c2FsdA=='}};
+test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the ticket, plays the printer; Turn off only leaves', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});   // the Linux CI runner: as on macOS
+  const sdk = ${JSON.stringify(FAKE_AGORA)};
+  await click(byTest('camera'));
+  await until(() => last('cmd', 'cloud_camera_sdk'), 'SDK asked for');
+  assert(text(q('.cam-empty')).includes('Connecting to the camera'), 'connecting: ' + text(q('.cam-card')));
+  const half = Math.ceil(sdk.length / 2);
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(0, half), parts: 2});
+  await until(() => cmds('cloud_camera_sdk').length === 2, 'second part asked for');
+  eq(cmds('cloud_camera_sdk').map(m => m.args), [{part: 0}, {part: 1}], 'parts in order');
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(half), parts: 2});
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.some(c => c[0] === 'join'), 'joined');
+  eq(__agora.client.cfg, {mode: 'live', codec: 'h264', role: 'host'}, 'client as Anycubic makes it');
+  eq(__agora.calls.filter(c => c[0] === 'encryption' || c[0] === 'join'), [['encryption', 'aes-128-gcm2', 'k3y', [115, 97, 108, 116]], ['join', 'app1', 'ch1', 'tok', 4242]],
+    'encryption set before the join, salt decoded');
+  __agora.client.publishPrinter(9);
+  const v = q('[data-test="cam-video"]');
+  await until(() => v.videoWidth === 320 && !q('.cam-empty') && !v.classList.contains('cam-hidden'), 'the printer plays');
+  assert(text(q('.cam-view .oui-camera-overlay')).includes('Live'), 'marked live');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 1, action: 'stopCapture', state: 'pushStopped', code: 200}})});
+  assert(!q('.cam-empty'), 'another client stopping it (code 200) is not this page leaving');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 2, action: 'stopCapture', state: 'pushStopped', code: 11404}})});
+  await until(() => q('.cam-empty') && text(q('.cam-empty')).includes('stopped sending video'), 'the printer stopped');
+  assert(byTest('cam-retry') && __agora.calls.some(c => c[0] === 'leave'), 'left; Turn on offered');
+  await click(byTest('cam-retry'));
+  await until(() => cmds('cloud_camera').length === 2, 'a new ticket for a new start');
+  eq(cmds('cloud_camera_sdk').length, 2, 'the SDK is loaded once');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 2, 'joined again');
+  __agora.client.handlers['connection-state-change']('DISCONNECTED', 'CONNECTED', 'TOKEN_EXPIRE');
+  await until(() => text(q('.cam-empty')).includes('session expired'), 'token expiry says start again: ' + text(q('.cam-card')));
+  await click(byTest('cam-retry'));
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 3, 'joined a third time');
+  const leaves = __agora.calls.filter(c => c[0] === 'leave').length;
+  await click(byTest('camera'));
+  await until(() => q('.cam-card .oui-camera[data-state="off"]'), 'off again');
+  eq(__agora.calls.filter(c => c[0] === 'leave').length, leaves + 1, 'Turn off leaves the channel');
+  eq(sent().filter(m => m.type === 'cmd' && /stop|video/i.test(m.cmd)), [], 'no stop command to the printer');
+  eq(__t.violations, [], 'no CSP violation');
+`);
+test('anycubic cloud camera: why it cannot play, plainly (no camera, camera type not supported, the cloud refused)', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});   // the Linux CI runner: as on macOS
+  window.AgoraRTC = { setLogLevel() {}, disableLogUpload() {}, createClient() { throw new Error('not expected'); } };
+  await click(byTest('camera'));
+  await reply(last('cmd', 'cloud_camera'), {kind: 'kvs'});
+  await until(() => q('.cam-empty[data-reason="kvs"]'), 'kvs');
+  assert(text(q('.cam-empty')).includes('camera type isn’t supported') && !byTest('cam-retry'), 'kvs said, no retry: ' + text(q('.cam-empty')));
+  await click(byTest('camera'));
+  await click(byTest('camera'));
+  await reply(last('cmd', 'cloud_camera'), {kind: 'none'});
+  await until(() => q('.cam-empty[data-reason="none"]'), 'no camera');
+  await click(byTest('camera'));
+  await click(byTest('camera'));
+  await fail(last('cmd', 'cloud_camera'), 'Bench Kobra is offline on Anycubic Cloud');
+  await until(() => q('.cam-empty[data-reason="ticket"]'), 'ticket refused');
+  assert(text(q('.cam-empty')).includes('Bench Kobra is offline on Anycubic Cloud') && byTest('cam-retry'), 'the reason and Turn on: ' + text(q('.cam-empty')));
+  eq(cmds('cloud_camera_sdk'), [], 'an SDK already there is not asked for again');
+`);
+const AGORA_SDK = await readFile(new URL('../../../src/kobracontrol/ui/agora-rtc.min.js', import.meta.url), 'utf8');
+test('anycubic cloud camera: the shipped Agora SDK runs in the page from its parts, under the CSP, without reaching the network', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});
+  const sdk = ${JSON.stringify(AGORA_SDK)};
+  const PART = 256 * 1024, parts = Math.ceil(sdk.length / PART);
+  await click(byTest('camera'));
+  for (let i = 0; i < parts; i++) {
+    await until(() => cmds('cloud_camera_sdk').length === i + 1, 'part ' + i);
+    await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(i * PART, (i + 1) * PART), parts});
+  }
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for once the SDK ran');
+  eq(window.AgoraRTC.VERSION, '4.24.10', 'the SDK defined AgoraRTC');
+  assert(typeof window.AgoraRTC.createClient === 'function', 'createClient');
+  await reply(last('cmd', 'cloud_camera'), {kind: 'kvs'});
+  await sleep(500);
+  eq(__t.violations, [], 'no CSP violation (nothing fetched on load)');
+  eq(__t.errors, [], 'no page error');
+`);
+test('diagnostics: says what the web view offers the cloud camera', `
+  await ready(VIEW());
+  await tab('settings');
+  const line = text(byTest('diag-webrtc'));
+  assert(/RTCPeerConnection (yes|no) · isSecureContext (yes|no) · crypto\.subtle (yes|no)/.test(line), line);
 `);
 test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries; no reported amount is unknown, never Low or 0%', `
   const slots = SLOTS().map(s => ({...s, activity: '', percent: null, weight: null}));

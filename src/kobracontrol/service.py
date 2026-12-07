@@ -48,6 +48,7 @@ import spoolman as sm
 import usage
 from locating import ORIGIN_TEXT, RELOCATE_EVERY, LocatingMixin  # noqa: F401  (tests read RELOCATE_EVERY here)
 from jobs import CONNECT_WAIT, PRINT_OPTIONS, JobsMixin, plate_source, remote_name, supported_task  # noqa: F401  (re-exported for callers)
+from cloud_camera import CloudCameraMixin
 from files import FilesMixin
 from stockview import StockMixin
 from usage import UsageMixin
@@ -65,6 +66,7 @@ BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_pr
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
+BOUNDED += ("cloud_camera", "cloud_camera_sdk")   # cloud_camera.py: REST calls and the SDK read, never behind the worker
 DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind")   # own short-lived thread
 BUSY = lazy("%s is already running; try again when it ends")
 STALE = lazy("the selected printer changed; nothing was sent to it")
@@ -251,7 +253,7 @@ def _undo_bind(now, was, slot, spool_id):
     return out
 
 
-class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
+class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, CloudCameraMixin):
     def __init__(self, publish, log=print, cert_dir="", tls=None, http_port=18910, mqtt_port=9883,
                  fetch=kobra.fetch_credentials, ledger_path=None, spools_path=None, camera_factory=camera.Camera, relay_factory=camera.Relay,
                  spoolman_factory=sm.Spoolman, addresses_path=None, search=locate.search, probe=None, granted=None,

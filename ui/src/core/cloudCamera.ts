@@ -1,0 +1,132 @@
+// The Anycubic Cloud camera: the printer's picture over Agora, played into the page's own <video>. The plugin asks the
+// cloud for a ticket (cloud_camera.py, order 1001) and hands over the Agora Web SDK (agora-rtc-sdk-ng, MIT), which is
+// not part of this page: it is run once, on the first start, under the page's script nonce (the Device tab's CSP).
+// Stopping only leaves the channel: the printer stops streaming once its last viewer is gone.
+import type { EncryptionMode, IAgoraRTC, IAgoraRTCClient } from 'agora-rtc-sdk-ng';
+
+export interface AgoraTicket {
+  kind: 'agora'; appid: string; channel: string; token: string | null; uid: number | string | null;
+  printer_uid: number | string | null; encryption: { mode: string; key: string; salt: string };
+}
+/** The plugin's answer to cloud_camera: a ticket, or why there is none (nothing was sent to the printer). */
+export type Ticket = AgoraTicket | { kind: 'lan' | 'none' | 'kvs' };
+export type CloudCamState = 'off' | 'loading' | 'live' | 'error';
+/** unsupported: no WebRTC in this web view; linux: Anycubic's cloud camera does not run on Linux; none: the printer
+ *  has no camera; kvs: a camera type not supported yet; expired: the viewing token ran out (start again). */
+export type CloudCamError = 'unsupported' | 'linux' | 'none' | 'kvs' | 'sdk' | 'ticket' | 'join' | 'timeout' | 'left' | 'network' | 'expired';
+export interface VideoReport { n: number; action: string; state: string; code: number | null }
+
+declare global { interface Window { AgoraRTC?: IAgoraRTC } }
+const NO_VIDEO_MS = 30000;   // no picture this long after starting: give up (what Anycubic's own app waits)
+
+/** What the web view offers for the cloud camera (Settings > Diagnostics shows it). */
+export function webrtcSupport(): { rtc: boolean; secure: boolean; subtle: boolean } {
+  return { rtc: typeof RTCPeerConnection === 'function', secure: window.isSecureContext === true, subtle: !!globalThis.crypto?.subtle };
+}
+export const onLinux = (): boolean => /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+
+/** The SDK, fetched in parts and run once under the nonce of the page's own scripts. */
+const loaded = (): IAgoraRTC | undefined => window.AgoraRTC;   // a call: not narrowed away by the check before the run
+async function loadSdk(part: (n: number) => Promise<{ text: string; parts: number }>): Promise<IAgoraRTC> {
+  if (loaded()) return loaded()!;
+  let code = '', parts = 1;
+  for (let i = 0; i < parts; i++) { const r = await part(i); code += r.text; parts = r.parts; }
+  const el = document.createElement('script');
+  el.nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? '';
+  el.textContent = code;
+  document.head.appendChild(el);
+  el.remove();
+  const rtc = loaded();
+  if (!rtc) throw new Error('sdk');
+  rtc.setLogLevel(4);   // errors only
+  rtc.disableLogUpload();
+  return rtc;
+}
+
+const b64bytes = (s: string): Uint8Array => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+export interface CloudCameraApi {
+  sdk: (part: number) => Promise<{ text: string; parts: number }>;
+  ticket: () => Promise<Ticket>;
+}
+
+export class CloudCamera {
+  private client: IAgoraRTCClient | null = null;
+  private timer = 0;
+  private run = 0;   // the current start; a stop or a newer start makes an older one's callbacks do nothing
+  constructor(private video: () => HTMLVideoElement | null, private api: CloudCameraApi,
+              private onState: (s: CloudCamState, e?: CloudCamError, detail?: string) => void) {}
+
+  async start(): Promise<void> {
+    const run = ++this.run;
+    await this.leave();
+    const can = webrtcSupport();
+    if (onLinux()) return this.onState('error', 'linux');
+    if (!can.rtc || !can.secure || !can.subtle) return this.onState('error', 'unsupported');
+    this.onState('loading');
+    let rtc: IAgoraRTC, t: Ticket;
+    try { rtc = await loadSdk(this.api.sdk); } catch { return this.fail(run, 'sdk'); }
+    if (run !== this.run) return;
+    try { t = await this.api.ticket(); } catch (e) { return this.fail(run, 'ticket', e instanceof Error ? e.message : String(e)); }
+    if (run !== this.run) return;
+    if (t.kind !== 'agora') return this.fail(run, t.kind === 'kvs' ? 'kvs' : 'none');
+    const client = rtc.createClient({ mode: 'live', codec: 'h264', role: 'host' });   // as Anycubic's app; never publishes
+    this.client = client;
+    this.timer = window.setTimeout(() => this.fail(run, 'timeout'), NO_VIDEO_MS);
+    client.on('user-published', async (user, kind) => {
+      if (kind !== 'video' || run !== this.run) return;
+      try {
+        await client.subscribe(user, 'video');
+        const track = user.videoTrack?.getMediaStreamTrack();
+        const v = this.video();
+        if (!track || !v || run !== this.run) return;
+        v.srcObject = new MediaStream([track]);
+        v.muted = true;
+        await v.play();
+        window.clearTimeout(this.timer);
+        if (run === this.run) this.onState('live');
+      } catch { this.fail(run, 'join'); }
+    });
+    // Only the printer leaving ends the picture; other viewers of the account come and go.
+    client.on('user-left', user => { if (t.kind === 'agora' && t.printer_uid != null && String(user.uid) === String(t.printer_uid)) this.fail(run, 'left'); });
+    client.on('token-privilege-did-expire', () => this.fail(run, 'expired'));
+    client.on('connection-state-change', (cur, _prev, reason) => {
+      if (cur === 'DISCONNECTED') this.fail(run, reason === 'TOKEN_EXPIRE' ? 'expired' : 'network');
+    });
+    try {
+      const { mode, key, salt } = t.encryption;
+      if (mode && key && salt) client.setEncryptionConfig(mode as EncryptionMode, key, b64bytes(salt));
+      await client.join(t.appid, t.channel, t.token, t.uid as number | null);
+    } catch { this.fail(run, 'join'); }
+  }
+
+  /** Leave the channel and show nothing. Never a stopCapture: it would cut every other viewer. */
+  async stop(): Promise<void> {
+    this.run++;
+    await this.leave();
+    this.onState('off');
+  }
+
+  /** The printer's video/report (the plugin passes it on in the status): act only while this page watches. */
+  report(r: VideoReport): void {
+    if (!this.client) return;
+    if ((r.action === 'stopCapture' || r.state === 'pushStopped') && r.code !== 200) this.fail(this.run, 'left');
+    else if (r.action === 'startCapture' && ['pushFailed', 'initFailed', 'connectError'].includes(r.state)) this.fail(this.run, 'network');
+  }
+
+  private fail(run: number, e: CloudCamError, detail?: string): void {
+    if (run !== this.run) return;
+    this.run++;
+    void this.leave();
+    this.onState('error', e, detail);
+  }
+
+  private async leave(): Promise<void> {
+    window.clearTimeout(this.timer);
+    const c = this.client;
+    this.client = null;
+    const v = this.video();
+    if (v) v.srcObject = null;
+    if (c) { c.removeAllListeners(); try { await c.leave(); } catch { /* already gone */ } }
+  }
+}

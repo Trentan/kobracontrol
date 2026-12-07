@@ -19,6 +19,8 @@ export interface Status {
   /** 'cloud' when this printer is reached through Anycubic Cloud (no move, heat or feed there); 'rinkhals' through the
    *  Rinkhals firmware's Moonraker (Anycubic's LAN mode off); absent on the LAN. */
   transport?: 'cloud' | 'rinkhals';
+  /** Over Anycubic Cloud: the printer's last video/report (cloud.CloudConnection), n counting them; for the cloud camera. */
+  cloud_video?: { n: number; action: string; state: string; code: number | null } | null;
   /** Through Rinkhals: whether the printer is in LAN mode (print start needs it). */
   lan_mode?: boolean;
   /** The printer's TLS certificate (SHA-256 hex); changed_from is the one seen before when it changed, else "". */

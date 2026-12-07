@@ -406,4 +406,5 @@ TEXT = {
     "Reach the printer": "Llegar a la impresora",
     "The printers in LAN mode on this network and, when signed in, your Anycubic account's printers are listed. Pick yours, or type its address.": "Se muestran las impresoras en modo LAN de esta red y, con la sesión iniciada, las impresoras de tu cuenta de Anycubic. Elige la tuya o escribe su dirección.",
     "Token (optional)": "Token (opcional)",
+    'Anycubic Cloud sent no camera channel for this printer': 'Anycubic Cloud no envió ningún canal de cámara para esta impresora',
 }

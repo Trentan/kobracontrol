@@ -76,9 +76,9 @@ Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impresso
 
 | Pela nuvem | |
 |---|---|
-| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes), a aba Arquivos (seus arquivos da Anycubic Cloud, os arquivos da própria impressora e do pendrive: listar, imprimir, apagar), a luz (experimental: botões ligar e desligar, já que a nuvem não informa o estado dela; se a luz não mudar, sua impressora ainda não aceita isso pela nuvem) |
+| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes), a aba Arquivos (seus arquivos da Anycubic Cloud, os arquivos da própria impressora e do pendrive: listar, imprimir, apagar), a luz (experimental: botões ligar e desligar, já que a nuvem não informa o estado dela; se a luz não mudar, sua impressora ainda não aceita isso pela nuvem), a câmera (experimental: exibida na página pela Agora, como faz o próprio app da Anycubic; não no Linux, e ainda não para impressoras cuja câmera na nuvem usa o Amazon Kinesis Video Streams) |
 | Desligado até ser confirmado numa impressora real | Temperaturas do bico e da mesa, ventoinha e modo de velocidade durante uma impressão, e a secagem do ACE. Estão prontos, mas desligados, porque aquecem a impressora e ninguém os confirmou numa impressora real ainda. A página os deixa em cinza e diz por quê. |
-| Não funciona | Mover, levar à origem, aquecer ou ligar a ventoinha com a impressora parada, a câmera. São recusados antes de qualquer envio. |
+| Não funciona | Mover, levar à origem, aquecer ou ligar a ventoinha com a impressora parada. São recusados antes de qualquer envio. |
 | Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão, do ACE, de arquivos, da luz e de ajustes de impressão, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
 | Fica no seu computador | `cloud.json` na pasta do plugin (legível só por você no macOS e no Linux), nunca nos logs. **Sair** apaga o arquivo. |
 
@@ -149,7 +149,7 @@ O Kobra Control é um projeto independente. Não é feito nem mantido pela Anycu
 | Ajustes | Seis páginas: Conexão (nome, endereço, certificado, Anycubic Cloud), Impressoras (as impressoras salvas), Impressão (padrões de impressão, câmera e caminho do `ffmpeg`), Spoolman, Ponte de envio e Geral. Uma chave salva na hora; o que você digita espera por **Salvar ajustes**. Em Geral ficam os Requisitos, uma lista só (a impressora na rede, o login nela, o certificado, os printer agents do OrcaSlicer, o Spoolman, a Anycubic Cloud, o ffmpeg, o Anycubic Slicer Next, o Spooler) que diz OK, Requer atenção ou Opcional para cada um, com o que fazer e **Permitir** para uma permissão do OrcaSlicer que falte; **Verificar de novo** faz uma passada só de leitura por tudo. O idioma também fica ali. Se a impressora apresentar um certificado TLS diferente do anterior, todas as abas mostram um aviso. |
 | Plugins > Run | **Check printer connection** informa certificado, credenciais, MQTT e versão do firmware. **Sync Kobra slots to project filaments** faz o mesmo que Sincronizar com o projeto. **Find Anycubic certificate** procura o certificado de cliente e informa o resultado. |
 
-Não há suporte para: console de G-code (o protocolo LAN da impressora não tem), a câmera pela Anycubic Cloud e modelos Kobra sem nenhuma rede (a Kobra original, Kobra Go e Neo).
+Não há suporte para: console de G-code (o protocolo LAN da impressora não tem) e modelos Kobra sem nenhuma rede (a Kobra original, Kobra Go e Neo).
 
 <a id="-como-usar"></a>
 ## 🛠️ Como usar
@@ -188,6 +188,7 @@ O passo a passo completo e uma tabela de solução de problemas estão em [docs/
 | Leitura: os arquivos do Anycubic Slicer Next, só quando você toca em **Procurar certificado** | O certificado de cliente dele. O OrcaSlicer pergunta antes. |
 | Execução: `ffmpeg`, só para a câmera da aba | Transformar a transmissão da impressora em imagens. O OrcaSlicer mostra o comando e pergunta. |
 | Rede: `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e os hosts de envio da Anycubic no S3, só com a Anycubic Cloud ligada | Login, lista de impressoras, status, envios e ordens de impressão pela nuvem (opcional). |
+| Rede, a partir da página: os servidores da Agora (`*.agora.io`, `*.sd-rtn.com`), só com uma câmera da nuvem ligada | A imagem da câmera pela nuvem, com o canal e o token que a Anycubic Cloud fornece. |
 | Leitura: a pasta de logs do Anycubic Slicer Next, só quando você aperta **Usar meu login do Anycubic Slicer Next** | O token de login que ele deixou ali. O OrcaSlicer pergunta antes. |
 | Threads | O trabalho de rede fora da thread principal do OrcaSlicer. |
 

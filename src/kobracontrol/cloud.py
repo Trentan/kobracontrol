@@ -14,7 +14,7 @@ anyone who keeps LAN mode off. Free of the `orca` module.
                    targets, the part fan and the speed mode. Drying and order 6 are off until they are confirmed on a
                    real printer (DRYING_ENABLED, PRINT_SETTINGS_ENABLED). The light is order 1233 (its type
                    UNVERIFIED, and the cloud reports no light state). Nothing else is sent: no moves, no heating or fan while idle (the
-                   cloud has no order for them), no camera, no printer setting. The cloud reports no remaining
+                   cloud has no order for them), no printer setting (the camera: cloud_camera.py). The cloud reports no remaining
                    filament for ACE slots: box_report leaves it unknown.
 
 Ported from two MIT-licensed projects; their copyright and permission notices are in NOTICE.md:
@@ -881,9 +881,17 @@ class CloudConnection(connection.Connection):
         self.account, self.printer_id, self.mqtt_host = account, printer_id(host), mqtt_host
         self.cloud_files = {}   # CloudPrinter._files, across reconnects
         self._rest_at = 0.0
+        self.camera_report = None   # the printer's last video/report, for the page's cloud camera (cloud_camera.py)
 
     def view(self):
-        return {**self.state.view(), "transport": "cloud", "upload_url": "cloud"}
+        return {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+
+    def _report(self, suffix, payload):
+        if suffix == "video/report" and isinstance(payload, dict):   # n: the page acts on each report once
+            n = (self.camera_report or {}).get("n", 0) + 1
+            self.camera_report = {"n": n, "action": str(payload.get("action") or ""), "state": str(payload.get("state") or ""),
+                                  "code": _int(payload.get("code"))}
+        super()._report(suffix, payload)
 
     def _open(self):
         old, self.printer, inner = self.printer, None, None

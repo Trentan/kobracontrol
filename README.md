@@ -76,9 +76,9 @@ For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printe
 
 | Over the cloud | |
 |---|---|
-| Works | Status (temperatures, job, progress), the ACE slots (loading and unloading filament, editing a slot, auto-feed; the cloud reports no remaining filament, so it shows as unknown), print from OrcaSlicer or the tab, pause, resume and stop (pause and resume ask first), the Files tab (your Anycubic Cloud files, the printer's own files and its USB stick: list, print, delete), the light (experimental: on and off buttons, as the cloud doesn't report its state; if the light doesn't change, your printer doesn't support it over the cloud yet) |
+| Works | Status (temperatures, job, progress), the ACE slots (loading and unloading filament, editing a slot, auto-feed; the cloud reports no remaining filament, so it shows as unknown), print from OrcaSlicer or the tab, pause, resume and stop (pause and resume ask first), the Files tab (your Anycubic Cloud files, the printer's own files and its USB stick: list, print, delete), the light (experimental: on and off buttons, as the cloud doesn't report its state; if the light doesn't change, your printer doesn't support it over the cloud yet), the camera (experimental: played in the page through Agora, as Anycubic's own app does; not on Linux, and not yet for printers whose cloud camera uses Amazon Kinesis Video Streams) |
 | Off until confirmed on a real printer | Nozzle and bed temperatures, the fan and the speed mode during a print, and ACE drying. They are built but turned off, because they heat the printer and nobody has confirmed them on a real one yet. The page greys them out and says why. |
-| Does not | Moving, homing, heating or the fan while idle, the camera. The page leaves them out or turns them off and says why. |
+| Does not | Moving, homing, heating or the fan while idle. The page leaves them out or turns them off and says why. |
 | Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print, ACE, file, light and print-setting orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
 | Kept on your computer | `cloud.json` in the plugin's storage folder (readable only by you on macOS and Linux), never logged. **Sign out** deletes it. |
 
@@ -150,7 +150,7 @@ Kobra Control is an independent project. It is not made or supported by Anycubic
 | Settings | Six pages: Connection (name, address, certificate, Anycubic Cloud), Printers (the saved printers), Printing (print defaults, camera and `ffmpeg` path), Spoolman, Upload bridge and General. A switch saves at once; what you type waits for **Save settings**. General has **Save diagnostics** (a text report for a bug report, with secrets and addresses hidden), Requirements, one list (the printer on the network, its login, the certificate, OrcaSlicer's printer agents, Spoolman, Anycubic Cloud, ffmpeg, Anycubic Slicer Next, Spooler) that says OK, Needs attention or Optional for each, with what to do and **Allow** for a missing OrcaSlicer permission; **Check again** runs one read-only pass over all of it. Language is there too. If the printer presents a different TLS certificate than last time, every tab shows a warning. |
 | Plugins > Run | **Check printer connection** reports the certificate, credentials, MQTT and firmware version. **Sync Kobra slots to project filaments** does what Sync to project does. **Find Anycubic certificate** looks for the client certificate and reports the result. |
 
-Not supported: a G-code console (the printer's LAN protocol has none), the camera over Anycubic Cloud, and Kobra models with no network at all (the original Kobra, Kobra Go and Neo).
+Not supported: a G-code console (the printer's LAN protocol has none), and Kobra models with no network at all (the original Kobra, Kobra Go and Neo).
 
 <a id="-how-to-use"></a>
 ## 🛠️ How to use
@@ -189,6 +189,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Read: Anycubic Slicer Next's files, only when you press **Find certificate** | Its client certificate. OrcaSlicer asks first. |
 | Run: `ffmpeg`, only for the camera in the tab | Turning the printer's stream into pictures. OrcaSlicer shows the command and asks. |
 | Network: `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's S3 upload hosts, only when Anycubic Cloud is on | Sign-in, printer list, status, uploads and print orders over the cloud (opt-in). |
+| Network, from the page: Agora's servers (`*.agora.io`, `*.sd-rtn.com`), only while a cloud camera is on | The cloud camera's picture, with the channel and token Anycubic Cloud hands out. |
 | Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 
