@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -268,6 +269,25 @@ class AccountTests(unittest.TestCase):
         self.account.control(52074, "stop")
         self.assertEqual([(o["order_id"], o["project_id"]) for o in orders], [(3, 8), (4, 8)])
 
+    def test_print_settings_go_to_the_job(self):
+        """Order 6 (hass-anycubic_cloud _send_order_change_print_settings) names the job, re-read right before: none
+        running or paused, nothing is sent. The light (1233) names the job when there is one, else 0."""
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        settings = {"settings": {"fan_speed_pct": 50}}
+        with self.assertRaises(cloud.CloudError) as e:
+            self.account.job_order(52074, 6, settings)
+        self.assertIn("only during a print", str(e.exception))
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 1}]
+        self.assertTrue(self.account.job_order(52074, 6, settings))
+        self.assertTrue(self.account.job_order(52074, 1233, {"type": 3}, need_job=False))
+        self.api.projects = []
+        self.assertTrue(self.account.job_order(52074, 1233, {"type": 3}, need_job=False))
+        self.assertEqual(orders, [
+            {"order_id": 6, "printer_id": 52074, "project_id": 8, "data": settings, "ams_info": None, "settings": None},
+            {"order_id": 1233, "printer_id": 52074, "project_id": 8, "data": {"type": 3}, "ams_info": None, "settings": None},
+            {"order_id": 1233, "printer_id": 52074, "project_id": 0, "data": {"type": 3}, "ams_info": None, "settings": None}])
+
     def test_info_report(self):
         report = cloud.info_report(PRINTER, {"id": 8, "progress": 40, "remain_time": 30, "pause": 1, "gcode_name": "a.gcode"})
         s = kobra.State()
@@ -420,10 +440,86 @@ class CloudConnectionTests(unittest.TestCase):
                                           "data": {"taskid": "8", "filename": "a.gcode", "progress": 12}})
         wait(lambda: self.conn.view()["progress"] == 12)
 
-    def test_heat_and_light_refused_without_sending(self):
-        self.assertIn("not available over Anycubic Cloud", self.run_cmd("set_temp", nozzle=200)["error"])
-        self.assertIn("not available over Anycubic Cloud", self.run_cmd("set_light", on=True)["error"])
+    def test_idle_heat_refused_light_is_an_order(self):
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        self.assertIn("only during a print", self.run_cmd("set_temp", nozzle=200)["error"])
+        self.assertIn("only during a print", self.run_cmd("set_fan", pct=40)["error"])
+        self.assertTrue(self.run_cmd("set_light", on=True)["result"])
+        self.assertTrue(self.run_cmd("set_light", on=False)["result"])
+        # type 3, the camera light, as the LAN sends it (kobra.Printer.set_light); UNVERIFIED over the cloud
+        self.assertEqual([(o["order_id"], o["project_id"], o["data"]) for o in orders],
+                         [(1233, 0, {"type": 3, "status": 1, "brightness": 100}), (1233, 0, {"type": 3, "status": 0, "brightness": 0})])
         self.assertEqual(self.fake.requests, [])
+
+    def test_temperatures_fan_and_speed_during_a_print(self):
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1}
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["state"] == "printing")
+        data, _ = service.status_data(self.conn.view())
+        self.assertTrue(data["can"]["heat"] and not data["can"]["move"])
+        self.assertEqual(self.run_cmd("set_temp", nozzle=999, bed=60)["result"], {"nozzle": 260, "bed": 60})
+        self.assertTrue(self.run_cmd("set_fan", pct=40)["result"])
+        self.assertTrue(self.run_cmd("set_speed", mode=3)["result"])
+        self.assertEqual([(o["order_id"], o["project_id"], o["data"]) for o in orders], [
+            (6, 8, {"settings": {"target_nozzle_temp": 260, "target_hotbed_temp": 60}}),
+            (6, 8, {"settings": {"fan_speed_pct": 40}}), (6, 8, {"settings": {"print_speed_mode": 3}})])
+        self.api.projects = []   # the job ended meanwhile: the fresh look refuses, nothing is sent
+        self.assertIn("only during a print", self.run_cmd("set_fan", pct=10)["error"])
+        self.assertEqual(len(orders), 3)
+        self.assertEqual(self.fake.requests, [])
+
+    APP_TOPIC = "anycubic/anycubicCloud/v1/printer/app/20021/%s/file/report" % PRINTER["key"]
+
+    def printer_files(self, records, delay=0.05):
+        """Orders 101/103 answered as hass-anycubic_cloud reads them: file/report listUdisk/listLocal, state done,
+        data.records, on the account's MQTT (printer/app topic)."""
+        self.orders = []
+
+        def send(body):
+            self.orders.append(body)
+            action = {101: "listUdisk", 103: "listLocal"}.get(body["order_id"])
+            if action and records is not None:
+                raw = json.dumps({"type": "file", "action": action, "state": "done", "code": 200, "msgid": "x",
+                                  "data": {"records": records}}).encode()
+                threading.Timer(delay, self.fake.publish_raw, (self.APP_TOPIC, raw)).start()
+            return {"code": 1, "data": {"msgid": "m"}}
+        self.api.send_order = send
+
+    def test_printer_and_usb_files(self):
+        self.printer_files([{"filename": "old.gcode", "size": 10, "timestamp": 1764600000000, "is_dir": False},
+                            {"filename": "new.gcode", "size": 20, "timestamp": 1764700000000, "is_dir": False},
+                            {"filename": "models", "is_dir": True}])
+        files = self.run_cmd("files", place="printer")["result"]["files"]
+        self.assertEqual([(f["name"], f["size"], f["timestamp"]) for f in files], [("new.gcode", 20, 1764700000), ("old.gcode", 10, 1764600000)])
+        self.assertIn(self.APP_TOPIC.rsplit("/", 2)[0] + "/#", self.fake.subscriptions)   # hass-anycubic_cloud's topic
+        self.assertEqual([(o["order_id"], o["project_id"]) for o in self.orders], [(103, 0)])
+        self.assertEqual(self.run_cmd("files", place="usb")["result"]["files"][0]["name"], "new.gcode")
+        self.assertEqual(self.orders[-1]["order_id"], 101)
+        self.assertIn("not a file place", self.run_cmd("files", place="sd")["error"])
+        self.assertEqual(self.fake.requests, [])   # nothing published on the broker: orders are REST
+
+    def test_printer_file_delete_and_print(self):
+        self.with_ace()
+        self.printer_files([{"filename": "a.gcode", "size": 10, "timestamp": 1764600000, "is_dir": False}])
+        self.run_cmd("file_delete", names=["a.gcode"], place="usb")
+        self.assertEqual([(o["order_id"], o["data"]) for o in self.orders][:1],
+                         [(102, {"filename": "a.gcode", "filetype": -1, "path": "/"})])
+        self.assertEqual(self.orders[-1]["order_id"], 101)   # the list read again
+        self.assertEqual(self.run_cmd("file_print", name="a.gcode", place="printer")["result"], {"started": "a.gcode"})
+        start = self.orders[-1]
+        self.assertEqual((start["order_id"], start["project_id"]), (1, 0))
+        self.assertEqual({k: start["data"][k] for k in ("filetype", "filename", "filepath")},
+                         {"filetype": 1, "filename": "a.gcode", "filepath": "/"})
+        self.assertTrue(start["ams_info"]["use_ams"] and start["ams_info"]["ams_box_mapping"])
+        self.assertIn("not on the printer", self.run_cmd("file_print", name="gone.gcode", place="usb")["error"])
+
+    def test_printer_files_without_an_answer(self):
+        self.printer_files(None)
+        with mock.patch.object(cloud, "FILE_LIST_WAIT", 0.3):
+            self.assertIn("file list", self.run_cmd("files", place="printer")["error"])
 
     def test_print_job_uploads_then_orders(self):
         orders = []
@@ -469,7 +565,7 @@ class CloudConnectionTests(unittest.TestCase):
         self.conn.poll_now()
         wait(lambda: self.conn.view()["state"] == "printing")
         self.assertIn("not possible while the printer is", self.run_cmd("slot_feed", slot=1)["error"])
-        self.assertIn("not available over Anycubic Cloud", self.run_cmd("set_temp", nozzle=200)["error"])
+        self.assertIn("not available over Anycubic Cloud", self.run_cmd("home")["error"])
         self.assertTrue(self.run_cmd("dry_start", aces=[0], temp=50, minutes=60)["result"])
         self.assertEqual([o["order_id"] for o in self.orders], [1207])
 

@@ -386,4 +386,6 @@ TEXT = {
     "Spooler's stock list is unreadable.": 'A lista de estoque do Spooler está ilegível.',
     "Anycubic Cloud closed the printer's session right after it opened": 'O Anycubic Cloud fechou a sessão da impressora logo após abri-la',
     'changing auto-feed': 'alterar a alimentação automática',
+    "over Anycubic Cloud, temperatures, the fan and the speed change only during a print; nothing was sent": "pela Anycubic Cloud, temperaturas, ventoinha e velocidade só mudam durante uma impressão; nada foi enviado",
+    "not a file place on this printer: %r": "não é um local de arquivos desta impressora: %r",
 }

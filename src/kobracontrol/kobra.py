@@ -479,6 +479,32 @@ class Printer:
             return {"ack": True, "type": type_, "action": action, "msgid": p.msgid, "data": None}
         return p.reply
 
+    def expect(self, type_, accept, timeout, send):
+        """The first `<type>/report` accept(report) takes after send() ran (an order that goes another way, e.g. a
+        cloud REST order), else None; nothing is published. send()'s exception propagates."""
+        p = _Pending(str(uuid.uuid4()), type_ + "/report", None, accept=accept)
+        p.sent = True
+        with self._lock:
+            self._pending.append(p)
+        try:
+            send()
+            p.event.wait(max(timeout, 0.001))
+        finally:
+            self._resolve(p, None)
+        return p.reply
+
+    def subscribe(self, topic):
+        """One more subscription on the open session. False when not connected or refused."""
+        client = self._client
+        if not (client and client.connected):
+            return False
+        try:
+            client.subscribe(topic)
+            return True
+        except mqtt.MqttError as e:
+            log.warning("subscription to %s not taken (%s)", topic, e)
+            return False
+
     def send(self, type_, action, data=None):
         return self._publish("slicer", type_, action, data)
 
