@@ -1,10 +1,15 @@
+# Kobra Control printer probe. Download it with the repository (Code > Download ZIP) or from the raw link
+# https://raw.githubusercontent.com/bloodf/kobracontrol/main/scripts/probe.py, never with "Save page as" on GitHub's
+# page: that saves HTML, which Python stops at line 1 (SyntaxError). It needs the repository's src folder next to it.
+# No Python? Kobra Control's Settings > General > Save diagnostics reports more.
 """Read-only smoke test against a real Anycubic printer on the LAN (Kobra X, Kobra 3, Kobra S1 and the other LAN models): python3 scripts/probe.py <printer-ip> [--slicer PATH] [--out FILE].
 
 Finds the Anycubic Slicer client certificate, recovers the LAN credentials, connects MQTT and sends only
 info/query and multiColorBox/getInfo (nothing that moves, heats or changes the printer). Secrets are never
-printed. Exit 0 on success, 1 with a one-line reason at the first step that failed. --out FILE also writes the
-report to FILE (UTF-8, addresses and identifiers masked as in the plugin's Save diagnostics), for shells whose
-redirection garbles it. Testers without Python: Kobra Control's Settings > General > Save diagnostics reports more.
+printed. Exit 0 on success, 1 with a one-line reason at the first step that failed. The report is printed and also
+written to probe-output.txt next to this script (--out FILE to change; UTF-8, addresses and identifiers masked as in the
+plugin's Save diagnostics), so no shell redirection is needed. Testers without Python: Kobra Control's Settings >
+General > Save diagnostics reports more.
 """
 
 import argparse
@@ -15,9 +20,16 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "kobracontrol"))
 
-import certs  # noqa: E402
-import diagnostics  # noqa: E402
-import kobra  # noqa: E402
+try:
+    import certs  # noqa: E402
+    import diagnostics  # noqa: E402
+    import kobra  # noqa: E402
+except ImportError:
+    sys.exit("probe.py needs the whole Kobra Control repository (its src folder), not this file alone: download it "
+             "with Code > Download ZIP on https://github.com/bloodf/kobracontrol, unpack it and run "
+             "scripts/probe.py from there.")
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "probe-output.txt")
 
 
 class StepFailed(Exception):
@@ -72,7 +84,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ip")
     parser.add_argument("--slicer", help="Anycubic Slicer Next install folder or library file")
-    parser.add_argument("--out", metavar="FILE", help="also write the report to FILE (masked)")
+    parser.add_argument("--out", metavar="FILE", default=OUT, help="write the report to FILE too (masked; default: %(default)s)")
     args = parser.parse_args(argv)
     lines = []
 
@@ -86,10 +98,12 @@ def main(argv=None):
         print("FAILED %s" % e, file=sys.stderr)
         lines.append("FAILED %s" % e)
         code = 1
-    if args.out:
+    try:
         with open(args.out, "w", encoding="utf-8", newline="\n") as f:
             f.write(diagnostics.mask("\n".join(lines) + "\n"))
-        print("report written to %s" % args.out, file=sys.stderr)
+        print("report written to %s" % os.path.abspath(args.out), file=sys.stderr)
+    except OSError as e:
+        print("the report file could not be written (%s): copy the lines above instead" % e, file=sys.stderr)
     return code
 
 

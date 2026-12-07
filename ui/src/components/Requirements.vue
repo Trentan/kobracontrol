@@ -73,7 +73,10 @@ const optional = (id: RequirementId) => id === 'anycubic_slicer' || id === 'prin
 const smDetail = computed(() => [requirement('spoolman')?.details, s.spoolsError || (s.spoolsLoaded ? t('sm.count', { n: s.spools.length }) : '')].filter(Boolean).join(' · '));
 
 interface Row { id: string; name: string; why: string; state: State; detail: string; fix: string; url?: string; urlLabel?: string; check: Check | null }
-const rows = computed<Row[]>(() => ORDER.flatMap((id): Row[] => {
+// Each other installed copy first: OrcaSlicer runs only one, maybe an old one (src/kobracontrol/copies.py).
+const copyRows = computed<Row[]>(() => s.copies.map((c, i) => ({ id: `copy-${i}`, name: t('req.copies.name'), why: t('req.copies.why'), state: 'attention',
+  detail: '', fix: `${t('req.copies.at', { path: c.path, version: c.version || t('req.copies.unknown') })} ${t('req.copies.how')}`, check: null })));
+const rows = computed<Row[]>(() => [...copyRows.value, ...ORDER.flatMap((id): Row[] => {
   const check = results.value?.find(c => c.id === id) ?? null;
   const req = requirement(id as RequirementId), need = req ? NEEDS[req.id] : null;
   if (!check && !req) return [];
@@ -88,7 +91,7 @@ const rows = computed<Row[]>(() => ORDER.flatMap((id): Row[] => {
     : need ? need.how.map(k => t(k)).join(' · ') : '';
   const url = state === 'ok' || state === 'checking' || state === 'unknown' || !need ? undefined : req!.id === 'spooler' ? config.value?.spooler?.url : need.url;
   return [{ id, name: text(need?.name ?? CHECK_NAME[id] ?? id), why: need ? t(need.why) : '', state, detail, fix, url, urlLabel: need?.label, check }];
-}));
+})]);
 const attention = computed(() => rows.value.filter(r => r.state === 'attention').length);
 </script>
 

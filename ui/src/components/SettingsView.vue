@@ -53,7 +53,7 @@ const smInfo = computed(() => (!spoolmanSet.value ? t('sm.notConfigured') : s.sp
 const smWhy = computed(() => controlsOff.value || (spoolmanSet.value ? '' : t('sm.notConfigured')));
 const spooler = computed(() => config.value?.spooler ?? null);
 // What the camera or the connection need is missing (optional ones, the printer agents too, never warn).
-const reqWarn = computed(() => !s.checking && (noFfmpeg.value || requirement('certificate')?.state === 'missing'));
+const reqWarn = computed(() => s.copies.length > 0 || (!s.checking && (noFfmpeg.value || requirement('certificate')?.state === 'missing')));
 const langOptions = computed(() => [
   { value: 'auto', label: t('lang.auto', { current: t(`lang.${autoLocale.value}`) }) },
   ...LOCALES.map(value => ({ value, label: t(`lang.${value}`) }))]);

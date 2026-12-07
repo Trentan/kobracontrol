@@ -63,6 +63,8 @@ export interface VideosResult { videos: VideoEntry[] }
 /** Something the plugin needs and cannot install itself (src/kobracontrol/requirements.py). */
 export type RequirementId = 'ffmpeg' | 'anycubic_slicer' | 'printer_agents' | 'spoolman' | 'certificate' | 'spooler';
 export interface Requirement { id: RequirementId; state: 'ok' | 'missing' | 'unknown'; details: string }
+/** Another installed Kobra Control copy (src/kobracontrol/copies.py): its folder, and its version ("" when unknown). */
+export interface OtherCopy { path: string; version: string }
 export interface Certificate { found: boolean; source?: string }
 export interface Limits { nozzle_max: number; bed_max: number }
 export interface Config {

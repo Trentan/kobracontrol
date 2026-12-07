@@ -102,12 +102,13 @@ model, firmware and what happened. The report holds the versions, how the printe
 search found at each address and why it was not used, and the latest `kobracontrol:` log lines, with passwords,
 tokens, serial numbers and addresses hidden. No Python or log hunting is needed.
 
-Developers with a clone of this repository can also run the read-only probe, which needs the repository's `src/`
-(download the repository, not the single file from the GitHub page):
+Developers can also run the read-only probe. It needs the whole repository (Code > Download ZIP, or a clone), not
+[probe.py](https://raw.githubusercontent.com/bloodf/kobracontrol/main/scripts/probe.py) alone. Do not use "Save page
+as" on GitHub's page for the file: that saves HTML, and Python stops at line 1 with a SyntaxError.
 
 ```sh
-python3 scripts/probe.py <printer-ip> --out probe.txt
+python3 scripts/probe.py <printer-ip>
 ```
 
-`--out` writes the report to `probe.txt` itself (masked like Save diagnostics), for shells whose redirection garbles
-it.
+It prints the report and also writes it to `scripts/probe-output.txt` (masked like Save diagnostics), so no `> out.txt`
+redirection is needed; `--out FILE` picks another file.

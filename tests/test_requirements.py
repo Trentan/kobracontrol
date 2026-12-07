@@ -116,6 +116,31 @@ class CheckerCache(unittest.TestCase):
         self.assertEqual({i["id"]: i["state"] for i in m["items"]}["spoolman"], "missing")
 
 
+class OtherCopies(unittest.TestCase):
+    def test_the_check_names_other_copies_and_logs_them(self):
+        logs, done = [], threading.Event()
+        found = [{"path": "/data/orca_plugins/kobracontrol_any (1).whl", "version": "0.19.1"}]
+        with mock.patch.object(requirements, "check_ffmpeg", return_value=requirements.item("ffmpeg", "ok", "/bin/ffmpeg")), \
+                mock.patch.object(requirements, "check_anycubic_slicer", return_value=requirements.item("anycubic_slicer", "ok")), \
+                mock.patch.object(requirements.copies, "other_copies", return_value=found):
+            checker = requirements.Checker(done.set, log=logs.append)
+            self.assertEqual(requirements.message(checker, True, "")["copies"], [])   # not looked yet
+            checker.ensure("")
+            self.assertTrue(done.wait(5))
+        self.assertEqual(requirements.message(checker, True, "")["copies"], found)
+        self.assertTrue(any("kobracontrol_any (1).whl" in line and "0.19.1" in line for line in logs), logs)
+
+    def test_a_failed_look_names_none(self):
+        done = threading.Event()
+        with mock.patch.object(requirements, "check_ffmpeg", return_value=requirements.item("ffmpeg", "ok", "/bin/ffmpeg")), \
+                mock.patch.object(requirements, "check_anycubic_slicer", return_value=requirements.item("anycubic_slicer", "ok")), \
+                mock.patch.object(requirements.copies, "other_copies", side_effect=PermissionError("denied")):
+            checker = requirements.Checker(done.set, log=lambda m: None)
+            checker.ensure("")
+            self.assertTrue(done.wait(5))
+        self.assertEqual(requirements.message(checker, True, "")["copies"], [])
+
+
 class NothingAtImport(unittest.TestCase):
     def test_import_runs_no_check(self):
         import importlib

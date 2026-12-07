@@ -6,6 +6,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import runpy
 import shutil
 import ssl
 import sys
@@ -1144,12 +1145,38 @@ class ProbeTests(unittest.TestCase):
             self.run_probe()
 
     def test_main_exit_code(self):
+        out = os.path.join(self.tmp, "probe-output.txt")
         with mock.patch.object(probe, "run", side_effect=probe.StepFailed("mqtt: nope")), \
-                mock.patch("sys.stderr") as err:
+                mock.patch.object(probe, "OUT", out), mock.patch("sys.stderr") as err:
             self.assertEqual(probe.main(["10.0.0.9"]), 1)
         self.assertIn("mqtt: nope", "".join(c.args[0] for c in err.write.call_args_list))
-        with mock.patch.object(probe, "run"):
+        with mock.patch.object(probe, "run"), mock.patch.object(probe, "OUT", out), mock.patch("sys.stderr"):
             self.assertEqual(probe.main(["10.0.0.9", "--slicer", "/x"]), 0)
+
+    def test_report_file_by_default_next_to_the_script(self):
+        # PowerShell's "> out.txt" did not work for testers: the probe writes its own file
+        self.assertEqual(probe.OUT, os.path.join(ROOT, "scripts", "probe-output.txt"))
+        out = os.path.join(self.tmp, "probe-output.txt")
+
+        def run(ip, slicer=None, out=print):
+            out("model:       Kobra S1")
+        with mock.patch.object(probe, "run", run), mock.patch.object(probe, "OUT", out), \
+                mock.patch("builtins.print") as shown:
+            self.assertEqual(probe.main(["10.0.0.9"]), 0)
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "model:       Kobra S1\n")
+        self.assertIn(mock.call("model:       Kobra S1"), shown.call_args_list)   # still on the console
+
+    def test_the_file_alone_says_it_needs_the_repository(self):
+        alone = os.path.join(self.tmp, "probe.py")
+        shutil.copy(probe.__file__, alone)
+        path = [p for p in sys.path if not p.rstrip(os.sep).endswith(os.path.join("src", "kobracontrol"))]
+        with mock.patch.dict(sys.modules), mock.patch.object(sys, "path", path):
+            for name in ("certs", "diagnostics", "kobra"):
+                sys.modules.pop(name, None)
+            with self.assertRaises(SystemExit) as cm:
+                runpy.run_path(alone, run_name="probe_alone")
+        self.assertIn("whole Kobra Control repository", str(cm.exception.code))
 
 
 class StateTests(unittest.TestCase):

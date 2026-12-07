@@ -1267,6 +1267,8 @@ class ServiceDiagnostics(unittest.TestCase):
         self.assertEqual(lan.count(": LAN mode on, Anycubic Kobra X"), 1)                            # .10, granted
         self.assertNotIn("10.0.0.", out["text"])
         self.assertIn("box 0: model ?, 4 slots", out["text"])
+        self.assertRegex(out["text"], r"Upload address: +(yes|no)\n")   # what scripts/probe.py also says
+        self.assertRegex(out["text"], r"Camera: +(yes|no)\n")
         self.assertTrue(any("diagnostics saved to" in line for line in logs))
 
     def test_report_without_a_printer(self):

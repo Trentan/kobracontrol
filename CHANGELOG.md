@@ -7,10 +7,16 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Added
 
 - **The ACE works over Anycubic Cloud.** Loading and unloading filament, editing a slot's material and colour, auto-feed and drying now go through the cloud, with the same checks as on the LAN: loading waits until the printer is idle or paused, drying also runs during a print. Temperatures, moves, the light and the camera still need LAN mode, and the cloud banner says so.
+- **Settings > Requirements names every other installed copy of Kobra Control, with where it is and its version.** OrcaSlicer runs only one copy, maybe an old one; the row says how to keep just one. The README FAQ explains it too.
+- **Save diagnostics also says whether the printer gave an upload address and a camera**, the last details `scripts/probe.py` reported that the report lacked, so nobody needs Python for them.
 
 ### Fixed
 
 - **Over Anycubic Cloud, a slot's remaining filament shows as unknown.** The cloud doesn't report it, and the slots read 0 % with a Low warning. The spool is now drawn full in the slot's colour with the unknown badge.
+- **Kobra Control's log lines now reach OrcaSlicer's log file** (`log/python_*.log` in OrcaSlicer's data folder). They went to the console, which OrcaSlicer doesn't keep, so there was nothing to find on Windows.
+- **Save diagnostics hides more secrets.** Values named like `api_key`, `access_token`, `refresh_token`, `client_secret` or `apiKey`, and `Bearer` tokens, are now hidden too.
+- **`scripts/probe.py` writes its report to `probe-output.txt` next to itself** (`--out` picks another file), so no `> out.txt` is needed, which didn't work in PowerShell. Run on its own, without the rest of the repository, it says so instead of failing with an import error.
+- **The docs point to Save diagnostics instead of a log folder**, link the raw `probe.py`, and warn that a copy saved from GitHub's page is HTML and can't run.
 
 ## [0.25.5] - 2026-12-07
 

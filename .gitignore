@@ -4,3 +4,4 @@ dist/
 .DS_Store
 .omc/
 ui/node_modules/
+scripts/probe-output.txt
