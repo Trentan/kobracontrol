@@ -78,6 +78,7 @@ _store_lock = threading.Lock()
 _storage_dir = None
 _bridge = None            # the running upload bridge (bridge.Bridge), None while off
 _bridge_error = ""       # why it is not running although on (shown in Settings)
+_bridge_lock = threading.RLock()   # starting, stopping and the retry worker's bind: one at a time
 _bridge_key = ""         # the key when there is no storage folder to keep it in (this session only)
 _live_agents = set()      # KobraAgent instances attached to a printer (follow_selection)
 _agent_seen = False   # our printer agent is in use: OrcaSlicer made one, or its selected printer names it
@@ -846,6 +847,11 @@ def sync_bridge(on_change=None):
     """Start, restart or stop the bridge as Settings say. Binds on the caller's thread: OrcaSlicer asks for the
     127.0.0.1 network permission there when it was not granted at load. Never waits: when the previous bridge on
     the port is still stopping, a worker waits for it and binds again, then calls on_change() (the page's config)."""
+    with _bridge_lock:
+        _sync_bridge(on_change)
+
+
+def _sync_bridge(on_change):
     global _bridge, _bridge_error
     cfg = get_store().effective()
     want, folder = cfg["bridge_enabled"], _storage()   # an upload is written to the storage folder first
@@ -948,13 +954,14 @@ def _retry_bridge(stopping, port, folder, on_change):
     """Worker: wait for the old bridge to let go of the port, bind once more if Settings still want this one."""
     global _bridge, _bridge_error
     stopping.join(STOP_WAIT)
-    cfg = get_store().effective()
-    if _bridge is None and cfg["bridge_enabled"] and cfg["bridge_port"] == port:
-        try:
-            _bridge, _bridge_error = _make_bridge(port, folder), ""
-        except OSError as e:
-            _bridge_error = tr("port %d could not be opened (%s)") % (port, e.strerror or e)
-            log("upload bridge not started: %s" % _bridge_error)
+    with _bridge_lock:   # Settings turned off meanwhile wait for this bind, then stop what it made
+        cfg = get_store().effective()
+        if _bridge is None and cfg["bridge_enabled"] and cfg["bridge_port"] == port:
+            try:
+                _bridge, _bridge_error = _make_bridge(port, folder), ""
+            except OSError as e:
+                _bridge_error = tr("port %d could not be opened (%s)") % (port, e.strerror or e)
+                log("upload bridge not started: %s" % _bridge_error)
     if on_change is not None:
         try:
             on_change()
@@ -963,6 +970,11 @@ def _retry_bridge(stopping, port, folder, on_change):
 
 
 def stop_bridge():
+    with _bridge_lock:
+        _stop_bridge()
+
+
+def _stop_bridge():
     global _bridge, _stopping
     running, _bridge = _bridge, None
     if running is not None:   # shutdown waits for a request in progress: never on the UI thread
@@ -1392,8 +1404,9 @@ def cloud_hosts():
 
 def sync_cloud(svc, ask=False):
     """Give the service the Anycubic account while Settings have the cloud on, take it away when off. ask (UI thread,
-    the user just turned it on): let OrcaSlicer ask about the cloud hosts now, with an audited name lookup, as for a
-    printer address; at load they are in the permission request instead."""
+    the user just turned it on): let OrcaSlicer ask about the cloud hosts now through the audited urllib.Request event
+    for https://<host> (what OrcaSlicer judges, no network I/O: a name lookup here would wait on DNS on the UI thread),
+    the same grant as the load-time request."""
     cfg, folder = get_store().effective(), _storage()
     if not (cfg["cloud_enabled"] and folder):
         svc.cloud = None
@@ -1402,8 +1415,8 @@ def sync_cloud(svc, ask=False):
         svc.cloud = cloud.Account(os.path.join(folder, cloud.TOKEN_FILE), log)
         for host in cloud_hosts() if ask else ():
             try:
-                socket.getaddrinfo(host, 443)
-            except OSError as e:   # PermissionError: refused; the first request says so again
+                sys.audit("urllib.Request", "https://" + host, None, {}, "GET")
+            except PermissionError as e:   # refused; the first request says so again
                 log("network access to %s: %s" % (host, e))
 
 
@@ -1515,7 +1528,12 @@ def known_hosts():
     folder = _storage()
     if folder:
         hosts.update(locate.Addresses(os.path.join(folder, ADDRESSES_FILE)).hosts())
-    return sorted(h for h in hosts if h)
+    return sorted(h for h in hosts if h and not h.startswith(cloud.HOST_PREFIX))   # a cloud printer is no LAN host
+
+
+def http_origin(host):
+    """http://<host> for a network grant; an IPv6 address in brackets."""
+    return "http://[%s]" % host if ":" in host else "http://" + host
 
 
 def grant_on_ui_thread(svc, host, user=False):
@@ -1592,7 +1610,7 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.22.3"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.22.5"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
@@ -2894,7 +2912,7 @@ class KobraControl(orca.base):
         # every printer address known now and the SSDP multicast group the network search sends to (a canonical
         # http://host grant also covers raw sockets to that host); a printer found later is asked for on first
         # contact.
-        network = ["http://%s" % h for h in hosts] + ["http://" + locate.SSDP_GROUP] + local + spoolman_grants()
+        network = [http_origin(h) for h in hosts] + ["http://" + locate.SSDP_GROUP] + local + spoolman_grants()
         try:   # Anycubic Cloud's hosts only while it is on (opt-in)
             network += ["https://" + h for h in cloud_hosts()] if get_store().effective()["cloud_enabled"] else []
         except Exception:

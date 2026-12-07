@@ -369,6 +369,16 @@ class Apply(unittest.TestCase):
         self.assertEqual(host.commits, [(1, "A", {}), (2, "B", {})])   # no filament_colour tried in a transaction after
         self.assertTrue(any("colour of filament 1 refused" in line for line in logs))
 
+    def test_refused_tools_colour_still_set_through_set_slot_color(self):
+        """ui-foundation 5.22.4 (U1 finding H4): with plugin tools not allowed, Sync to project dropped every colour
+        though set_slot_color was there. Kobra's vendored projectsync now falls back to it: the colours are kept."""
+        seen = []
+        host = _Host(tools=_Tools(refuse_colour=True), slot_color=lambda n, colours: seen.append((n, colours)))
+        done, problems, _ = self.run_apply(host, [_step(1, "A", "#FF0000"), _step(2, "B", "#0000FF")], count=2)
+        self.assertEqual(seen, [(1, ["#FF0000"]), (2, ["#0000FF"])])
+        self.assertEqual(problems, [])
+        self.assertEqual(done, [[1, "A"], [2, "B"]])
+
     def test_colour_in_the_transaction(self):
         host = _Host()
         done, problems, _ = self.run_apply(host, [_step(1, "A", "#FF0000")], count=1)
@@ -1317,22 +1327,26 @@ class SyncCloud(PluginCase):
         plugin.sync_cloud(svc)
         self.assertIsNone(svc.cloud)
 
-    def test_turned_on_asks_about_each_cloud_host(self):
+    def test_turned_on_asks_about_each_cloud_host_without_a_dns_lookup(self):
+        """Neon review #5: the hosts were asked about with socket.getaddrinfo on the UI thread, a real DNS lookup of
+        each cloud host there (OrcaSlicer froze while the resolver waited). The audited urllib.Request event for
+        https://<host> asks the same way, with no network I/O, and matches the load-time grant."""
         plugin.get_store().update({"cloud_enabled": True})
-        made, looked = [], []
+        made, asked = [], []
         self.patch(cloud, "Account", lambda path, log: made.append(path) or "account")
+        self.patch(plugin.socket, "getaddrinfo", mock.Mock(side_effect=AssertionError("a DNS lookup on the UI thread")))
 
-        def lookup(host, port):
-            looked.append((host, port))
-            if host == cloud.MQTT_HOST:
-                raise PermissionError("refused in OrcaSlicer's dialog")
-        self.patch(plugin.socket, "getaddrinfo", lookup)
+        def audit(event, *args):
+            if event == "urllib.Request":
+                asked.append(args[0])
+                if args[0] == "https://" + cloud.MQTT_HOST:
+                    raise PermissionError("refused in OrcaSlicer's dialog")
+        self.patch(plugin.sys, "audit", audit)
         svc = types.SimpleNamespace(cloud=None)
         plugin.sync_cloud(svc, ask=True)
         self.assertEqual(svc.cloud, "account")
         self.assertEqual(made, [os.path.join(self.storage, cloud.TOKEN_FILE)])
-        self.assertEqual([h for h, _ in looked], list(plugin.cloud_hosts()))
-        self.assertEqual({p for _, p in looked}, {443})
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
         self.assertTrue(self.logged("network access to %s" % cloud.MQTT_HOST))
         plugin.sync_cloud(svc, ask=True)   # already signed in: not asked again
         self.assertEqual(len(made), 1)

@@ -1071,8 +1071,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
     def cmd_move(self, axis, distance):
         if axis not in AXIS:
             raise ValueError(tr("axis is x, y or z"))
-        distance = float(distance)
-        if not distance or distance != distance:
+        distance = _finite(distance)   # inf would clamp to a real MOVE_MAX jog
+        if not distance:
             raise ValueError(tr("no distance given"))
         distance = max(-MOVE_MAX, min(MOVE_MAX, distance))   # one move is never longer than MOVE_MAX
         self._allowed("move", tr("moving"))

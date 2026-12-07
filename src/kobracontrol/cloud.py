@@ -504,6 +504,12 @@ class Account:
         file_id = None
         try:
             parts = urllib.parse.urlsplit(url)
+            try:
+                port = parts.port
+            except ValueError:
+                port = -1
+            if parts.hostname not in UPLOAD_HOSTS or port not in (None, 443):   # only Anycubic's storage takes the G-code
+                raise CloudError(tr("Anycubic Cloud gave no upload address"))
             opened = open(source, "rb") if isinstance(source, str) else None
             try:
                 status, raw = self.http("PUT", parts.hostname, parts.path + ("?" + parts.query if parts.query else ""),
@@ -749,9 +755,24 @@ class CloudConnection(connection.Connection):
         if self._stop.is_set():
             inner.close()
             return False
-        self.printer = CloudPrinter(self, inner)
-        self._poll(initial=True)
+        try:   # as connection.Connection._open: the session is never left behind
+            self.printer = CloudPrinter(self, inner)
+            self._poll(initial=True)
+        except BaseException:
+            self.printer = None
+            inner.close()
+            raise
+        drops = self._drops
+        if self._stop.is_set() or not inner.connected:   # dropped during the first poll: the loop tries again
+            self.printer = None
+            inner.close()
+            if not self._stop.is_set():
+                self._fail(tr("Anycubic Cloud closed the printer's session right after it opened"), False)
+            return False
         self.state.connected = True
+        if self._drops != drops or not inner.connected:   # dropped on the reader thread meanwhile
+            self.state.connected = False
+            return False
         self._opened_at = time.monotonic()
         self.error, self.no_certificate = "", False
         self._connected.set()

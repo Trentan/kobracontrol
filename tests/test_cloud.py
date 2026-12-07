@@ -182,6 +182,20 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(lock["body"], {"size": len(data), "name": "a.gcode", "is_temp_file": 1})
         self.assertEqual(self.api.calls[-1]["body"], {"id": 77, "is_delete_cos": 0})
 
+    def test_an_upload_address_off_anycubics_storage_is_refused(self):
+        """Neon review #1: any https:// address from the API was PUT to, the printer's or 127.0.0.1 included (hosts
+        OrcaSlicer already allowed). Only Anycubic's S3 hosts (UPLOAD_HOSTS) on the HTTPS port take the G-code."""
+        for url in ("https://127.0.0.1/steal?x=1", "https:///nohost", "https://192.168.1.50/u/f.gcode",
+                    "https://workbentch.s3.us-east-2.amazonaws.com:8443/u/f.gcode",
+                    "https://workbentch.s3.us-east-2.amazonaws.com.evil.example/u/f.gcode"):
+            with self.subTest(url=url):
+                self.api.puts.clear()
+                self.api.answers["/v2/cloud_storage/lockStorageSpace"] = {"code": 1, "data": {"id": 77, "preSignUrl": url}}
+                with self.assertRaises(cloud.CloudError):
+                    self.account.upload("a.gcode", io.BytesIO(b"G28\n"), 4)
+                self.assertEqual(self.api.puts, [])
+                self.assertEqual(self.api.calls[-1]["body"], {"id": 77, "is_delete_cos": 1})   # the lock is let go
+
     def test_failed_put_deletes_the_lock(self):
         self.api.put_status = 403
         with self.assertRaises(cloud.CloudError):
@@ -276,6 +290,58 @@ class ServiceCommands(unittest.TestCase):
         self.assertTrue(self.svc.cmd_cloud_state()["signed_in"])
         self.svc.cmd_cloud_sign_out()
         self.assertFalse(self.svc.cmd_cloud_state()["signed_in"])
+
+
+class CloudOpen(unittest.TestCase):
+    """Neon review #13: CloudConnection._open had none of connection.Connection._open's care after connect: a _poll that
+    raised left the account's MQTT session open, and one that dropped during the first poll was called connected."""
+
+    class Inner:
+        def __init__(self):
+            self.connected, self.closed, self.client_id, self.last_rx = False, False, "", 0.0
+
+        def connect(self):
+            self.connected = True
+
+        def close(self):
+            self.closed, self.connected = True, False
+
+    def open_with(self, poll):
+        inners = []
+        account = mock.Mock()
+        account._fresh.return_value = {"name": "Shop K2"}
+        account.mqtt_credentials.return_value = (kobra.Credentials("x", "u", "p", "dev", "20021"), "pcf_x")
+        conn = cloud.CloudConnection("cloud:52074", account, lambda m: None, tls=lambda: None)
+        with mock.patch.object(cloud.kobra, "Printer", lambda *a, **k: inners.append(self.Inner()) or inners[-1]), \
+                mock.patch.object(conn, "_poll", lambda initial=False: poll(inners[-1])):
+            try:
+                opened = conn._open()
+            except RuntimeError:
+                opened = "raised"
+        return conn, inners[-1], opened
+
+    def test_a_failing_first_poll_closes_the_session(self):
+        def poll(inner):
+            raise RuntimeError("a broken answer")
+        conn, inner, opened = self.open_with(poll)
+        self.assertEqual(opened, "raised")
+        self.assertTrue(inner.closed)
+        self.assertIsNone(conn.printer)
+        self.assertFalse(conn.state.connected)
+
+    def test_a_session_dropped_during_the_first_poll_is_not_connected(self):
+        conn, inner, opened = self.open_with(lambda inner: inner.close())
+        self.assertFalse(opened)
+        self.assertFalse(conn.state.connected)
+        self.assertFalse(conn._connected.is_set())
+        self.assertTrue(inner.closed)
+        self.assertIsNone(conn.printer)
+
+    def test_a_good_first_poll_connects(self):
+        conn, inner, opened = self.open_with(lambda inner: None)
+        self.assertTrue(opened)
+        self.assertTrue(conn.state.connected)
+        self.assertFalse(inner.closed)
 
 
 class CloudConnectionTests(unittest.TestCase):

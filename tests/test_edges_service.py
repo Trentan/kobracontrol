@@ -821,6 +821,13 @@ class ServiceCommands(unittest.TestCase):
             self.svc.call(HOST, "set_light", on=True)
         self.assertEqual(str(cm.exception), "no route to host")
 
+    def test_an_infinite_move_is_refused_not_clamped(self):
+        """Neon review #9: "inf" passed the NaN check and was clamped to a real 50 mm jog."""
+        for distance in (float("inf"), "-inf", "nan"):
+            with self.subTest(distance=distance), self.assertRaises(ValueError):
+                self.call("move", axis="x", distance=distance)
+        self.printer.move_axis.assert_not_called()
+
     def test_cloud_printer_refuses_moves(self):
         self.conn._view = ace_view(transport="cloud")
         with self.assertRaises(kobra.KobraError) as cm:

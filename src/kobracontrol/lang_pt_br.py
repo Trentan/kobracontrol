@@ -384,4 +384,5 @@ TEXT = {
     "Spooler's stock list holds no spools list.": 'A lista de estoque do Spooler não contém lista de carretéis.',
     "Spooler's stock list may be out of date.": 'A lista de estoque do Spooler pode estar desatualizada.',
     "Spooler's stock list is unreadable.": 'A lista de estoque do Spooler está ilegível.',
+    "Anycubic Cloud closed the printer's session right after it opened": 'O Anycubic Cloud fechou a sessão da impressora logo após abri-la',
 }

@@ -11,6 +11,7 @@ import threading
 import time
 import types
 import unittest
+import urllib.parse
 import zipfile
 from unittest import mock
 
@@ -234,6 +235,26 @@ class Registration(unittest.TestCase):
         orca.permissions.clear()
         plugin.KobraControl().register_capabilities()
         self.assertFalse([o for o in orca.permissions[-1]["network"] if "openfilamentdatabase" in o])
+
+    def test_load_time_hosts_are_valid_urls(self):
+        """Neon review #12: an IPv6 printer address was asked for as "http://fd00::5" (not a URL) and a cloud printer
+        ("cloud:<id>") as "http://cloud:12345" (host "cloud", port 12345). IPv6 is bracketed; a cloud printer is never
+        a LAN host (its hosts are asked for with the cloud)."""
+        plugin._storage_dir, plugin._store = tempfile.mkdtemp(), None
+        with mock.patch.object(plugin.settings, "WRITES_ALLOWED", True):
+            plugin.get_store().update({"host": "[fd00::5]:18910"})
+        with mock.patch.object(plugin.locate.Addresses, "hosts", return_value=["cloud:12345", "192.168.1.7"]):
+            self.assertNotIn("cloud:12345", plugin.known_hosts())
+            orca.permissions.clear()
+            plugin.KobraControl().register_capabilities()
+        network = orca.permissions[-1]["network"]
+        self.assertIn("http://[fd00::5]", network)
+        self.assertIn("http://192.168.1.7", network)
+        for url in network:
+            with self.subTest(url=url):
+                parts = urllib.parse.urlsplit(url)
+                self.assertTrue(parts.hostname and parts.hostname != "cloud")
+                parts.port   # raises on "http://fd00::5"
 
     def test_spoolman_is_asked_for_at_load(self):
         """Orca Cloud report 2026-11-24: Spoolman (Spooler's, at localhost:7912) was never in the load-time request,
@@ -2233,6 +2254,37 @@ class AddOns(Base):
         running = wait(lambda: next((m for m in self.page.posted[posted:] if m.get("type") == "config"
                                      and m["bridge"]["running"]), None), 20)
         self.assertEqual(running["bridge"]["error"], "")
+
+    def test_turned_off_while_the_worker_binds_leaves_no_bridge(self):
+        """Neon review #19: the retry worker checked "no bridge, still wanted" and then bound, unlocked, while the UI
+        thread could turn the bridge off in between: it saw no bridge to stop, and the worker's bridge kept running
+        with Settings off. Starting, stopping and the worker's bind are one step each now."""
+        port = free_port()
+        stopping = threading.Thread(target=lambda: None)
+        stopping.port = port
+        stopping.start()
+        binding, release, made = threading.Event(), threading.Event(), []
+        real_make = plugin._make_bridge
+
+        def slow_make(p, folder):
+            binding.set()
+            release.wait(5)
+            made.append(real_make(p, folder))
+            return made[-1]
+        plugin.get_store().update({"bridge_enabled": True, "bridge_port": port})
+        with mock.patch.object(plugin, "_make_bridge", slow_make):
+            worker = threading.Thread(target=plugin._retry_bridge, args=(stopping, port, self.tmp, None))
+            worker.start()
+            self.assertTrue(binding.wait(5))
+            plugin.get_store().update({"bridge_enabled": False})
+            off = threading.Thread(target=plugin.sync_bridge)
+            off.start()
+            off.join(0.3)
+            release.set()
+            worker.join(5)
+            off.join(5)
+        self.assertIsNone(plugin._bridge)
+        wait(lambda: made and made[0].server is None)
 
     def test_unload_stops_the_bridge(self):
         self.save(bridge_enabled=True, bridge_port=free_port())

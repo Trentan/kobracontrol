@@ -231,12 +231,11 @@ async function link(r: Spool) {
 .sc-target:hover { background: var(--oui-raised); }
 .sc-target[aria-checked='true'] { background: var(--oui-primary-soft); box-shadow: inset 0 0 0 2px var(--oui-primary-mark); }
 .sc-target-id { display: grid; min-width: 0; }
-/* The list is as tall as the window under the bars above it, and scrolls inside. */
-.sc-list { min-height: 320px; max-height: calc(100vh - 124px); }
-@supports (height: 100dvh) { .sc-list { max-height: calc(100dvh - 124px); } }
+/* One scroll owner: the list grows with its spools and the page scrolls (a list scrolling inside a page that scrolls
+   too nested two scrollbars). Only a table wider than the window scrolls sideways, inside. */
 .sc-list > .oui-panel-body { display: flex; flex-direction: column; min-height: 0; }
 .sc-q { width: 240px; max-width: 100%; }
-.sc-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; border-top: 1px solid var(--oui-border); }
+.sc-wrap { flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--oui-border); }
 /* Fixed layout: a long spool name is cut, never widens the table. */
 .sc-table { table-layout: fixed; min-width: 640px; }
 .sc-mat { width: 96px; } .sc-in { width: 168px; } .sc-left { width: 132px; } .sc-act { width: 104px; }
