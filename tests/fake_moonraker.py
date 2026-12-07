@@ -6,7 +6,7 @@ printer's LAN port and its Moonraker.
         fake.status["extruder"] = {"temperature": 200, "target": 210}
         ...
 
-Shapes follow Rinkhals' Moonraker (files/4-apps/home/rinkhals/apps/40-moonraker): /server/info lists the "kobra" and
+Shapes follow Rinkhals' Moonraker (the repository's 4-apps folder, rinkhals/apps/40-moonraker): /server/info lists the "kobra" and
 "mmu_ace" components and the not-in-LAN-mode warning (kobra.py:234); /server/mmu-ace answers {"status": {"mmu",
 "mmu_machine"}} (mmu_ace.py:1428, 2433). Every answer is wrapped in {"result": ...} as Moonraker does.
 Knobs: `components`, `warnings`, `status` (objects by name), `mmu` (the /server/mmu-ace result or None for 404),
