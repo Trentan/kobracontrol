@@ -4,6 +4,15 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **The setup guide asks how to reach the printer: the local network (LAN mode) or Anycubic Cloud.** For the cloud it turns Anycubic Cloud on, signs in with Anycubic Slicer Next's sign-in (or a pasted token) and lists your account's printers next to the ones on your network. The guide opens once more for everyone.
+
+### Changed
+
+- **Cloud printers are saved printers, like the LAN ones.** Signing in adds your Anycubic account's printers to Settings > Printers by themselves, each once, so the printer select in the top bar switches between LAN and cloud printers alike. The Anycubic Cloud settings keep the sign-in and list the account's printers with Use and Add. A cloud printer chosen in an earlier version becomes a saved printer with the same name and address, so nothing changes for it.
+- **A cloud printer shows the same Dashboard as a LAN one.** The moves widget, Rename, Print Assist and the print options on Files stay on screen over Anycubic Cloud, greyed out with the reason, instead of disappearing.
+
 ## [0.27.1] - 2026-12-07
 
 ### Changed
