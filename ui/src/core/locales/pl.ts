@@ -889,7 +889,7 @@ export const pl: Record<PolishKey, string> = {
   'check.fix.cloud.denied': "OrcaSlicer nie pozwala Kobra Control łączyć się z Anycubic Cloud. Wyłącz i włącz Anycubic Cloud w Ustawieniach i odpowiedz Tak albo uruchom OrcaSlicer ponownie.",
   'check.fix.cloud.unreachable': "Anycubic Cloud nie odpowiada lub odrzuciła logowanie. Sprawdź połączenie z internetem tego komputera albo zaloguj się ponownie w Ustawienia > Anycubic Cloud.",
   'check.fix.cloud.error': "Nie udało się sprawdzić Anycubic Cloud. Kliknij Sprawdź ponownie.",
-  'cloud.banner.body': "Tylko stan, filament i drukowanie. Do sterowania i kamery włącz tryb LAN na drukarce (Ustawienia > Sieć > Tryb LAN).",
+  'cloud.banner.body': "Stan, filament (ładowanie, wyładowanie, edycja slotów, suszenie) i drukowanie działają przez chmurę. Do temperatur, ruchów, oświetlenia i kamery włącz tryb LAN na drukarce (Ustawienia > Sieć > Tryb LAN).",
   'files.cloud.empty': "Brak plików do druku w Anycubic Cloud.",
   'diag.title': "Diagnostyka",
   'diag.help': "Raport tekstowy do zgłoszeń błędów. Hasła, tokeny, numery seryjne i adresy są ukryte; nic nie jest wysyłane.",

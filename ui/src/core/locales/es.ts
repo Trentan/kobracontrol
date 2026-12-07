@@ -868,7 +868,7 @@ export const es: Record<MessageKey, string> = {
   'check.fix.cloud.denied': "OrcaSlicer no deja que Kobra Control llegue a Anycubic Cloud. Desactive y active Anycubic Cloud en Ajustes y responda Sí, o reinicie OrcaSlicer.",
   'check.fix.cloud.unreachable': "Anycubic Cloud no responde o rechazó el inicio de sesión. Compruebe la conexión a internet de este ordenador, o inicie sesión de nuevo en Ajustes > Anycubic Cloud.",
   'check.fix.cloud.error': "No se pudo comprobar Anycubic Cloud. Pulse Comprobar de nuevo.",
-  'cloud.banner.body': "Solo estado, filamento e impresión. Para los controles y la cámara, active el modo LAN en la impresora (Ajustes > Red > Modo LAN).",
+  'cloud.banner.body': "Estado, filamento (cargar, descargar, editar ranuras, secado) e impresión funcionan por la nube. Para temperaturas, movimientos, la luz y la cámara, active el modo LAN en la impresora (Ajustes > Red > Modo LAN).",
   'files.cloud.empty': "No hay archivos de impresión en Anycubic Cloud.",
   'diag.title': "Diagnóstico",
   'diag.help': "Un informe de texto para avisos de error. Contraseñas, tokens, números de serie y direcciones quedan ocultos; no se envía nada.",

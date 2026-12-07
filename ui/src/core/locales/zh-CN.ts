@@ -840,7 +840,7 @@ export const zhCN: Record<MessageKey, string> = {
   'check.fix.cloud.denied': "OrcaSlicer 不允许 Kobra Control 访问 Anycubic Cloud。请在设置中关闭再开启 Anycubic Cloud 并选择“是”，或重启 OrcaSlicer。",
   'check.fix.cloud.unreachable': "Anycubic Cloud 没有响应或拒绝了登录。请检查本电脑的网络连接，或在“设置 > Anycubic Cloud”中重新登录。",
   'check.fix.cloud.error': "无法检查 Anycubic Cloud。请点击重新检查。",
-  'cloud.banner.body': "仅限状态、耗材和打印。如需控制和摄像头，请在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。",
+  'cloud.banner.body': "状态、耗材（进料、退料、编辑槽位、烘干）和打印可通过云端使用。如需温度、移动、灯光和摄像头，请在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。",
   'files.cloud.empty': "Anycubic Cloud 中没有打印文件。",
   'diag.title': "诊断",
   'diag.help': "用于问题反馈的文本报告。密码、令牌、序列号和地址均已隐藏；不会发送任何内容。",

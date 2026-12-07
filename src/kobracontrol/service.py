@@ -168,10 +168,10 @@ def can_flags(view):
     st, on = view.get("state"), bool(view.get("connected"))
     idle, running, paused = on and st in IDLE, on and st == "printing", on and st == "paused"
     running_print = running and not view.get("preparing")   # heating/levelling: the printer has no print to pause yet
-    ro, remote = read_only(view), view.get("transport") == "cloud"   # over the cloud: print, pause, resume, stop only
+    ro, remote = read_only(view), view.get("transport") == "cloud"   # over the cloud: no heating or moves
     return {"pause": running_print, "resume": paused, "stop": running or paused, "move": idle and not (ro or remote),
-            "heat": (idle or running or paused) and not (ro or remote), "feed": (idle or paused) and not (ro or remote),
-            "print": idle and not ro}
+            "heat": (idle or running or paused) and not (ro or remote), "feed": (idle or paused) and not ro,
+            "dry": (idle or running or paused) and not ro, "print": idle and not ro}
 
 
 def status_data(view, units_before=(), bindings=None, pending_load=-1):
@@ -653,7 +653,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not data["can"][flag]:
             if read_only(data):
                 raise kobra.KobraError(tr(UNKNOWN_MODEL) % (data["mode_id"], what))
-            if data.get("transport") == "cloud" and flag in ("move", "heat", "feed"):
+            if data.get("transport") == "cloud" and flag in ("move", "heat"):
                 raise kobra.KobraError(tr(cloud.NOT_ON_CLOUD))
             raise kobra.KobraError(tr("%s is not possible while the printer is %s") % (what, tr(data["state"])))
         return data
@@ -1177,7 +1177,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         return self._sent(self._printer().set_auto_feed(self._aces(data, [ace])[0], bool(on)))
 
     def cmd_dry_start(self, aces, temp, minutes):
-        data = self._allowed("heat", tr("drying"))
+        data = self._allowed("dry", tr("drying"))
         temp = int(max(DRY_TEMP[0], min(DRY_TEMP[1], _finite(temp))))
         minutes = int(max(DRY_MINUTES[0], min(DRY_MINUTES[1], _finite(minutes))))
         payload = ace.set_dry_payload(self._aces(data, aces), temp, minutes)   # minutes, as the printer counts

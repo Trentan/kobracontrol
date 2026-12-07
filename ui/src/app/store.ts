@@ -136,15 +136,16 @@ export const controlsOff = computed(() => {
  *  their tooltip (whyText) and point at the page's hidden sentence (#kc-busy). All false while `controlsOff` says more. */
 export const busy = computed(() => {
   const can = controlsOff.value ? null : s.status?.can;
-  return { feed: !!can && !can.feed, move: !!can && !can.move, heat: !!can && !can.heat, print: !!can && !can.print };
+  // drying an ACE: its own flag (also over Anycubic Cloud, which never heats the printer); a plugin without it says heat
+  return { feed: !!can && !can.feed, move: !!can && !can.move, heat: !!can && !can.heat, dry: !!can && !(can.dry ?? can.heat), print: !!can && !can.print };
 });
 /** The id of the text that says why a control is off: the page's (#kc-why), the busy one (#kc-busy), or none. */
 export const whyId = (off: boolean) => (controlsOff.value ? 'kc-why' : off ? 'kc-busy' : undefined);
 /** The same reason in words, for the control's own tooltip: a greyed control says why without a banner. `kind` is what
  *  the control does (feed, move, heat, or change the printer itself, which needs it idle). */
-const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
+const BUSY_WHY = { feed: 'reason.noFeed', move: 'reason.noMove', heat: 'reason.noHeat', dry: 'reason.noHeat', print: 'reason.noDeviceChange' } as const;
 export const whyText = (kind?: keyof typeof BUSY_WHY): string | undefined => controlsOff.value
-  || (kind && busy.value[kind] ? t(kind !== 'print' && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
+  || (kind && busy.value[kind] ? t((kind === 'move' || kind === 'heat') && s.status?.transport === 'cloud' ? 'reason.cloud' : BUSY_WHY[kind]) : undefined) || undefined;
 /** Numbers in the status are real only after the printer has reported once (blank is never 0). */
 export const reported = computed(() => !!s.status?.updated_at);
 /** Spool id bound to each slot (global index). */

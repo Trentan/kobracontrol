@@ -109,6 +109,16 @@ class SlicerSignIn(unittest.TestCase):
             self.assertEqual(cloud.find_slicer_token([os.path.join(self.dir, "A")]), "")
         self.assertEqual(cloud.find_slicer_token([os.path.join(self.dir, "missing")]), "")
 
+    def test_windows_folders_searched_deep(self):
+        env = {"APPDATA": os.path.join(self.dir, "Roaming"), "LOCALAPPDATA": os.path.join(self.dir, "Local")}
+        old, new = jwt({"email": "a@example.com", "exp": 4102444700}), jwt({"email": "a@example.com", "exp": 4102444800})
+        self.write("Roaming/AnycubicSlicerNext/logs/x/y.log", "id_token=%s&x" % new, age=900)
+        self.write("Local/AnycubicSlicerNext/logs/x/y.log", "id_token=%s&x" % old, age=5)
+        self.write("Local/Anycubic Slicer Next/cache/a/b/c.log", "id_token=%s" % jwt({"exp": 1000}))
+        with mock.patch.object(cloud.sys, "platform", "win32"), mock.patch.dict(os.environ, env):
+            self.assertEqual(cloud.find_slicer_token(), new)   # the sign-in that lasts longest wins, not the newest file
+        self.assertEqual(cloud.find_slicer_token(cloud.slicer_dirs("win32", env)), new)
+
     def test_windows_folders(self):
         dirs = cloud.slicer_dirs("win32", {"APPDATA": r"C:\U\AppData\Roaming", "LOCALAPPDATA": r"C:\U\AppData\Local",
                                            "USERPROFILE": r"C:\U"})
@@ -128,6 +138,23 @@ class CloudAce(unittest.TestCase):
             slots, _ = ace.aggregate_slots(view["multi_color_box"], mode)
             self.assertEqual([s["type"] for s in slots if s["box_id"] == 0][:2], ["PETG", "PETG"])
         self.assertIsNone(cloud.box_report({**S1_INFO, "multi_color_box": None}))
+
+    def test_unknown_remaining_is_not_zero(self):
+        """The cloud reports no remaining filament for an ACE slot (0 or nothing): the slot reads unknown, never 0 %."""
+        box = {**ACE2, "slots": [dict(ACE2["slots"][0], weight=0), ACE2["slots"][1],
+                                 {"index": 2, "type": "PLA", "color": [1, 2, 3], "status": 5}]}
+        report = cloud.box_report({**S1_INFO, "multi_color_box": box})
+        slots = report["data"]["multi_color_box"][0]["slots"]
+        self.assertNotIn("consumables_percent", slots[0])
+        self.assertNotIn("weight", slots[0])
+        self.assertEqual(slots[1]["consumables_percent"], 100)
+        self.assertEqual(ACE2["slots"][0]["consumables_percent"], 0)   # the answer itself is left as it came
+        st = kobra.State()
+        st.connected = True
+        st.apply("multiColorBox/report", report)
+        data, _ = service.status_data(st.view())
+        self.assertEqual([s["percent"] for s in data["slots"] if s["box_id"] == 0][:3], [None, 100, None])
+        self.assertIsNone([s for s in data["slots"] if s["box_id"] == 0][0]["weight"])
 
 
 class Fixture(unittest.TestCase):
@@ -171,6 +198,57 @@ class CloudFiles(Fixture):
         boxes = conn.view()["multi_color_box"]
         self.assertEqual([(b["id"], b["model_id"]) for b in boxes], [(0, 40002)])
         self.assertEqual(conn.view()["transport"], "cloud")
+
+
+class CloudAceOrders(Fixture):
+    """ACE commands over the cloud as hass-anycubic_cloud sends them (api/functions.py _send_order_multi_color_box_*,
+    verified there on a Kobra 3 Combo with an ACE Pro): one sendOrder each, after a fresh look at the printer."""
+
+    def orders(self):
+        return [c["body"] for c in self.api.calls if c["path"] == "/work/operation/sendOrder"]
+
+    def test_orders(self):
+        conn = mock.Mock(account=self.account, printer_id="848000")
+        printer = cloud.CloudPrinter(conn, mock.Mock())
+        self.assertTrue(printer.set_dry([0], {"status": 1, "target_temp": 50, "duration": 240, "remain_time": 240}))
+        self.assertTrue(printer.set_dry([0], {"status": 0}))
+        self.assertTrue(printer.feed_filament(0, 2, 1))
+        self.assertTrue(printer.feed_filament(0, 2, 2))
+        self.assertTrue(printer.feed_filament(0, 2, 3))
+        self.assertTrue(printer.set_ams_slot_info(0, 1, "PETG", [1, 2, 3]))
+        self.assertTrue(printer.set_auto_feed(0, True))
+        orders = self.orders()
+        self.assertEqual({(o["printer_id"], o["project_id"], o["ams_info"], o["settings"]) for o in orders}, {(848000, 0, None, None)})
+        box = lambda o: o["data"]["multi_color_box"]  # noqa: E731
+        self.assertEqual([(o["order_id"], box(o)) for o in orders], [
+            (1207, [{"id": 0, "drying_status": {"duration": 240, "remain_time": None, "status": 1, "target_temp": 50}}]),
+            (1207, [{"id": 0, "drying_status": {"duration": 0, "remain_time": None, "status": 0, "target_temp": 40}}]),
+            (1208, [{"id": 0, "feed_status": {"slot_index": 2, "type": 1}}]),
+            (1208, [{"id": 0, "feed_status": {"slot_index": -1, "type": 2}}]),   # retract: no slot, as hass sends it
+            (1208, [{"id": 0, "feed_status": {"slot_index": 2, "type": 3}}]),
+            (1211, [{"id": 0, "slots": [{"index": 1, "type": "PETG", "color": [1, 2, 3]}]}]),
+            (1212, [{"id": 0, "auto_feed": 1}])])
+        with self.assertRaises(kobra.KobraError):   # light, heat and moves still never go over the cloud
+            printer.set_light(True)
+
+    def test_offline_sends_nothing(self):
+        self.api.printers[0]["device_status"] = 2
+        printer = cloud.CloudPrinter(mock.Mock(account=self.account, printer_id="848000"), mock.Mock())
+        with self.assertRaises(cloud.CloudError):
+            printer.feed_filament(0, 1, 1)
+        self.assertEqual(self.orders(), [])
+
+    def test_flags(self):
+        view = {"connected": True, "mode_id": "20025", "transport": "cloud"}
+        idle, printing = service.can_flags({**view, "state": "idle"}), service.can_flags({**view, "state": "printing"})
+        paused = service.can_flags({**view, "state": "paused"})
+        self.assertTrue(idle["feed"] and idle["dry"] and paused["feed"] and printing["dry"])
+        self.assertFalse(printing["feed"] or idle["heat"] or idle["move"] or printing["heat"])
+        lan = {"connected": True, "mode_id": "20025"}
+        for st in ("idle", "printing", "paused", "offline"):
+            flags = service.can_flags({**lan, "state": st})
+            self.assertEqual(flags["dry"], flags["heat"], st)
+        self.assertFalse(service.can_flags({**view, "state": "idle", "mode_id": "29999"})["dry"])   # unknown model
 
 
 class Diagnostics(unittest.TestCase):

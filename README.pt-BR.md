@@ -76,9 +76,9 @@ Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impresso
 
 | Pela nuvem | |
 |---|---|
-| Funciona | Status (temperaturas, trabalho, progresso), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes) |
-| Não funciona | Aquecer, mover, levar à origem, filamento e secagem, a câmera, a lista de arquivos da impressora. São recusados antes de qualquer envio. |
-| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
+| Funciona | Status (temperaturas, trabalho, progresso), os slots do ACE (carregar e descarregar filamento, editar um slot, alimentação automática, secagem; a nuvem não informa o filamento restante, então ele aparece como desconhecido), imprimir pelo OrcaSlicer ou pela aba, pausar, retomar e parar (pausar e retomar perguntam antes) |
+| Não funciona | Aquecer, mover, levar à origem, a luz, a câmera, a lista de arquivos da impressora. São recusados antes de qualquer envio. |
+| Vai para a Anycubic | Seu token de login, a lista de impressoras, os arquivos que você imprime (sem alteração) e as ordens de impressão e do ACE, para `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e o armazenamento de arquivos da Anycubic no Amazon S3 |
 | Fica no seu computador | `cloud.json` na pasta do plugin (legível só por você no macOS e no Linux), nunca nos logs. **Sair** apaga o arquivo. |
 
 **O risco.** O Kobra Control usa a interface não oficial dos apps da Anycubic, do mesmo jeito que o Anycubic Slicer Next. A Anycubic pode mudá-la ou bloqueá-la a qualquer momento, e usá-la pode violar os termos da Anycubic: sua conta pode ser limitada. Entrar aqui pode encerrar a sessão aberta do Anycubic Slicer Next na mesma conta. Uma impressora em modo LAN não fica na nuvem; use a conexão LAN para ela. Ainda não testado numa impressora real: testadores são bem-vindos. Detalhes em [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in) (em inglês).

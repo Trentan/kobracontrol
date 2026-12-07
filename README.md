@@ -76,9 +76,9 @@ For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printe
 
 | Over the cloud | |
 |---|---|
-| Works | Status (temperatures, job, progress), the ACE slots, print from OrcaSlicer or the tab, your Anycubic Cloud files on the Files tab, pause, resume and stop (pause and resume ask first) |
-| Does not | Heating, moving, homing, the light, filament and drying commands, the camera, the printer's own file list. The page leaves them out and says why once. |
-| Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
+| Works | Status (temperatures, job, progress), the ACE slots (loading and unloading filament, editing a slot, auto-feed, drying; the cloud reports no remaining filament, so it shows as unknown), print from OrcaSlicer or the tab, your Anycubic Cloud files on the Files tab, pause, resume and stop (pause and resume ask first) |
+| Does not | Heating, moving, homing, the light, the camera, the printer's own file list. The page leaves them out and says why once. |
+| Goes to Anycubic | Your sign-in token, the printer list, the print files you send (unchanged) and the print and ACE orders you give, to `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's file storage on Amazon S3 |
 | Kept on your computer | `cloud.json` in the plugin's storage folder (readable only by you on macOS and Linux), never logged. **Sign out** deletes it. |
 
 **The risk.** Kobra Control uses Anycubic's unofficial app interface the way Anycubic Slicer Next does. Anycubic can change or block it at any time, and using it may be against Anycubic's terms: your account could be limited. Signing in may end the session Anycubic Slicer Next has open on the same account. A printer in LAN mode is not on the cloud; use the LAN connection for it. Untested on a real printer so far: testers welcome. Details are in [SECURITY.md](SECURITY.md#anycubic-cloud-opt-in).

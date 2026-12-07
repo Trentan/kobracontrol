@@ -220,6 +220,21 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(len(tries), 2)
         self.assertEqual((tries[0]["order_id"], tries[0]["printer_id"], tries[0]["data"]["file_id"]), (1, 52074, 5))
 
+    def test_order_after_a_fresh_look(self):
+        orders = []
+        self.api.send_order = lambda b: orders.append(b) or {"code": 1, "data": {"msgid": "m1"}}
+        data = {"multi_color_box": [{"id": 0, "auto_feed": 1}]}
+        self.assertTrue(self.account.order(52074, 1212, data))
+        self.assertEqual(orders, [{"order_id": 1212, "printer_id": 52074, "project_id": 0, "data": data, "ams_info": None,
+                                   "settings": None}])
+        self.api.printers[0]["device_status"] = 2
+        with self.assertRaises(cloud.CloudError):
+            self.account.order(52074, 1212, data)
+        self.api.printers = []
+        with self.assertRaises(cloud.CloudError):
+            self.account.order(52074, 1212, data)
+        self.assertEqual(len(orders), 1)
+
     def test_another_printer_is_never_used(self):
         self.api.printers = [dict(PRINTER, id=1, name="Other")]
         with self.assertRaises(cloud.CloudError) as e:
@@ -384,8 +399,8 @@ class CloudConnectionTests(unittest.TestCase):
                          ("cloud", "Anycubic Kobra 2 Pro", "Shop K2", "idle"))
         self.assertEqual(data["upload_url"], "")
         self.assertEqual(data["limits"], {"nozzle_max": 260, "bed_max": 110})
-        self.assertFalse(data["can"]["heat"] or data["can"]["move"] or data["can"]["feed"])
-        self.assertTrue(data["can"]["print"])
+        self.assertFalse(data["can"]["heat"] or data["can"]["move"])
+        self.assertTrue(data["can"]["print"] and data["can"]["feed"] and data["can"]["dry"])
         self.assertEqual(self.fake.requests, [])   # nothing published on the cloud broker
         self.fake.report("print/report", {"type": "print", "action": "start", "state": "printing",
                                           "data": {"taskid": "8", "filename": "a.gcode", "progress": 12}})
@@ -405,6 +420,61 @@ class CloudConnectionTests(unittest.TestCase):
         self.svc.print_job("cloud:52074", path, name="plate.gcode")
         self.assertEqual(self.api.puts[0]["data"], b"G28\nG1 X10\n")
         self.assertEqual([(o["order_id"], o["data"]["file_id"]) for o in orders], [(1, 101639520)])
+
+    def with_ace(self):
+        slot = lambda i, **o: {"index": i, "type": "PLA", "color": [229, 72, 77], "status": 5, "consumables_percent": 0, **o}  # noqa: E731
+        box = {"id": 0, "status": 1, "model_id": 40002, "auto_feed": 0, "loaded_slot": -1,
+               "feed_status": {"code": 200, "type": -1, "current_status": -1, "slot_index": -1},
+               "drying_status": {"status": 0, "target_temp": 0, "duration": 0, "remain_time": 0},
+               "slots": [slot(0), slot(1, type="PETG", color=[1, 2, 3]), slot(2, status=0), slot(3, status=0)]}
+        self.api.answers["/v2/printer/info?id=52074"] = {"code": 1, "data": {"multi_color_box": box}}
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["multi_color_box"])
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1, "data": {"msgid": "m"}}
+
+    def test_ace_commands_are_orders(self):
+        self.with_ace()
+        data, _ = service.status_data(self.conn.view())
+        self.assertEqual([s["percent"] for s in data["slots"]][:2], [None, None])   # the cloud gives no remaining
+        g = {s["index"]: s["global_index"] for s in data["slots"] if s["box_id"] == 0}
+        for cmd, args in (("slot_feed", {"slot": g[1]}), ("slot_retract", {"slot": g[1]}),
+                          ("slot_set", {"slot": g[0], "type": "PETG", "colour": "#102030"}), ("auto_feed", {"ace": 0, "on": True}),
+                          ("dry_start", {"aces": [0], "temp": 50, "minutes": 240}), ("dry_stop", {"aces": [0]})):
+            self.assertTrue(self.run_cmd(cmd, **args).get("result"), cmd)
+        self.assertEqual([o["order_id"] for o in self.orders], [1208, 1208, 1211, 1212, 1207, 1207])
+        self.assertEqual(self.orders[0]["data"], {"multi_color_box": [{"id": 0, "feed_status": {"slot_index": 1, "type": 1}}]})
+        self.assertEqual(self.orders[2]["data"]["multi_color_box"][0]["slots"], [{"index": 0, "type": "PETG", "color": [16, 32, 48]}])
+        self.assertEqual(self.orders[4]["data"]["multi_color_box"][0]["drying_status"],
+                         {"duration": 240, "remain_time": None, "status": 1, "target_temp": 50})
+        self.assertEqual(self.fake.requests, [])   # nothing published on the cloud broker
+
+    def test_feeding_waits_for_the_print_drying_does_not(self):
+        self.with_ace()
+        self.api.projects = [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["state"] == "printing")
+        self.assertIn("not possible while the printer is", self.run_cmd("slot_feed", slot=1)["error"])
+        self.assertIn("not available over Anycubic Cloud", self.run_cmd("set_temp", nozzle=200)["error"])
+        self.assertTrue(self.run_cmd("dry_start", aces=[0], temp=50, minutes=60)["result"])
+        self.assertEqual([o["order_id"] for o in self.orders], [1207])
+
+    def test_print_with_ace_mapping(self):
+        """Kobra Control's own Print (jobs.print_job) and the Files tab's print over the cloud carry the ACE mapping."""
+        self.with_ace()
+        path = os.path.join(self.dir, "plate.gcode")
+        with open(path, "wb") as f:
+            f.write(b"G28\n")
+        data, _ = service.status_data(self.conn.view())
+        tray = next(s["tray"] for s in data["slots"] if s["box_id"] == 0 and s["index"] == 1)
+        self.svc.print_job("cloud:52074", path, name="plate.gcode", tray_ids=[tray], filaments=[{"colour": "#010203", "type": "PETG"}])
+        ams = self.orders[-1]["ams_info"]
+        self.assertEqual((self.orders[-1]["order_id"], ams["use_ams"], len(ams["ams_box_mapping"])), (1, True, 1))
+        self.assertEqual(ams["ams_box_mapping"][0]["ams_index"], 1)
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "cover.gcode", "size": 9, "time": 5}]}
+        self.assertEqual(self.run_cmd("file_print", name="cover.gcode")["result"], {"started": "cover.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+        self.assertTrue(self.orders[-1]["ams_info"]["use_ams"] and self.orders[-1]["ams_info"]["ams_box_mapping"])
 
     def test_pause_is_an_order_after_a_fresh_look(self):
         orders = []
