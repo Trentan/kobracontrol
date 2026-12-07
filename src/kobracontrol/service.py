@@ -31,6 +31,7 @@ import ace
 import camera
 import checkup
 import cloud
+import rinkhals
 import diagnostics
 import holder
 import certs
@@ -171,7 +172,7 @@ def can_flags(view):
     ro, remote = read_only(view), view.get("transport") == "cloud"   # over the cloud: no heating or moves
     return {"pause": running_print, "resume": paused, "stop": running or paused, "move": idle and not (ro or remote),
             "heat": (idle or running or paused) and not (ro or remote), "feed": (idle or paused) and not ro,
-            "dry": (idle or running or paused) and not ro, "print": idle and not ro}
+            "dry": (idle or running or paused) and not ro, "print": idle and not ro and not rinkhals.needs_lan(view)}
 
 
 def status_data(view, units_before=(), bindings=None, pending_load=-1):
@@ -655,6 +656,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
                 raise kobra.KobraError(tr(UNKNOWN_MODEL) % (data["mode_id"], what))
             if data.get("transport") == "cloud" and flag in ("move", "heat"):
                 raise kobra.KobraError(tr(cloud.NOT_ON_CLOUD))
+            if flag == "print" and rinkhals.needs_lan(data) and data["state"] in IDLE:
+                raise kobra.KobraError(tr(rinkhals.NEEDS_LAN))
             raise kobra.KobraError(tr("%s is not possible while the printer is %s") % (what, tr(data["state"])))
         return data
 
@@ -708,7 +711,9 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             threading.Thread(target=printer.start_camera, name="kobracontrol-capture", daemon=True).start()
         url = self._camera_url()
         # Relay reads http only ("" -> its no_stream); an rtsp or https stream goes to ffmpeg
-        if self.camera_mse and not url.lower().startswith(("rtsp://", "https://")) and not self._refused(url):
+        # Rinkhals' camera is MJPEG (rinkhals.CAMERA), which Relay cannot read
+        if self.camera_mse and not url.lower().startswith(("rtsp://", "https://")) and "action=stream" not in url \
+                and not self._refused(url):
             self.camera.stop()
             self.relay.start()
             self._told_no_ffmpeg = False

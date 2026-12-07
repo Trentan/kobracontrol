@@ -97,8 +97,9 @@ export const run = (o: RunOptions) => {
 };
 export const requirement = (id: RequirementId) => s.requirements.find(r => r.id === id);
 /** ffmpeg was looked for and is not there: the camera is off (the plugin does not start it either). */
-// ffmpeg only matters when this page can't play the camera itself: no H.264 here, or an RTSP stream.
-export const pagePlays = computed(() => playable() && !String(s.status?.camera_url ?? '').toLowerCase().startsWith('rtsp://'));
+// ffmpeg only matters when this page can't play the camera itself: no H.264 here, an RTSP stream, or Rinkhals' MJPEG.
+export const pagePlays = computed(() => { const url = String(s.status?.camera_url ?? '').toLowerCase();
+  return playable() && !url.startsWith('rtsp://') && !url.includes('action=stream'); });
 export const noFfmpeg = computed(() => requirement('ffmpeg')?.state === 'missing' && !pagePlays.value);
 /** Anycubic Slicer Next is not in its usual folder: Find certificate searches only a path typed in. */
 export const noSlicer = computed(() => requirement('anycubic_slicer')?.state === 'missing');

@@ -16,6 +16,7 @@ import urllib.parse
 import certs
 import kobra
 import profiles
+import rinkhals
 from i18n import lazy, tr
 
 POLL_EVERY = 5.0                # s between read-only polls while connected
@@ -101,6 +102,8 @@ class Connection:
         # so the loop waits for the user's Retry instead of retrying on a timer.
         self.held, self._refusals = False, 0
         self.firmware_name = ""
+        # "rinkhals" once the printer answered through Rinkhals' Moonraker instead of Anycubic's LAN mode (_to_rinkhals)
+        self.transport = ""
         self._listeners = []
         self._lock = threading.Lock()
         self._drops = 0   # sessions dropped (_dropped, the reader thread): _open sees one in its last moment
@@ -224,18 +227,23 @@ class Connection:
             old.close()
         self.http_failed, self.denied = False, False
         try:
-            ssl_context = self.tls()
-            self.http_failed = True
-            creds = self.fetch(self.host, port=self.http_port)
-            self.http_failed = False
-            profile = profiles.get(creds.mode_id)
-            self.state.set_model(creds.mode_id, profile["name"] if profile else creds.model)
-            printer = kobra.Printer(creds, ssl_context=ssl_context, mqtt_port=self.mqtt_port, http_port=self.http_port,
-                                    on_report=self._report, on_disconnect=self._dropped)
+            if self.transport:
+                printer = self._rinkhals_printer()
+            else:
+                ssl_context = self.tls()
+                self.http_failed = True
+                creds = self.fetch(self.host, port=self.http_port)
+                self.http_failed = False
+                profile = profiles.get(creds.mode_id)
+                self.state.set_model(creds.mode_id, profile["name"] if profile else creds.model)
+                printer = kobra.Printer(creds, ssl_context=ssl_context, mqtt_port=self.mqtt_port, http_port=self.http_port,
+                                        on_report=self._report, on_disconnect=self._dropped)
             printer.connect()
         except kobra.KobraError as e:
             if printer:
                 printer.close()
+            if self._to_rinkhals(e):
+                return self._open()
             if self._one_client_refused(e):
                 return False
             self.denied = getattr(e, "code", None) == "denied"
@@ -244,6 +252,8 @@ class Connection:
         except OSError as e:   # e.g. the plugin sandbox refusing a socket before kobra wraps it
             if printer:
                 printer.close()
+            if self._to_rinkhals(e):
+                return self._open()
             self.denied = isinstance(e, PermissionError)
             self._fail(_explain(self.host, e, self.origin, self.http_failed), False)
             return False
@@ -289,11 +299,32 @@ class Connection:
         self._notify()
         return True
 
+    rinkhals_port = rinkhals.PORT
+
+    def _to_rinkhals(self, error):
+        """True when the LAN step failed (refused, cloud mode, no answer) and Rinkhals' Moonraker answers at the address:
+        the loop uses it from now on. Never for a printer whose certificate is pinned (expect_fp): that one is known by
+        its LAN session, and Moonraker has nothing to compare."""
+        if self.transport or not self.http_failed or self.expect_fp or isinstance(error, PermissionError) \
+                or getattr(error, "code", None) == "denied" or rinkhals.probe(self.host, self.rinkhals_port) is None:
+            return False
+        self.transport, self.http_failed = "rinkhals", False
+        self.log("kobracontrol: %s: Anycubic's LAN mode does not answer; using Rinkhals' Moonraker on port %d"
+                 % (self.host, self.rinkhals_port))
+        return True
+
+    def _rinkhals_printer(self):
+        mode_id = rinkhals.model_code(self.host, self.http_port)
+        profile = profiles.get(mode_id)
+        # an unknown model stays read-only (service.read_only): nothing to clamp its temperatures to
+        self.state.set_model(mode_id or "rinkhals", profile["name"] if profile else "Rinkhals")
+        return rinkhals.MoonrakerPrinter(self.host, self.rinkhals_port, on_report=self._report, on_disconnect=self._dropped)
+
     def _one_client_refused(self, error):
         """A one-client printer refused the MQTT login (after /ctrl answered): count it, and after HELD_AFTER in a
         row say that another app holds the printer and stop retrying on a timer. True when the failure was reported."""
         profile = profiles.get(self.state.view().get("mode_id"))
-        if self.http_failed or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied" \
+        if self.http_failed or self.transport or not (profile and profile["single_client"]) or getattr(error, "code", None) == "denied" \
                 or getattr(error, "no_certificate", False):
             return False
         self._refusals += 1
@@ -378,7 +409,10 @@ class Connection:
         view = self.state.view()
         creds = getattr(self.printer, "creds", None)
         held = self.holders.get(creds.device_id) if self.holders is not None and creds is not None else None
-        return {**view, "holder": held} if held else view
+        view = {**view, "holder": held} if held else view
+        if self.transport:
+            view = {**view, "transport": self.transport, "lan_mode": bool(getattr(self.printer, "lan_mode", False))}
+        return view
 
     def __repr__(self):
         return "Connection(%r, connected=%r)" % (self.host, self.connected)

@@ -17,6 +17,7 @@ import bridge
 import connection
 import gcode_check
 import kobra
+import rinkhals
 from i18n import lazy, tr
 
 CONNECT_WAIT = 10.0             # s a print job waits for the session
@@ -212,6 +213,8 @@ class JobsMixin:
         if not data["connected"]:
             raise kobra.KobraError(conn.error or tr("the printer is not connected"))
         if not data["can"]["print"]:
+            if rinkhals.needs_lan(data) and data["state"] in ("idle", "finished", "cancelled"):
+                raise kobra.KobraError(tr(rinkhals.NEEDS_LAN))
             raise kobra.KobraError(tr("the printer is %s; nothing was sent") % tr(data["state"]))
         trays = [int(t) for t in tray_ids or []]
         if not any(t >= 0 for t in trays):

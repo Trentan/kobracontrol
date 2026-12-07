@@ -386,4 +386,9 @@ TEXT = {
     "Spooler's stock list is unreadable.": 'Die Bestandsliste von Spooler ist nicht lesbar.',
     "Anycubic Cloud closed the printer's session right after it opened": 'Anycubic Cloud hat die Sitzung des Druckers direkt nach dem Öffnen geschlossen',
     'changing auto-feed': 'das automatische Einziehen ändern',
+    # Rinkhals (rinkhals.py)
+    'Moonraker answered HTTP %d to %s: %s': 'Moonraker antwortete mit HTTP %d auf %s: %s',
+    'Moonraker at %s:%d is not Rinkhals': 'Moonraker unter %s:%d ist kein Rinkhals',
+    'print start needs LAN mode on the printer (Settings > Network > LAN mode)': 'zum Starten eines Drucks muss am Drucker der LAN-Modus an sein (Einstellungen > Netzwerk > LAN-Modus)',
+    'this is not available through Rinkhals; nothing was sent': 'das ist über Rinkhals nicht möglich; es wurde nichts gesendet',
 }
