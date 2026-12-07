@@ -288,6 +288,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self._release_after = set()   # released while a print there was still tracked: closed once it is settled
         self._reset_printer_state()
         self.cloud = None   # cloud.Account when Settings turn Anycubic Cloud on (plugin.py); None = LAN only
+        # plugin.py: on_cloud_printers(printers) puts the account's printers into Settings > Printers (any thread)
+        self.on_cloud_printers = None
         # Save diagnostics: plugin.py sets the folder (under its storage), the plugin and OrcaSlicer versions and the
         # log tail; the folder opener is replaceable for tests.
         self.diag_dir, self.about, self.log_tail = "", {}, diagnostics.LogTail()
@@ -1345,10 +1347,19 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not token:
             raise kobra.KobraError(tr("No Anycubic sign-in was found in Anycubic Slicer Next's logs. Sign in to Anycubic "
                                       "Slicer Next (or open it once while signed in), then try again, or paste a token."))
-        return {"email": account.sign_in(token)}
+        return self._signed_in(account.sign_in(token))
 
     def cmd_cloud_sign_in(self, token=""):
-        return {"email": self._account().sign_in(token)}
+        return self._signed_in(self._account().sign_in(token))
+
+    def _signed_in(self, email):
+        """A fresh sign-in brings the account's printers into Settings > Printers at once (cmd_cloud_printers); a
+        list that can't be read now is read again when Settings show the cloud."""
+        try:
+            self.cmd_cloud_printers()
+        except Exception as e:
+            self.log("kobracontrol: cloud printer list failed (%s)" % e)
+        return {"email": email}
 
     def cmd_cloud_sign_out(self):
         self._account().sign_out()
@@ -1361,6 +1372,11 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             out.append({"id": str(p.get("id") or ""), "name": str(p.get("name") or ""),
                         "model": profile["name"] if profile else str(p.get("machine_type") or ""),
                         "online": str(p.get("device_status")) == "1", "printing": str(p.get("is_printing")) == "2"})
+        if self.on_cloud_printers is not None:
+            try:
+                self.on_cloud_printers(out)
+            except Exception as e:   # the list still answers; the printers are offered again next time
+                self.log("kobracontrol: cloud printers not saved (%s)" % e)
         return out
 
     def cmd_printers_found(self):
