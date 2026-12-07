@@ -9,8 +9,8 @@ kobra.State folds, so the page, ace.py and the gates work unchanged; Connection.
 HTTP polling only: Rinkhals' moonraker.conf allows 5 websocket connections in all (max_websocket_connections), which
 Mainsail and Fluidd need. Moonraker trusts LAN clients there without a login (trusted_clients: RFC 1918 ranges).
 
-Source: the Rinkhals repository (jbatonnet/Rinkhals, now rinkhals-community/Rinkhals), files/4-apps/home/rinkhals/apps/
-40-moonraker: moonraker.conf (port, webcam stream_url), kobra.py (the "kobra" component, the LAN mode warning at 234,
+Source: the Rinkhals repository (jbatonnet/Rinkhals, now rinkhals-community/Rinkhals), the 4-apps folder,
+rinkhals/apps/40-moonraker: moonraker.conf (port, webcam stream_url), kobra.py (the "kobra" component, the LAN mode warning at 234,
 print start sent as Anycubic's LAN MQTT print only in LAN mode at 242-245 and 1055-1085, lights 169-201, polled objects
 1295-1310) and mmu_ace.py (/server/mmu-ace and the drying endpoints at 1428-1435, their parameters at 2380-2416,
 MMU_LOAD / MMU_UNLOAD at 1694-1780). Its answers are parsed defensively: the project moved and keeps changing.
