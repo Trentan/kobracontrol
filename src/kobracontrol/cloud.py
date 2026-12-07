@@ -764,6 +764,8 @@ class CloudConnection(connection.Connection):
             raise
         drops = self._drops
         if self._stop.is_set() or not inner.connected:   # dropped during the first poll: the loop tries again
+            self.printer = None
+            inner.close()
             if not self._stop.is_set():
                 self._fail(tr("Anycubic Cloud closed the printer's session right after it opened"), False)
             return False

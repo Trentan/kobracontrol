@@ -334,6 +334,8 @@ class CloudOpen(unittest.TestCase):
         self.assertFalse(opened)
         self.assertFalse(conn.state.connected)
         self.assertFalse(conn._connected.is_set())
+        self.assertTrue(inner.closed)
+        self.assertIsNone(conn.printer)
 
     def test_a_good_first_poll_connects(self):
         conn, inner, opened = self.open_with(lambda inner: None)

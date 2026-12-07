@@ -15,7 +15,7 @@ test('colliding labels stay clean and unique (Neon review #14: never the interna
   assert.deepEqual([...m.values()], ['A PLA @Anycubic Kobra X', 'A PLA', 'Generic PLA']);
   const same = presetLabels(['_local/spooler/B PETG @Anycubic Kobra X', 'B PETG @Anycubic Kobra X', '_local/other/B PETG @Anycubic Kobra X']);
   assert.deepEqual([...same.values()], ['B PETG @Anycubic Kobra X (Spooler)', 'B PETG @Anycubic Kobra X', 'B PETG @Anycubic Kobra X (2)']);
-  for (const names of [['_local/spooler/A PLA @X', 'A PLA @X', 'Spooler/A PLA @X', 'A PLA'], ['x', 'x']]) {
+  for (const names of [['_local/spooler/A PLA @X', 'A PLA @X', 'Spooler/A PLA @X', 'A PLA'], ['x', 'x'], ['_local/spooler/@U1', '_local/foo']]) {
     const labels = [...presetLabels(names).values()];
     assert.ok(labels.every(l => !/_local\/|^spooler\//i.test(l)), labels.join(' | '));
     assert.equal(new Set(labels).size, new Set(names).size, labels.join(' | '));

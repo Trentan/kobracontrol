@@ -3,13 +3,13 @@
 
 /** "_local/spooler/3D Procer PLA Marrom terra @Snapmaker U1" -> "3D Procer PLA Marrom terra". */
 export function presetLabel(name: string): string {
-  const shown = name.replace(/^_local\/[^/]+\//, '').replace(/^spooler\//i, '').replace(/\s*@[^@]*$/, '').trim();
-  return shown || name;
+  const shown = withPrinter(name).replace(/\s*@[^@]*$/, '').trim();
+  return shown || withPrinter(name);
 }
 
 /** The name without a plugin bundle prefix, its "@Printer" suffix kept. */
 function withPrinter(name: string): string {
-  return name.replace(/^_local\/[^/]+\//, '').replace(/^spooler\//i, '').trim() || name;
+  return name.replace(/^_local\/([^/]+\/)?/, '').replace(/^spooler\//i, '').trim() || name.replace(/^_local\//, '');
 }
 
 /** The plugin a bundle name comes from, said plainly: "Spooler" for its bundle, else "". */
