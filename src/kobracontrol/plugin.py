@@ -1508,7 +1508,9 @@ def sync_cloud(svc, ask=False):
     the same grant as the load-time request."""
     cfg, folder = get_store().effective(), _storage()
     if not (cfg["cloud_enabled"] and folder):
-        svc.cloud = None
+        was_on, svc.cloud = getattr(svc, "cloud", None) is not None, None
+        if was_on:   # its printers' sessions end too
+            svc.stop_cloud()
         return
     if svc.cloud is None:
         svc.cloud = cloud.Account(os.path.join(folder, cloud.TOKEN_FILE), log)

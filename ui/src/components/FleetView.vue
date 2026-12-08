@@ -70,7 +70,9 @@ const printers = computed<OuiFleetPrinter[]>(() => (cards.value ?? []).map(c => 
   state: c.online ? CHIP[c.state] ?? 'ok' : 'offline', stateLabel: c.online ? tMaybe(`status.state.${c.state}`, c.state) : t('status.state.offline'),
   image: c.image, file: c.filename || null, progress: c.progress,
   left: c.left ? t('fleet.left', { time: fmt.duration(c.left) }) : null,
-  facts: c.online ? [{ label: t('temps.nozzle'), value: degrees(c.nozzle) }, { label: t('temps.bed'), value: degrees(c.bed) }] : [],
+  // offline: why (the plugin's own words: an unreachable address, a cloud printer gone from the account, the cloud off)
+  facts: c.online ? [{ label: t('temps.nozzle'), value: degrees(c.nozzle) }, { label: t('temps.bed'), value: degrees(c.bed) }]
+    : c.error ? [{ label: t('status.state.error'), value: c.error }] : [],
 })));
 const labels = computed(() => ({ open: t('fleet.open'), inUse: t('fleet.inUse'), noPicture: t('fleet.noPicture'),
   picture: t('fleet.picture'), label: t('nav.fleet'), summary: t('fleet.summary'),

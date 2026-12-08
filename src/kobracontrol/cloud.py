@@ -70,6 +70,15 @@ TOKEN_FILE = "cloud.json"
 SESSION_ENDED = lazy("Anycubic Cloud ended this session (the account signed in somewhere else) and Kobra Control "
                      "could not renew it. Sign in again under Settings > Anycubic Cloud.")
 INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in elsewhere): Account.call renews it once
+# At most RENEW_LIMIT automatic renewals in RENEW_WINDOW s. Each renewal is a sign-in that rotates the session of any
+# other app on the account (Anycubic Slicer Next, the phone app), and theirs rotates ours: renewing without end logs
+# that app out over and over and can trip Anycubic's rate limits. One sign-in elsewhere costs one renewal (threads and
+# printers hit by it share it), so 3 an hour leaves room for the odd sign-in while a tug-of-war, which renews on every
+# 15 s poll, stops within a minute. Then the session shows as ended (SESSION_ENDED) until the user signs in again.
+RENEW_LIMIT, RENEW_WINDOW = 3, 3600.0
+# The REST errors that end a cloud printer's MQTT session: the cloud refused the session for good, or the printer is
+# offline or gone. A timeout, a 5xx page or any other refusal keeps it; the next poll reads again.
+ENDS_SESSION = {INVALID_TOKEN, "signed_out", "offline", "gone"}
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
@@ -328,9 +337,12 @@ def rsa_encrypt(message, key=None, random=os.urandom):
     return pow(int.from_bytes(em, "big"), e, n).to_bytes(k, "big")
 
 
-def mqtt_login(token, email, encrypt=rsa_encrypt):
-    """(client_id, username, password) for the broker, from the workbench token (Bob-41 mqtt_auth_protocol.md §2)."""
-    digest = hashlib.md5(token.encode()).hexdigest()
+def mqtt_login(token, email, key="", encrypt=rsa_encrypt):
+    """(client_id, username, password) for the broker, from the workbench token (Bob-41 mqtt_auth_protocol.md §2).
+    key (a printer id) makes the client id one of that printer's: the broker drops a session when another connects
+    with the same id. Same shape as Slicer Next's ("pcf_" + 32 hex); the username's check is signed with it.
+    UNVERIFIED on the live broker that it takes any such id (hass-anycubic_cloud signs another one the same way)."""
+    digest = hashlib.md5((token + ("/" + key if key else "")).encode()).hexdigest()
     password = base64.b64encode(encrypt(token.encode())).decode("ascii")
     client_id = "pcf_" + digest
     check = hashlib.md5((client_id + password + client_id).encode()).hexdigest()
@@ -434,8 +446,9 @@ def _obj(v):
 class Account:
     """The signed-in Anycubic account. Thread-safe; tokens never leave this object except to Anycubic."""
 
-    def __init__(self, path, log=print, http=https, sleep=time.sleep):
-        self.store, self.log, self.http, self.sleep = TokenStore(path), log, http, sleep
+    def __init__(self, path, log=print, http=https, sleep=time.sleep, clock=time.monotonic):
+        self.store, self.log, self.http, self.sleep, self.clock = TokenStore(path), log, http, sleep, clock
+        self._renewals = ()   # clock() of each automatic renewal tried in the last RENEW_WINDOW
         self._lock, self._order = threading.Lock(), threading.Lock()
         self._renewing = threading.Lock()   # one renewal at a time: the threads hit by the same rotation share it
         self._data = self.store.load()
@@ -457,7 +470,13 @@ class Account:
 
     def sign_in(self, access_token):
         """Exchange an Anycubic account sign-in (RS256 JWT: pasted, or found in Slicer Next's logs) for a workbench
-        token (POST /v3/public/loginWithAccessToken) and keep both. -> the account's e-mail address."""
+        token (POST /v3/public/loginWithAccessToken) and keep both. -> the account's e-mail address. The user's
+        sign-in: automatic renewals start over."""
+        email = self._exchange(access_token)
+        self._renewals = ()
+        return email
+
+    def _exchange(self, access_token):
         token = extract_token(access_token)
         if not token:
             raise CloudError(tr("that is not an Anycubic sign-in token (it starts with eyJ and has two dots)"))
@@ -486,10 +505,21 @@ class Account:
         access = self._data.get("access_token")
         if not access:
             return False
+        now = self.clock()
+        recent = tuple(t for t in self._renewals if now - t < RENEW_WINDOW)
+        if len(recent) >= RENEW_LIMIT:
+            self._renewals = recent
+            if not self._expired:   # once, not on every poll after
+                self.log("kobracontrol: Anycubic Cloud session renewed %d times within %d min: another Anycubic app keeps "
+                         "signing in to this account; not renewing again" % (len(recent), RENEW_WINDOW // 60))
+            return False
+        self._renewals = recent + (now,)
         try:
-            self.sign_in(access)
+            self._exchange(access)
             return True
         except kobra.KobraError as e:
+            if getattr(e, "code", None) in ("unreachable", "denied"):   # never reached Anycubic: rotated nothing
+                self._renewals = recent
             self.log("kobracontrol: Anycubic Cloud sign-in not renewed (%s)" % e)
             return False
 
@@ -608,9 +638,9 @@ class Account:
         """The printer as the cloud sees it now; CloudError when it is gone or offline."""
         entry = self.printer(pid)
         if entry is None:
-            raise CloudError(tr(NOT_ON_ACCOUNT) % pid)
+            raise CloudError(tr(NOT_ON_ACCOUNT) % pid, code="gone")
         if _int(entry.get("device_status")) != 1:
-            raise CloudError(tr(OFFLINE) % (entry.get("name") or pid))
+            raise CloudError(tr(OFFLINE) % (entry.get("name") or pid), code="offline")
         return entry
 
     def files(self):
@@ -707,7 +737,7 @@ class Account:
         """(kobra.Credentials for the broker, MQTT client id) of one printer entry."""
         if not self.signed_in:
             raise CloudError(tr(NOT_SIGNED_IN), code="signed_out")
-        client_id, username, password = mqtt_login(self._data["token"], self.email)
+        client_id, username, password = mqtt_login(self._data["token"], self.email, str(entry.get("id") or ""))
         return kobra.Credentials(MQTT_HOST, username, password, str(entry.get("key") or ""),
                                  str(entry.get("machine_type") or ""), str(entry.get("name") or "")), client_id
 
@@ -943,6 +973,7 @@ class CloudConnection(connection.Connection):
         if old:
             old.close()
         self.http_failed = True
+        token = self.account._data.get("token")   # the session the broker may refuse
         try:
             entry = self.account._fresh(self.printer_id)
             creds, client_id = self.account.mqtt_credentials(entry)
@@ -957,7 +988,7 @@ class CloudConnection(connection.Connection):
         except (kobra.KobraError, OSError) as e:
             if inner:
                 inner.close()
-            if not self.http_failed and getattr(e, "code", None) in (4, 5) and self.account.renew():
+            if not self.http_failed and getattr(e, "code", None) in (4, 5) and self.account._renew_after(token):
                 self.log("kobracontrol: Anycubic Cloud session renewed; connecting again")
             self._fail(str(e), False)
             return False
@@ -1002,7 +1033,7 @@ class CloudConnection(connection.Connection):
             project = self.account.active_project(self.printer_id)
         except kobra.KobraError as e:
             self.log("kobracontrol: %s: Anycubic Cloud status not read (%s)" % (self.host, e))
-            if isinstance(e, CloudError) and self.printer and not initial:
+            if getattr(e, "code", None) in ENDS_SESSION and self.printer and not initial:
                 self.error = str(e)
                 self.printer.close()   # offline or gone: the loop reconnects with its backoff
             return

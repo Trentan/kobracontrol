@@ -4,6 +4,14 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Kobra Control no longer fights Anycubic Slicer Next or the phone app over the cloud session.** With another Anycubic app signed in to the same account, each sign-in ends the other's session. Kobra Control used to renew its session every time, which logged the other app out again and again. It now renews at most 3 times an hour. After that it stops, and Settings > Anycubic Cloud says the sign-in expired until you sign in again.
+- **Several cloud printers stay connected together.** Each cloud printer now connects to Anycubic's server under its own name. Before, they shared one, and the server dropped one printer each time another connected.
+- **Turning Anycubic Cloud off or signing out ends the cloud printers' connections.** Before, they kept running in the background.
+- **A slow or failed answer from Anycubic Cloud no longer drops a cloud printer.** A timeout or a server error keeps the live connection, and the next status read tries again. The connection still ends when the session has expired or the printer is offline.
+- **The Printers tab says why a printer is offline.** An offline card now shows the reason, for example that the printer doesn't answer, is no longer on your Anycubic account, or that Anycubic Cloud is off.
+
 ## [0.29.1] - 2026-12-08
 
 ### Fixed

@@ -1351,14 +1351,19 @@ class PresenceLocations(PluginCase):
 
 class SyncCloud(PluginCase):
     def test_off_or_without_storage_takes_the_account_away(self):
-        svc = types.SimpleNamespace(cloud="account")
+        # and ends the cloud printers' sessions: they kept their MQTT and REST polls running on the old account
+        svc = types.SimpleNamespace(cloud="account", stop_cloud=mock.Mock())
         plugin.sync_cloud(svc)
         self.assertIsNone(svc.cloud)
+        self.assertEqual(svc.stop_cloud.call_count, 1)
+        plugin.sync_cloud(svc)   # already off: nothing to stop
+        self.assertEqual(svc.stop_cloud.call_count, 1)
         plugin.get_store().update({"cloud_enabled": True})
         svc.cloud = "account"
         self.patch(plugin, "_storage", lambda: "")
         plugin.sync_cloud(svc)
         self.assertIsNone(svc.cloud)
+        self.assertEqual(svc.stop_cloud.call_count, 2)
 
     def test_turned_on_asks_about_each_cloud_host_without_a_dns_lookup(self):
         """Neon review #5: the hosts were asked about with socket.getaddrinfo on the UI thread, a real DNS lookup of
