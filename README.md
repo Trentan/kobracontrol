@@ -193,7 +193,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 
-Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for the cloud printer you chose. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
+Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for your cloud printers. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
 
 ### Network and certificate
 
