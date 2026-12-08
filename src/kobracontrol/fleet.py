@@ -105,7 +105,7 @@ class Fleet:
         self._held = {}          # host -> the Connection held open (our listener on it)
         self._pages = {}         # page ("tab", "device") -> monotonic time its hold ends
         self._reaper = None
-        self._rev = 0
+        self._rev = int(time.time() * 1000)   # above any revision a page kept from an earlier Fleet (a reload)
         self._images = {}        # host -> (when, revision, data URL or None)
         self._grabbing = set()
         self._slots = threading.BoundedSemaphore(SNAP_WORKERS)
@@ -182,8 +182,11 @@ class Fleet:
                 live = getattr(self.svc, "connections", {}).get(h)
                 if held is not None and held is live:
                     continue
-                if held is not None:   # the service dropped or replaced it: take the live one
-                    self._drop(h)
+                if held is not None:   # the service dropped or replaced it: forget it (never release the live one)
+                    held.remove_listener(self._keep)
+                    with self.lock:
+                        self._held.pop(h, None)
+                        self._capture.pop(h, None)
                 try:
                     conn = self.svc.connection(h)
                 except kobra.KobraError as e:
@@ -265,12 +268,15 @@ class Fleet:
             return None
         target = self.svc.target
         if target is not None and target.host == host and getattr(self.svc, "camera_on", False):
-            frame = getattr(self.svc, "last_frame", None)   # the Dashboard plays it: no second client on its stream
-            return _image(frame) if frame else KEEP
+            # The tab plays this printer's camera: never a second client on its stream. ffmpeg's last frame when there
+            # is one; the page's own player (MSE/Relay) leaves none, and the card keeps what it had.
+            frame = getattr(self.svc, "last_frame", None)
+            return _image(frame) if frame and not getattr(self.svc, "camera_mse", False) else KEEP
         key = (view.get("camera_url_rev"), id(printer))
         if self._capture.get(host) != key:   # the stream runs once the printer is asked to (as service._camera_tick)
-            printer.start_camera()           # raises when unanswered: asked again next time
-            self._capture[host] = key
+            if printer.start_camera() is None:   # unanswered (kobra.Printer.request): asked again next time
+                return None
+            self._capture[host] = key            # an exception leaves it unset too
             view = conn.view()
         url = camera_url_for(view, host, self.log, self._refused)
         exe = camera.find_ffmpeg(self.svc.requirements.ffmpeg() or (target.ffmpeg_path if target else ""))
@@ -342,7 +348,9 @@ class Fleet:
 
     def _read_cloud(self, gen):
         account = self.svc.cloud
-        if account is None:
+        if getattr(self.svc, "closed", False):   # the plugin is unloading: nothing is asked any more
+            got = (self.clock(), {}, {}, "")
+        elif account is None:
             got = (self.clock(), {}, {}, tr(CLOUD_OFF))
         else:
             try:
@@ -378,16 +386,22 @@ class Fleet:
             return {"id": printer_id, "action": action}
         if not row["host"]:
             raise kobra.KobraError(tr(NO_ADDRESS))
-        with self._op:
-            held = row["host"] in self._held
+        host = row["host"]
+        with self._op:   # a listener of its own for the command: a hold ending meanwhile never closes it under it
+            conn = self.svc.connection(host)
+            conn.add_listener(self._acting)
         try:   # the Dashboard's command on that printer's connection: its state checked first (service._allowed)
-            self.svc.call(row["host"], action)
+            self.svc.call(host, action)
         finally:
-            if not held:   # opened for this action only: let go (the printer in use keeps its own)
-                with self._op:
-                    if row["host"] not in self._held:
-                        self.svc.release(row["host"])
+            with self._op:
+                conn.remove_listener(self._acting)
+                if host not in self._held:   # nobody holds it now: let go (the printer in use keeps its own)
+                    self.svc.release(host)
         return {"id": printer_id, "action": action}
+
+    @staticmethod
+    def _acting(conn):   # act()'s listener while its command runs
+        pass
 
 
 KEEP = object()   # _frame: keep the picture there is

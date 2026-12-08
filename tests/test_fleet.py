@@ -32,15 +32,18 @@ class FakePrinter:
 
     def start_camera(self):
         self.captures += 1
+        if self.fail == "silent":
+            return None   # kobra.Printer.request: unanswered
         if self.fail:
             raise kobra.KobraError("no answer")
+        return {"state": "done"}
 
 
 class FakeConn:
     def __init__(self, host, view):
         self.host, self._view, self.error = host, view, "" if view.get("connected") else "timed out"
         self.printer = FakePrinter() if view.get("connected") else None
-        self.listeners = []
+        self.listeners, self.stopped = [], False
 
     def view(self):
         return dict(self._view)
@@ -81,6 +84,7 @@ class FakeService:
         self.views, self.cloud, self.target = views, account, None
         self.requirements, self.opened, self.released, self.calls = FakeRequirements(), {}, [], []
         self.connections, self.release_delay, self.camera_on, self.last_frame = {}, 0.0, False, None
+        self.camera_mse, self.closed, self.during_call = False, False, None
 
     def connection(self, host):
         if host not in self.views:
@@ -96,10 +100,13 @@ class FakeService:
         if conn is None or conn.listeners or (self.target and self.target.host == host):
             return
         del self.connections[host]
+        conn.stopped = True
         self.released.append(host)
 
     def call(self, host, command, **args):
         self.calls.append((host, command))
+        if self.during_call:
+            self.during_call()
         self.connection(host)   # as service.call: it opens the printer's connection when there is none
 
 
@@ -425,6 +432,73 @@ class Review(unittest.TestCase):
         self.account.printers = slow
         self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows, camera_on=False)[2]["state"] == "paused"))
 
+    # re-review (a): a page playing the camera itself (MSE/Relay) leaves no frame: no picture, and no second client
+    def test_the_printer_in_use_is_not_opened_twice_while_its_camera_plays_without_a_frame(self):
+        self.svc.target = types.SimpleNamespace(host="192.0.2.5", ffmpeg_path="")
+        self.svc.camera_on, self.svc.camera_mse, self.svc.last_frame = True, True, b"\xff\xd8OLD\xff\xd9"   # left by ffmpeg before
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[1].get("image")))
+        self.assertTrue(wait_for(lambda: not self.fleet._grabbing))
+        self.assertNotIn(LAN_VIEW["camera_url"], self.snaps)
+        self.assertIsNone(self.fleet.summary(self.rows)[0]["image"], "an old ffmpeg frame is not shown while the page plays")
+        self.svc.camera_mse, self.svc.last_frame = False, None   # ffmpeg, no frame yet: still no second client
+        self.clock.t += fleet.SNAP_EVERY
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: not self.fleet._grabbing))
+        self.assertNotIn(LAN_VIEW["camera_url"], self.snaps)
+
+    # re-review (8): an unanswered startCapture is asked again
+    def test_an_unanswered_camera_start_is_asked_again(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        printer = self.svc.connections["192.0.2.5"].printer
+        printer.fail = "silent"
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: printer.captures == 1 and not self.fleet._grabbing))
+        self.assertNotIn(LAN_VIEW["camera_url"], self.snaps, "no stream asked for: no picture")
+        printer.fail = False
+        self.clock.t += fleet.SNAP_EVERY
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: printer.captures == 2 and LAN_VIEW["camera_url"] in self.snaps))
+
+    # re-review (b): a new Fleet (the plugin reloaded) never reuses a revision the page still has
+    def test_revisions_do_not_start_again_with_a_new_fleet(self):
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[0].get("image")))
+        rev = self.fleet.summary(self.rows)[0]["image_rev"]
+        other = fleet.Fleet(self.svc, lambda m: None, snapshot=self._snap, clock=self.clock)
+        self.addCleanup(other.let_go)
+        other.summary(self.rows)
+        self.assertTrue(wait_for(lambda: other.summary(self.rows)[0].get("image_rev")))
+        self.assertGreater(other.summary(self.rows)[0]["image_rev"], rev)
+
+    # re-review (c): a closed service is not read for
+    def test_no_cloud_read_once_the_service_is_closed(self):
+        self.svc.closed = True
+        self.fleet.summary(self.rows, camera_on=False)
+        self.assertEqual(self.account.calls, 0)
+
+    # re-review (d): a held printer is not let go while its command runs
+    def test_a_hold_ending_during_an_action_does_not_close_the_printer_under_it(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        conn = self.svc.connections["192.0.2.5"]
+        self.svc.during_call = self.fleet.let_go
+        self.fleet.act(self.rows, "a", "pause")
+        self.assertTrue(self.svc.released, "let go once the command is done")
+        self.assertEqual(conn.listeners, [])
+        self.assertNotIn("192.0.2.5", self.svc.connections)
+        self.svc.during_call = lambda: self.assertIn("192.0.2.5", self.svc.connections)
+        self.fleet.act(self.rows, "a", "pause")
+
+    # re-review (e): a stale held connection is dropped without releasing the live one
+    def test_a_replaced_connection_is_not_released(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        old = self.svc.connections["192.0.2.5"]
+        new = self.svc.connections["192.0.2.5"] = FakeConn("192.0.2.5", LAN_VIEW)
+        self.fleet.summary(self.rows, camera_on=False)
+        self.assertEqual(old.listeners, [])
+        self.assertNotIn("192.0.2.5", self.svc.released)
+        self.assertIs(self.fleet._held["192.0.2.5"], new)
+
     # open question: the printer in use whose camera the Dashboard plays is not opened a second time
     def test_the_dashboards_camera_frame_is_used_for_the_printer_in_use(self):
         self.svc.target = types.SimpleNamespace(host="192.0.2.5", ffmpeg_path="")
@@ -468,6 +542,14 @@ class Snapshot(unittest.TestCase):
             return subprocess.Popen([sys.executable, "-c", script], **kw)
         self.assertEqual(camera.snapshot("http://192.0.2.5/flv", "ffmpeg", popen=popen), b"\xff\xd8A\xff\xd9")
         self.assertEqual(seen[0][-3:], ["-frames:v", "1", "pipe:1"])
+
+    def test_the_read_end_is_closed_whatever_the_launch_raises(self):
+        def boom(cmd, **kw):
+            raise RuntimeError("bad argument")
+        before = len(os.listdir("/dev/fd"))
+        with self.assertRaises(RuntimeError):
+            camera.snapshot("http://192.0.2.5/flv", "ffmpeg", popen=boom)
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
 
     def test_no_stream_url_or_no_ffmpeg_is_no_picture(self):
         self.assertIsNone(camera.snapshot("ftp://192.0.2.5/x", "ffmpeg"))

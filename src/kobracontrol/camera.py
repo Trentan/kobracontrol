@@ -78,9 +78,11 @@ def snapshot(url, ffmpeg, timeout=SNAPSHOT_S, popen=subprocess.Popen):
     out_r, out_w = os.pipe()
     try:
         proc = popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=subprocess.DEVNULL)
-    except OSError:
+    except BaseException as e:   # the read end too, whatever the launch raised
         os.close(out_r)
-        return None
+        if isinstance(e, OSError):
+            return None
+        raise
     finally:
         os.close(out_w)
     killer = threading.Timer(timeout, Camera._kill, (proc,))
