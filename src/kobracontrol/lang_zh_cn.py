@@ -408,4 +408,5 @@ TEXT = {
     "Token (optional)": "令牌（可选）",
     'Anycubic Cloud sent no camera channel for this printer': 'Anycubic Cloud 未发送此打印机的摄像头频道',
     'that printer is not in Settings > Printers': '该打印机不在“设置 > 打印机”中',
+    'no address saved for this printer: Kobra Control finds it on the network while it is the printer in use': '此打印机没有保存的地址：当它是正在使用的打印机时，Kobra Control 会在网络中找到它',
 }

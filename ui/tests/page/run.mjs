@@ -2726,7 +2726,7 @@ test('printers tab: every saved printer with state, file, temperatures and pictu
     nozzle: {temp: 25, target: 0}, bed: {temp: 24, target: 0}, image: null, ...o});
   await reply(last('fleet'), {printers: [
     card({id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', active: true, state: 'printing', filename: 'benchy.gcode', progress: 42, left: 4320,
-      nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image: PIC}),
+      nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image: PIC, image_rev: 4}),
     card({id: 'bb2', name: 'Desk', host: '192.168.1.60', online: false, error: 'timed out', state: 'offline', nozzle: null, bed: null}),
     card({id: 'c42', name: 'Garage K2', cloud: true, state: 'paused', filename: 'cube.gcode', progress: 10, left: 600})]});
   await until(() => qa('[data-test="fleet"] li').length === 3, 'one card per printer');
@@ -2739,6 +2739,15 @@ test('printers tab: every saved printer with state, file, temperatures and pictu
   eq(text(q('[data-test="fleet-state"]', b)), 'Offline', 'an offline printer says so');
   assert(text(b).includes('No camera picture') && !q('img', b), 'no picture said in its place');
   assert(text(c).includes('Anycubic Cloud') && q('[data-test="fleet-live"]', c) && !q('[data-test="fleet-live"]', a), 'a cloud card: its address and Live');
+  const asked = sent().filter(m => m.type === 'fleet').length;
+  await until(() => sent().filter(m => m.type === 'fleet').length > asked, 'asked again a few seconds later');
+  eq(last('fleet').have?.aa1, 4, 'the page says which picture it has');
+  const {image: _drop, ...noPic} = card({id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', active: true, state: 'printing', filename: 'benchy.gcode',
+    progress: 43, left: 4200, nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image_rev: 4});
+  await reply(last('fleet'), {printers: [noPic, card({id: 'bb2', name: 'Desk', host: '192.168.1.60', online: false, state: 'offline', nozzle: null, bed: null}),
+    card({id: 'c42', name: 'Garage K2', cloud: true, state: 'paused', filename: 'cube.gcode', progress: 10, left: 600})]});
+  await until(() => text(q('[data-printer="aa1"]')).includes('43'), 'the new answer shown');
+  eq(q('[data-printer="aa1"] img')?.getAttribute('src'), PIC, 'a picture left out stays as it was');
   eq(qa('[data-test="fleet-summary"] li').map(text).sort(), ['1 Offline', '1 Paused', '1 Printing'], 'a count per state over the grid');
   assert(!q('[data-test="fleet-pause"]', b) && !q('[data-test="fleet-stop"]', b), 'no print, no print actions');
   assert(q('[data-test="fleet-resume"]', c) && !q('[data-test="fleet-pause"]', c), 'a paused print resumes');

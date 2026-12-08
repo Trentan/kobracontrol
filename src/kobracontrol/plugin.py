@@ -2043,7 +2043,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         """The Printers tab's ask: hidden lets go of the LAN printers held for it; use makes the saved printer `printer`
         the one in use (the tab then says hello again on selection_changed); action (pause, resume, stop) runs on it;
         otherwise the cards of every saved printer. Answered from a thread of its own."""
-        tab = printers_fleet(svc)
+        tab, page = printers_fleet(svc), "device" if browser else "tab"
         rows = printer_summaries()
         if not browser:
             for r in rows:   # saved printers were asked about when saved; one refused since is not asked again here
@@ -2052,7 +2052,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
         def job():
             try:
                 if data.get("hidden") is True:
-                    tab.let_go()
+                    tab.let_go(page)
                     result = {}
                 elif data.get("use") is True:   # Open: only the printer in use changes (use_printer), never the list
                     if not use_printer(str(data.get("printer") or "")):
@@ -2062,7 +2062,7 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                     log("fleet: %s on %s" % (data.get("action"), data.get("printer")))
                     result = tab.act(rows, str(data.get("printer") or ""), data.get("action"))
                 else:
-                    result = {"printers": tab.summary(rows, data.get("camera") is not False)}
+                    result = {"printers": tab.summary(rows, data.get("camera") is not False, page, data.get("have"))}
                 self._post({"type": "reply", "id": data.get("id"), "result": result})
             except Exception as e:
                 log("fleet failed: %r" % (e,))

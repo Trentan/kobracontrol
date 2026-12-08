@@ -408,4 +408,5 @@ TEXT = {
     "Token (optional)": "Token (opcjonalnie)",
     'Anycubic Cloud sent no camera channel for this printer': 'Anycubic Cloud nie przesłał kanału kamery dla tej drukarki',
     'that printer is not in Settings > Printers': 'tej drukarki nie ma w Ustawienia > Drukarki',
+    'no address saved for this printer: Kobra Control finds it on the network while it is the printer in use': 'dla tej drukarki nie zapisano adresu: Kobra Control znajduje ją w sieci, gdy jest drukarką w użyciu',
 }

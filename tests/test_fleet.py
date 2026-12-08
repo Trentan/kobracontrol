@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,10 +28,12 @@ LAN_VIEW = {"connected": True, "state": "printing", "filename": "benchy.gcode", 
 
 class FakePrinter:
     def __init__(self):
-        self.captures = 0
+        self.captures, self.fail = 0, False
 
     def start_camera(self):
         self.captures += 1
+        if self.fail:
+            raise kobra.KobraError("no answer")
 
 
 class FakeConn:
@@ -71,20 +74,33 @@ class FakeAccount:
 
 
 class FakeService:
+    """service.Service's rules that matter here: one shared connection per address, release() closes it unless it is the
+    tab's printer or someone still listens."""
+
     def __init__(self, views, account=None):
         self.views, self.cloud, self.target = views, account, None
         self.requirements, self.opened, self.released, self.calls = FakeRequirements(), {}, [], []
+        self.connections, self.release_delay, self.camera_on, self.last_frame = {}, 0.0, False, None
 
     def connection(self, host):
         if host not in self.views:
             raise kobra.KobraError("no")
-        return self.opened.setdefault(host, FakeConn(host, self.views[host]))
+        conn = self.connections.get(host)
+        if conn is None:
+            conn = self.connections[host] = self.opened[host] = FakeConn(host, self.views[host])
+        return conn
 
     def release(self, host):
+        time.sleep(self.release_delay)
+        conn = self.connections.get(host)
+        if conn is None or conn.listeners or (self.target and self.target.host == host):
+            return
+        del self.connections[host]
         self.released.append(host)
 
     def call(self, host, command, **args):
         self.calls.append((host, command))
+        self.connection(host)   # as service.call: it opens the printer's connection when there is none
 
 
 def rows(*specs):
@@ -162,7 +178,7 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.account.calls, 2)
         self.clock.t += fleet.CLOUD_EVERY
         self.fleet.summary(self.rows, camera_on=False)
-        self.assertEqual(self.account.calls, 4)
+        self.assertTrue(wait_for(lambda: self.account.calls == 4))
 
     def test_cloud_off_says_so_on_its_cards(self):
         self.svc.cloud = None
@@ -173,6 +189,7 @@ class Summary(unittest.TestCase):
     def test_held_connections_are_let_go_when_the_tab_hides(self):
         self.fleet.summary(self.rows, camera_on=False)
         conn = self.svc.opened["192.0.2.5"]
+        self.addCleanup(lambda: None)
         self.assertEqual(len(conn.listeners), 1, "held open for the tab")
         self.fleet.let_go()
         self.assertEqual(conn.listeners, [])
@@ -218,12 +235,12 @@ class Summary(unittest.TestCase):
         self.fleet.summary(rows(*[(h, h, h, False) for h in hosts]))
         time.sleep(0.2)
         gate.set()
-        self.assertTrue(wait_for(lambda: all(self.fleet._images.get(h, (0, None))[1] for h in hosts)))
+        self.assertTrue(wait_for(lambda: all(c["image"] for c in self.fleet.summary(rows(*[(h, h, h, False) for h in hosts])))))
         self.assertEqual(peak[0], fleet.SNAP_WORKERS)
 
     def test_cloud_job_picture_only_from_a_known_host(self):
         fetched = []
-        self.fleet.https = lambda m, host, path, h, b, t: fetched.append(host) or (200, b"\x89PNG\r\n\x1a\nxx")
+        self.fleet.https = lambda m, host, path, h, b, t, limit=None: fetched.append(host) or (200, b"\x89PNG\r\n\x1a\nxx")
         self.account._projects["7"]["img"] = "https://elsewhere.example/p.png"
         self.fleet.summary(self.rows)
         self.account._projects["7"]["img"] = "https://cloud-slice-prod.s3.us-east-2.amazonaws.com/p/x.png?X-Amz-Signature=s"
@@ -235,11 +252,196 @@ class Summary(unittest.TestCase):
         self.assertTrue(wait_for(lambda: (self.fleet.summary(self.rows)[2]["image"] or "").startswith("data:image/png")))
 
 
+class Review(unittest.TestCase):
+    """The farm review's findings (2026-12-07), each a test first."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.account = FakeAccount([{"id": 7, "name": "K2", "device_status": 1}],
+                                   {"7": {"print_status": 1, "progress": 5, "gcode_name": "x.gcode"}})
+        self.svc = FakeService({"192.0.2.5": LAN_VIEW, "192.0.2.6": {**LAN_VIEW, "camera_url": "http://192.0.2.6:18088/flv"}}, self.account)
+        self.snaps = []
+        self.fleet = fleet.Fleet(self.svc, lambda m: None, snapshot=self._snap, clock=self.clock)
+        self.addCleanup(lambda: [self.fleet.let_go(p) for p in ("tab", "device")])
+        self.rows = rows(("a", "Shop", "192.0.2.5", True), ("b", "Garage", "192.0.2.6", False), ("c", "K2", "cloud:7", False))
+
+    def _snap(self, url, exe):
+        self.snaps.append(url)
+        return b"\xff\xd8%d\xff\xd9" % len(self.snaps)   # each picture a new one
+
+    def held_alive(self):
+        """Every connection the tab holds is the service's live one, with our listener on it."""
+        return all(self.svc.connections.get(h) is c and c.listeners for h, c in self.fleet._held.items())
+
+    # 1 (high): hide and show at once, or the service dropping a connection, never leave a dead one held
+    def test_a_connection_the_service_dropped_is_taken_again(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        old = self.svc.connections.pop("192.0.2.5")   # stopped by the service (an impostor, close)
+        card = self.fleet.summary(self.rows, camera_on=False)[0]
+        self.assertIsNot(self.svc.connections["192.0.2.5"], old)
+        self.assertTrue(card["online"])
+        self.assertTrue(self.held_alive())
+
+    def test_hide_and_show_racing_leave_no_dead_connection_held(self):
+        self.svc.release_delay = 0.05
+        for _ in range(5):
+            self.fleet.summary(self.rows, camera_on=False)
+            hide = threading.Thread(target=self.fleet.let_go)
+            hide.start()
+            self.fleet.summary(self.rows, camera_on=False)
+            hide.join()
+            self.assertTrue(self.held_alive())
+
+    # 2 (high): presigned URLs change every call; one picture per printer, fetched once per path
+    def test_a_new_signature_of_the_same_picture_is_not_fetched_again(self):
+        fetched, gate = [], threading.Event()
+
+        def https(m, host, path, h, b, t, limit=None):
+            fetched.append(path)
+            gate.wait(2)
+            return 200, b"\x89PNG\r\n\x1a\n" + path.split("?")[0].encode()
+        self.fleet.https = https
+        job = self.account._projects["7"]
+        base = "https://cloud-slice-prod.s3.us-east-2.amazonaws.com"
+        job["img"] = base + "/p/one.png?X-Amz-Signature=1"
+        self.fleet.summary(self.rows)
+        gate.set()
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[2]["image"]))
+        first = self.fleet.summary(self.rows)[2]["image"]
+        for n in range(2, 5):
+            job["img"] = base + "/p/one.png?X-Amz-Signature=%d" % n
+            self.clock.t += fleet.CLOUD_EVERY
+            self.fleet.summary(self.rows)
+            self.assertTrue(wait_for(lambda: self.account.calls >= 2 * n))
+        self.assertEqual(fetched, ["/p/one.png?X-Amz-Signature=1"])
+        gate.clear()
+        job["img"] = base + "/p/two.png?X-Amz-Signature=9"
+        self.clock.t += fleet.CLOUD_EVERY
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: len(fetched) == 2))
+        self.assertEqual(self.fleet.summary(self.rows)[2]["image"], first, "the old picture stays until the new one is in")
+        gate.set()
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[2]["image"] not in (first, None)))
+        self.assertEqual(len(self.fleet._thumbs), 1, "one entry per printer")
+
+    def test_a_picture_elsewhere_is_neither_fetched_nor_kept(self):
+        self.fleet.https = lambda *a, **k: self.fail("fetched")
+        self.account._projects["7"]["img"] = "https://elsewhere.example/p.png"
+        self.assertIsNone(self.fleet.summary(self.rows)[2]["image"])
+        self.assertEqual(self.fleet._thumbs, {})
+
+    # 3 (medium): a slow cloud never holds the LAN cards back, and one read runs at a time
+    def test_a_slow_cloud_is_read_once_in_the_background(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        gate, calls = threading.Event(), []
+        slow = self.account.printers
+
+        def printers():
+            calls.append(1)
+            gate.wait(5)
+            return slow()
+        self.account.printers = printers
+        self.clock.t += fleet.CLOUD_EVERY
+        started = time.monotonic()
+        cards = [self.fleet.summary(self.rows, camera_on=False) for _ in range(3)]
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(len(calls), 1, "no second read while one runs")
+        self.assertEqual(cards[-1][2]["state"], "printing", "the last cloud answer meanwhile")
+        gate.set()
+
+    # 4 (medium): Pause on a printer the tab does not hold leaves no connection behind
+    def test_an_action_on_a_printer_not_held_releases_it(self):
+        self.fleet.act(self.rows, "b", "pause")
+        self.assertEqual((self.svc.calls, self.svc.released), ([("192.0.2.6", "pause")], ["192.0.2.6"]))
+        self.fleet.summary(self.rows, camera_on=False)
+        self.fleet.act(self.rows, "a", "pause")
+        self.assertIn("192.0.2.5", self.svc.connections, "a held one stays")
+
+    # 5 (medium): a printer asked for right after the reaper gave up is still let go later
+    def test_the_hold_is_let_go_after_any_ask(self):
+        for _ in range(3):
+            self.fleet.summary(self.rows, camera_on=False)
+            self.clock.t += fleet.HOLD_S
+            self.assertTrue(wait_for(lambda: not self.fleet._held, 3.0))
+        self.assertEqual(self.svc.connections, {})
+
+    # 6 (medium): a saved printer without an address (found on the network) is the tab's printer when in use
+    def test_the_printer_in_use_without_an_address_is_its_located_one(self):
+        self.svc.target = types.SimpleNamespace(host="192.0.2.5", ffmpeg_path="")
+        listed = rows(("a", "Shop", "", True), ("b", "Garage", "", False))
+        cards = self.fleet.summary(listed, camera_on=False)
+        self.assertEqual((cards[0]["online"], cards[0]["host"]), (True, "192.0.2.5"))
+        self.assertEqual((cards[1]["online"], cards[1]["error"]), (False, fleet.tr(fleet.NO_ADDRESS)))
+        self.fleet.act(listed, "a", "pause")
+        self.assertEqual(self.svc.calls, [("192.0.2.5", "pause")])
+        with self.assertRaises(kobra.KobraError):
+            self.fleet.act(listed, "b", "pause")
+
+    # 7 (medium): a picture is sent once per change, not on every ask
+    def test_a_picture_is_sent_only_when_the_page_does_not_have_it(self):
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[0].get("image")))
+        card = self.fleet.summary(self.rows)[0]
+        again = self.fleet.summary(self.rows, have={"a": card["image_rev"]})[0]
+        self.assertNotIn("image", again)
+        self.assertEqual(again["image_rev"], card["image_rev"])
+        self.clock.t += fleet.SNAP_EVERY
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows, have={"a": card["image_rev"]})[0].get("image")))
+
+    # 8 (low): a failed stream start is asked again
+    def test_a_failed_camera_start_is_tried_again(self):
+        self.fleet.summary(self.rows, camera_on=False)   # opens the connections
+        printer = self.svc.connections["192.0.2.5"].printer
+        printer.fail = True
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: printer.captures == 1))
+        printer.fail = False
+        self.assertTrue(wait_for(lambda: not self.fleet._grabbing))
+        self.clock.t += fleet.SNAP_EVERY
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: printer.captures >= 2 and self.snaps))
+
+    # 12 (low): the tab and the Device tab's page hold the printers each for themselves
+    def test_one_page_hiding_keeps_the_other_pages_printers(self):
+        self.fleet.summary(self.rows, camera_on=False, page="tab")
+        self.fleet.summary(self.rows, camera_on=False, page="device")
+        self.fleet.let_go("device")
+        self.assertEqual(self.svc.released, [])
+        self.fleet.let_go("tab")
+        self.assertEqual(sorted(self.svc.released), ["192.0.2.5", "192.0.2.6"])
+
+    # 13 (low): an action's fresh read is not overwritten by an older one still under way
+    def test_an_older_cloud_read_does_not_win_over_an_action(self):
+        self.fleet.summary(self.rows, camera_on=False)
+        gate = threading.Event()
+        slow = self.account.printers
+        self.account.printers = lambda: (gate.wait(5), slow())[1]
+        self.clock.t += fleet.CLOUD_EVERY
+        self.fleet.summary(self.rows, camera_on=False)   # a read starts
+        self.fleet.act(self.rows, "c", "pause")
+        self.account._projects["7"] = {"print_status": 1, "pause": 1, "progress": 5, "gcode_name": "x.gcode"}
+        gate.set()
+        self.account.printers = slow
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows, camera_on=False)[2]["state"] == "paused"))
+
+    # open question: the printer in use whose camera the Dashboard plays is not opened a second time
+    def test_the_dashboards_camera_frame_is_used_for_the_printer_in_use(self):
+        self.svc.target = types.SimpleNamespace(host="192.0.2.5", ffmpeg_path="")
+        self.svc.camera_on, self.svc.last_frame = True, JPEG
+        self.fleet.summary(self.rows)
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[0].get("image")))
+        self.assertTrue(wait_for(lambda: self.fleet.summary(self.rows)[1].get("image")))
+        self.assertEqual(self.snaps, ["http://192.0.2.6:18088/flv"], "only the other printer's stream is opened")
+        self.assertTrue(self.fleet.summary(self.rows)[0]["image"].startswith("data:image/jpeg"))
+
+
 class Actions(unittest.TestCase):
     def setUp(self):
         self.account = FakeAccount([], {})
-        self.svc = FakeService({}, self.account)
+        self.svc = FakeService({"192.0.2.5": LAN_VIEW}, self.account)
         self.fleet = fleet.Fleet(self.svc, lambda m: None)
+        self.addCleanup(self.fleet.let_go)
         self.rows = rows(("a", "Shop", "192.0.2.5", True), ("c", "K2", "cloud:7", False))
 
     def test_lan_goes_through_the_service_command_and_cloud_through_the_account(self):
@@ -266,6 +468,37 @@ class Snapshot(unittest.TestCase):
             return subprocess.Popen([sys.executable, "-c", script], **kw)
         self.assertEqual(camera.snapshot("http://192.0.2.5/flv", "ffmpeg", popen=popen), b"\xff\xd8A\xff\xd9")
         self.assertEqual(seen[0][-3:], ["-frames:v", "1", "pipe:1"])
+
+    def test_no_stream_url_or_no_ffmpeg_is_no_picture(self):
+        self.assertIsNone(camera.snapshot("ftp://192.0.2.5/x", "ffmpeg"))
+
+        def missing(cmd, **kw):
+            raise FileNotFoundError(cmd[0])
+        before = len(os.listdir("/dev/fd"))
+        self.assertIsNone(camera.snapshot("http://192.0.2.5/flv", "/nonexistent/ffmpeg", popen=missing))
+        self.assertEqual(len(os.listdir("/dev/fd")), before, "both pipe ends closed")
+
+    def test_the_job_picture_read_stops_at_its_limit(self):
+        class Resp:
+            status = 200
+
+            def read(self, n):
+                self.asked = n
+                return b"x" * n
+        resp = Resp()
+
+        class Conn:
+            def __init__(self, *a, **k): pass
+            def request(self, *a, **k): pass
+            def getresponse(self): return resp
+            def close(self): pass
+        orig = cloud.http.client.HTTPSConnection
+        cloud.http.client.HTTPSConnection = Conn
+        try:
+            status, data = cloud.https("GET", "h", "/p", {}, limit=fleet.THUMB_MAX + 1)
+        finally:
+            cloud.http.client.HTTPSConnection = orig
+        self.assertEqual((status, resp.asked), (200, fleet.THUMB_MAX + 1))
 
     def test_a_stream_that_never_answers_is_killed(self):
         def popen(cmd, **kw):
@@ -299,7 +532,7 @@ class PluginMessage(unittest.TestCase):
                 fake.act.return_value = {"id": "a", "action": "pause"}
                 inner.patch(plugin, "printers_fleet", lambda svc: fake)
                 inner.patch(plugin, "printer_summaries", lambda: [{"id": "a", "host": "cloud:7"}])
-                for i, msg in enumerate(({"type": "fleet"}, {"type": "fleet", "printer": "a", "action": "pause"},
+                for i, msg in enumerate(({"type": "fleet", "have": {"a": 3}}, {"type": "fleet", "printer": "a", "action": "pause"},
                                          {"type": "fleet", "hidden": True}, {"type": "fleet", "camera": False})):
                     inner.page.handle({**msg, "id": i})
                     self.assertTrue(wait_for(lambda: inner.replies(i)), msg)
@@ -313,12 +546,30 @@ class PluginMessage(unittest.TestCase):
                 self.assertEqual(inner.replies(10)[0]["result"], {"id": "a"})
                 self.assertIn("not in Settings > Printers", inner.replies(11)[0]["error"])
                 self.assertEqual(sorted(used), ["a", "zz"])
+                self.assertEqual(fake.summary.call_args_list[0].args[3], {"a": 3}, "the pictures the page has")
                 fake.act.assert_called_once_with([{"id": "a", "host": "cloud:7"}], "a", "pause")
-                fake.let_go.assert_called_once_with()
-                self.assertEqual([c.args[1] for c in fake.summary.call_args_list], [True, False])
+                fake.let_go.assert_called_once_with("tab")
+                self.assertEqual([c.args[1:3] for c in fake.summary.call_args_list], [(True, "tab"), (False, "tab")])
         result = unittest.TestResult()
         Case().run(result)
         self.assertEqual(result.errors + result.failures, [])
+
+
+class ServiceFrame(unittest.TestCase):
+    def test_the_tabs_camera_frame_is_kept_until_the_camera_stops(self):
+        import shutil
+        import tempfile
+        import service
+        from test_service import FakeCamera, FakeSpoolman
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        svc = service.Service(lambda m: None, lambda m: None, cert_dir=folder, tls=lambda: None,
+                              camera_factory=FakeCamera, relay_factory=FakeCamera, spoolman_factory=FakeSpoolman)
+        self.addCleanup(svc.close)
+        svc._on_frame(JPEG)
+        self.assertEqual(svc.last_frame, JPEG)
+        svc.stop_cameras()
+        self.assertIsNone(svc.last_frame)
 
 
 if __name__ == "__main__":

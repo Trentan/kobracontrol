@@ -377,9 +377,9 @@ class TokenStore:
 
 
 # HTTP ----------------------------------------------------------------------------------------------------------------
-def https(method, host, path, headers, body=None, timeout=30, size=None, progress=None, cancelled=None):
+def https(method, host, path, headers, body=None, timeout=30, size=None, progress=None, cancelled=None, limit=MAX_BODY):
     """One HTTPS request through http.client (audited by host, like the printer's); body: bytes, or a readable file
-    streamed in 64 KiB pieces when size is given. -> (status, body bytes, at most MAX_BODY)."""
+    streamed in 64 KiB pieces when size is given. -> (status, body bytes, at most `limit`: no more is read)."""
     conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=ssl.create_default_context())
     try:
         if size is None:
@@ -401,7 +401,7 @@ def https(method, host, path, headers, body=None, timeout=30, size=None, progres
                 if progress:
                     progress(sent, size)
         resp = conn.getresponse()
-        return resp.status, resp.read(MAX_BODY)
+        return resp.status, resp.read(limit)
     except (OSError, http.client.HTTPException) as e:
         if isinstance(e, PermissionError):
             raise CloudError(tr("OrcaSlicer denied network access to %s (grant it in the plugin's permissions)") % host,

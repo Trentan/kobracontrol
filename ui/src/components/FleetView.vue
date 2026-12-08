@@ -18,12 +18,14 @@ import { fmt, t, tMaybe } from '../core/i18n';
 
 interface Heater { temp?: number | null; target?: number | null }
 interface Card { id: string; name: string; host: string; active: boolean; cloud: boolean; online: boolean; error: string; state: string;
-  filename: string; progress: number | null; left: number | null; nozzle: Heater | null; bed: Heater | null; image: string | null }
+  filename: string; progress: number | null; left: number | null; nozzle: Heater | null; bed: Heater | null;
+  /** Left out when the page has that revision already (it sent it in `have`). */ image?: string | null; image_rev: number }
 
 const EVERY_MS = 5000;
 const DENSE_FROM = 5;
 const ANSWER_MS = 20000;
 const cards = ref<Card[] | null>(null);
+const pictures = new Map<string, { rev: number; image: string | null }>();   // printer id -> the picture shown
 const failed = ref('');
 const shown = computed(() => s.tab === 'fleet' && !s.hidden);
 
@@ -38,7 +40,11 @@ async function load(): Promise<void> {
   if (asking || !shown.value) return;   // one question at a time: a slow printer never piles them up
   asking = true;
   try {
-    cards.value = (await ask20({ type: 'fleet', camera: true }))?.printers ?? [];
+    const got: Card[] = (await ask20({ type: 'fleet', camera: true, have: Object.fromEntries([...pictures].map(([id, p]) => [id, p.rev])) }))?.printers ?? [];
+    // A picture comes only when it changed: the one the page has stays otherwise (the plugin sent its revision).
+    for (const c of got) if ('image' in c) pictures.set(c.id, { rev: c.image_rev, image: c.image ?? null });
+    for (const id of [...pictures.keys()]) if (!got.some(c => c.id === id)) pictures.delete(id);
+    cards.value = got.map(c => ({ ...c, image: pictures.get(c.id)?.image ?? null }));
     failed.value = '';
   } catch (e) {
     failed.value = String((e as Error)?.message ?? e);

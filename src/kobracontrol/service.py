@@ -277,6 +277,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         self._closing = threading.Event()
         self._changed = threading.Event()
         self.lease_until, self.camera_on = 0.0, False
+        self.last_frame = None       # the tab's camera's latest JPEG while it runs (ffmpeg): the Printers tab reuses it
         self.camera_mse = False      # the page plays H.264 itself (lease `mse`): Relay, no ffmpeg
         self._leases = {}            # page ("tab", "device") -> [until, camera, mse]: lease_until & co are their union
         self._relay_refused = {}   # stream URL -> (times refused, until): Relay or the page could not play it
@@ -770,6 +771,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         self.log("kobracontrol camera: %s; using ffmpeg for %d s" % (why, wait))
 
     def stop_cameras(self):
+        self.last_frame = None
         self.camera.stop()
         self.relay.stop()
         self._told_no_ffmpeg = False
@@ -791,6 +793,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             self.publish(self.requirements_message())
 
     def _on_frame(self, jpeg):
+        self.last_frame = jpeg
         self.publish({"type": "frame", "image": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()})
 
     def _on_video(self, part):

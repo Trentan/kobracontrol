@@ -68,8 +68,12 @@ SNAPSHOT_S = 8.0   # s one picture may take: ffmpeg is killed after that
 
 
 def snapshot(url, ffmpeg, timeout=SNAPSHOT_S, popen=subprocess.Popen):
-    """One JPEG from the stream (ffmpeg stops after the first frame), or None. Pipes as Camera._session makes them."""
-    cmd = argv(url, ffmpeg)
+    """One JPEG from the stream (ffmpeg stops after the first frame), or None (no stream URL, ffmpeg not started or no
+    frame in time). Pipes as Camera._session makes them, each closed on every path."""
+    try:
+        cmd = argv(url, ffmpeg)
+    except ValueError:
+        return None
     cmd[-1:-1] = ["-frames:v", "1"]
     out_r, out_w = os.pipe()
     try:
@@ -88,6 +92,8 @@ def snapshot(url, ffmpeg, timeout=SNAPSHOT_S, popen=subprocess.Popen):
             data += chunk
             if len(data) > MAX_FRAME:
                 break
+    except OSError:
+        data = b""
     finally:
         killer.cancel()
         os.close(out_r)
