@@ -193,6 +193,11 @@ class Fleet(unittest.TestCase):
         self.assertEqual((msg["msg"]["type"], msg["msg"]["action"], msg["msg"]["data"]),
                          ("tempature", "set", {"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0,
                                                "target_chamber_temp": 65}))
+        # never with the nozzle or bed in one call: the chamber message carries nozzle 0 and hotbed 0 (unconfirmed)
+        before = len(fake.requests)
+        for args in ({"nozzle": 200, "chamber": 40}, {"bed": 60, "chamber": 40}):
+            self.assertIn("on its own", self.run_cmd(svc, "set_temp", **args)["error"])
+        self.assertEqual(len(fake.requests), before)
 
     def test_unknown_code_refuses_heat_with_a_reason(self):
         fake, svc = self.start("29999", "Anycubic Kobra 9")

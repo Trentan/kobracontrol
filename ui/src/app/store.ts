@@ -53,7 +53,7 @@ export const s = reactive({
   retryAt: 0,                        // unix s of the plugin's next automatic attempt, 0 = none planned
   candidates: [] as bridge.Candidate[],   // printers found when there was more than one
   located: null as Located | null,   // the address in use and where it came from (config)
-  history: {} as Record<string, (number | null)[]>,   // recent nozzle/bed readings, oldest first (drawn, not used)
+  history: {} as Record<string, (number | null)[]>,   // recent nozzle/bed/chamber readings, oldest first (drawn, not used)
   historyAt: 0,
   /** The printer's details and Print Assist were asked for (cmd device): '' not yet, 'asking', 'done'. */
   device: '' as '' | 'asking' | 'done',
@@ -362,7 +362,7 @@ const HISTORY_EVERY_MS = 30000, HISTORY_MAX = 20;   // ten minutes of readings, 
 function keepHistory(d: Status): void {
   if (!d.updated_at || s.statusAt - s.historyAt < HISTORY_EVERY_MS) return;
   const add = (key: string, v: number | undefined) => [key, [...(s.history[key] ?? []), v ?? null].slice(-HISTORY_MAX)] as const;
-  s.history = Object.fromEntries([add('nozzle', d.nozzle_temp), add('bed', d.bed_temp)]);
+  s.history = Object.fromEntries([add('nozzle', d.nozzle_temp), add('bed', d.bed_temp), add('chamber', d.chamber_temp ?? undefined)]);
   s.historyAt = s.statusAt;
 }
 const configHandlers = new Set<(m: Config) => void>();

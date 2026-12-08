@@ -183,6 +183,7 @@ TEXT = {
     'the stop': 'parada',
     'heating': 'aquecer',
     'no temperature given': 'nenhuma temperatura informada',
+    'set the chamber temperature on its own': 'defina a temperatura da câmara separadamente',
     'this printer has no chamber heater': 'esta impressora não tem aquecedor de câmara',
     "reading the printer's details": "ler os detalhes da impressora",
     'changing Print Assist': 'alterar o assistente de impressão',

@@ -183,6 +183,7 @@ TEXT = {
     'the stop': 'Druckabbruch',
     'heating': 'Aufheizen',
     'no temperature given': 'keine Temperatur angegeben',
+    'set the chamber temperature on its own': 'die Kammertemperatur einzeln einstellen',
     'this printer has no chamber heater': 'dieser Drucker hat keine Kammerheizung',
     "reading the printer's details": 'Lesen der Druckerdetails',
     'changing Print Assist': 'Ändern des Druckassistenten',
