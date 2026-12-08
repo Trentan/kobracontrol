@@ -91,9 +91,10 @@ class Table(unittest.TestCase):
         self.assertEqual(kobra.model_code({}, {}), "20030")   # nothing to go on: the first supported model
 
     def test_limits(self):
-        self.assertEqual(profiles.limits("20030"), {"nozzle_max": 320, "bed_max": 120})
-        self.assertEqual(profiles.limits("20026"), {"nozzle_max": 300, "bed_max": 90})
-        self.assertEqual(profiles.limits("1"), {"nozzle_max": 0, "bed_max": 0})
+        self.assertEqual(profiles.limits("20030"), {"nozzle_max": 320, "bed_max": 120, "chamber_max": 0})
+        self.assertEqual(profiles.limits("20026"), {"nozzle_max": 300, "bed_max": 90, "chamber_max": 0})
+        self.assertEqual(profiles.limits("1"), {"nozzle_max": 0, "bed_max": 0, "chamber_max": 0})
+        self.assertEqual(profiles.limits("20029"), {"nozzle_max": 350, "bed_max": 120, "chamber_max": 65})   # Slicer Next 2.0.0.7
 
 
 class Payloads(unittest.TestCase):
@@ -108,7 +109,7 @@ class Payloads(unittest.TestCase):
         self.assertEqual(v["camera_url"], "http://192.168.1.20:18088/flv")
         self.assertEqual(connection.camera_url_for(v, "192.168.1.20"), "http://192.168.1.20:18088/flv")
         data, _ = service.status_data(v)
-        self.assertEqual(data["limits"], {"nozzle_max": 300, "bed_max": 110})
+        self.assertEqual(data["limits"], {"nozzle_max": 300, "bed_max": 110, "chamber_max": 0})
         self.assertEqual(data["profile"]["known"], True)
         self.assertEqual(data["profile"]["verified"], False)
         self.assertTrue(data["can"]["heat"] and data["can"]["move"] and data["can"]["print"])
@@ -179,6 +180,19 @@ class Fleet(unittest.TestCase):
         self.assertEqual(conn.view()["model"], "Anycubic Kobra 3")
         self.assertEqual(self.run_cmd(svc, "set_temp", nozzle=999, bed=999)["result"], {"nozzle": 300, "bed": 110})
         self.assertIn("/20024/", fake.requests[-1]["topic"])
+
+    def test_s1max_chamber_target(self):
+        """Anycubic Slicer Next 2.0.0.7: machine_type 20029 chamber_temp_limit [0, 65]; tempature/set type 0 with
+        target_chamber_temp while idle."""
+        fake, svc = self.start("20029", "Anycubic Kobra S1 Max")
+        conn = svc.connections[fake.host]
+        wait(lambda: conn.connected and conn.view()["mode_id"] == "20029")
+        self.assertEqual(self.run_cmd(svc, "set_temp", chamber=999)["result"], {"nozzle": None, "bed": None, "chamber": 65})
+        msg = fake.requests[-1]
+        self.assertIn("/20029/", msg["topic"])
+        self.assertEqual((msg["msg"]["type"], msg["msg"]["action"], msg["msg"]["data"]),
+                         ("tempature", "set", {"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0,
+                                               "target_chamber_temp": 65}))
 
     def test_unknown_code_refuses_heat_with_a_reason(self):
         fake, svc = self.start("29999", "Anycubic Kobra 9")

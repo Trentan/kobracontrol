@@ -183,6 +183,7 @@ TEXT = {
     'the stop': '停止请求',
     'heating': '加热',
     'no temperature given': '未指定温度',
+    'this printer has no chamber heater': '这台打印机没有腔体加热器',
     "reading the printer's details": "读取打印机详情",
     'changing Print Assist': '更改打印辅助',
     'no ACE is connected': '未连接 ACE',

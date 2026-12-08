@@ -183,6 +183,7 @@ TEXT = {
     'the stop': 'detención',
     'heating': 'calentar',
     'no temperature given': 'no se indicó ninguna temperatura',
+    'this printer has no chamber heater': 'esta impresora no tiene calentador de cámara',
     "reading the printer's details": "leer los detalles de la impresora",
     'changing Print Assist': 'cambiar el Asistente de impresión',
     'no ACE is connected': 'no hay ningún ACE conectado',
