@@ -8,6 +8,7 @@ import copy
 import io
 import json
 import os
+import posixpath
 import shutil
 import socket
 import ssl
@@ -645,10 +646,11 @@ class CloudParsing(unittest.TestCase):
         self.assertEqual(cloud._obj("[1]"), {})
 
     def test_linux_folders_follow_xdg(self):
-        dirs = cloud.slicer_dirs("linux", {"HOME": "/home/u", "XDG_CONFIG_HOME": "/cfg"})
-        self.assertEqual(dirs, ["/cfg/AnycubicSlicerNext", "/cfg/Anycubic Slicer Next",
-                                "/" "home/u/.local/share/AnycubicSlicerNext", "/" "home/u/.local/share/Anycubic Slicer Next"])
-        self.assertEqual(cloud.slicer_dirs("linux", {"HOME": "/h"})[0], "/h/.config/AnycubicSlicerNext")
+        with mock.patch.object(cloud, "os", types.SimpleNamespace(path=posixpath)):
+            dirs = cloud.slicer_dirs("linux", {"HOME": "/home/u", "XDG_CONFIG_HOME": "/cfg"})
+            self.assertEqual(dirs, ["/cfg/AnycubicSlicerNext", "/cfg/Anycubic Slicer Next",
+                                    "/" "home/u/.local/share/AnycubicSlicerNext", "/" "home/u/.local/share/Anycubic Slicer Next"])
+            self.assertEqual(cloud.slicer_dirs("linux", {"HOME": "/h"})[0], "/h/.config/AnycubicSlicerNext")
 
     def test_der_int_refuses_a_non_integer(self):
         with self.assertRaises(ValueError):
@@ -707,7 +709,7 @@ class TokenSearch(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
 
     def write(self, rel, text="x"):
-        path = os.path.join(self.dir, rel)
+        path = os.path.normpath(os.path.join(self.dir, rel))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
@@ -739,11 +741,14 @@ class TokenSearch(unittest.TestCase):
         denied_path, gone_path = self.write("r/denied.log"), self.write("r/gone.log")
         ok = self.write("r/ok.log")
         real_stat = os.stat
+        errors = []
 
         def stat(path, *a, **k):
             if path == denied_path:
+                errors.append(path)
                 raise PermissionError(13, "denied", path)
             if path == gone_path:
+                errors.append(path)
                 raise FileNotFoundError(2, "gone", path)
             return real_stat(path, *a, **k)
         denied = []
@@ -751,6 +756,7 @@ class TokenSearch(unittest.TestCase):
             found = cloud._token_files([os.path.join(self.dir, "r")], denied, time.monotonic() + 10)
         self.assertEqual(found, [ok])
         self.assertEqual(denied, [denied_path])
+        self.assertCountEqual(errors, [denied_path, gone_path])
 
     def test_walk_refused_by_the_audit_hook(self):
         denied = []
