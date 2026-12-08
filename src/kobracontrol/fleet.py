@@ -9,7 +9,7 @@ Only saved printers are asked, and only while the page asks (it does every few s
 - the cloud printers all from two account calls (the printer list and the job list), at most every CLOUD_EVERY s.
 Pictures: a LAN printer's camera through one ffmpeg frame per SNAP_EVERY s, at most SNAP_WORKERS at a time; a cloud
 printer has none without a live Agora join (the page offers its camera card instead), only its job's picture when the
-cloud gives one on a host the plugin already talks to. Nothing here moves or heats: act() pauses, resumes or stops.
+cloud gives one on one of its hosts the plugin is allowed (cloud.IMAGE_HOSTS: the job pictures' S3 bucket). Nothing here moves or heats: act() pauses, resumes or stops.
 """
 
 import base64
@@ -27,7 +27,7 @@ HOLD_S = 25.0          # as service.LEASE_SECONDS: the page asks every 5 s
 SNAP_EVERY = 6.0
 SNAP_WORKERS = 2
 CLOUD_EVERY = 10.0
-THUMB_HOSTS = (cloud.API_HOST,) + cloud.UPLOAD_HOSTS   # no host the plugin does not already use
+THUMB_HOSTS = cloud.IMAGE_HOSTS + (cloud.API_HOST,) + cloud.UPLOAD_HOSTS   # only the cloud hosts the plugin is allowed
 THUMB_MAX = 512 * 1024
 ACTIONS = ("pause", "resume", "stop")
 SHOWN = ("printing", "paused", "busy")   # a file is shown only while it is the job
@@ -66,7 +66,7 @@ def lan_card(row, view, error=""):
 
 def cloud_card(row, entry, project, error=""):
     """A cloud printer's card from the account's printer list entry and its active job (cloud.info_report's fields;
-    remain_time in minutes, as there)."""
+    remain_time in minutes, checked on a live printer)."""
     card = {**row, "cloud": True, "online": False, "error": error, "state": "offline", "filename": "", "progress": None,
             "left": None, "nozzle": None, "bed": None, "image": None}
     if entry is None:

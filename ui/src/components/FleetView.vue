@@ -12,7 +12,7 @@ import { camera, pause as pauseIcon, play, stop as stopIcon } from '@orca-plugin
 import * as bridge from '../core/bridge';
 import { message, Tracker } from '../core/tracker';
 import { ask } from '../core/dialog';
-import { hello, s, toast } from '../app/store';
+import { s, toast } from '../app/store';
 import { activeId } from '../app/printers';
 import { fmt, t, tMaybe } from '../core/i18n';
 
@@ -88,14 +88,13 @@ async function act(p: OuiFleetPrinter, action: Act): Promise<void> {
   if (done.ok) void load();
 }
 
-// Only the printer in use is saved (never the page's copy of the list: the plugin may have added cloud printers since);
-// the tab then says hello again, as the header select does.
+// Only the printer in use changes (the plugin's use_printer): the page's copy of the list is never sent back. The
+// plugin then tells the page (selection_changed), which says hello again for that printer.
 async function open(id: string): Promise<void> {
   s.tab = 'dash';
   if (id === activeId.value) return;
   try {
-    await bridge.request({ type: 'save_settings', settings: { active_printer: id } });
-    void hello();
+    await ask20({ type: 'fleet', printer: id, use: true });
   } catch (e) {
     toast('error', t('settings.notSaved', { error: message(e) }));
   }

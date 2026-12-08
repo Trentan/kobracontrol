@@ -55,6 +55,8 @@ API_HOST, API_ROOT = "cloud-universe.anycubic.com", "/p/p/workbench/api"
 MQTT_HOST, MQTT_PORT = "mqtt-universe.anycubic.com", 8883
 # The S3 hosts upload URLs point to (Bob-41's permission list); OrcaSlicer is asked about them when the cloud is on.
 UPLOAD_HOSTS = ("workbentch.s3.us-east-2.amazonaws.com", "workbench.s3.us-east-2.amazonaws.com")
+# Where a job's picture (current_project.img) is (live check 2026-12-07): read only, for the Printers tab's cloud cards.
+IMAGE_HOSTS = ("cloud-slice-prod.s3.us-east-2.amazonaws.com",)
 # Anycubic Slicer Next's request-signing pair: static strings in its libcloud_sdk_cpp, the same in every copy (also in
 # OrcaCubic, Bob-41 and hass-anycubic_cloud). Anycubic can change them, and then every third-party client stops.
 APP_ID, APP_SECRET = "f9b3528877c94d5c9c5af32245db46ef", "0cf75926606049a3937f56b0373b99fb"
@@ -708,7 +710,7 @@ def box_report(info):
 def info_report(entry, project):
     """A printers list entry and its active job as the info/report kobra.State already folds. Field names: Bob-41's
     capture of a Kobra 2 Pro (getPrinters `parameter`, `version`; getProjects `progress`, `remain_time`, `pause`);
-    remain_time in minutes as on the LAN: UNVERIFIED."""
+    remain_time in minutes as on the LAN (live check 2026-12-07: 44 %, print_time 377, remain_time 497)."""
     temps = _obj(entry.get("parameter"))
     data = {"printerName": str(entry.get("name") or ""), "version": str(_obj(entry.get("version")).get("firmware_version") or ""),
             "temp": {k: temps[k] for k in ("curr_nozzle_temp", "curr_hotbed_temp", "target_nozzle_temp", "target_hotbed_temp")

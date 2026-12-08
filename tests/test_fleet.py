@@ -226,11 +226,12 @@ class Summary(unittest.TestCase):
         self.fleet.https = lambda m, host, path, h, b, t: fetched.append(host) or (200, b"\x89PNG\r\n\x1a\nxx")
         self.account._projects["7"]["img"] = "https://elsewhere.example/p.png"
         self.fleet.summary(self.rows)
-        self.account._projects["7"]["img"] = "https://%s/p.png" % cloud.UPLOAD_HOSTS[0]
+        self.account._projects["7"]["img"] = "https://cloud-slice-prod.s3.us-east-2.amazonaws.com/p/x.png?X-Amz-Signature=s"
         self.clock.t += fleet.CLOUD_EVERY
         self.fleet.summary(self.rows)
         self.assertTrue(wait_for(lambda: fetched))
-        self.assertEqual(fetched, [cloud.UPLOAD_HOSTS[0]])
+        self.assertEqual(fetched, ["cloud-slice-prod.s3.us-east-2.amazonaws.com"])
+        self.assertIn("cloud-slice-prod.s3.us-east-2.amazonaws.com", plugin.cloud_hosts(), "asked for with the other cloud hosts")
         self.assertTrue(wait_for(lambda: (self.fleet.summary(self.rows)[2]["image"] or "").startswith("data:image/png")))
 
 
@@ -302,8 +303,16 @@ class PluginMessage(unittest.TestCase):
                                          {"type": "fleet", "hidden": True}, {"type": "fleet", "camera": False})):
                     inner.page.handle({**msg, "id": i})
                     self.assertTrue(wait_for(lambda: inner.replies(i)), msg)
-                self.assertEqual([r.get("result") for r in inner.replies()],
+                self.assertEqual([r.get("result") for r in inner.replies() if r["id"] < 10],
                                  [{"printers": [{"id": "a"}]}, {"id": "a", "action": "pause"}, {}, {"printers": [{"id": "a"}]}])
+                used = []
+                inner.patch(plugin, "use_printer", lambda pid: used.append(pid) or pid == "a")
+                inner.page.handle({"type": "fleet", "printer": "a", "use": True, "id": 10})
+                inner.page.handle({"type": "fleet", "printer": "zz", "use": True, "id": 11})
+                self.assertTrue(wait_for(lambda: inner.replies(10) and inner.replies(11)))
+                self.assertEqual(inner.replies(10)[0]["result"], {"id": "a"})
+                self.assertIn("not in Settings > Printers", inner.replies(11)[0]["error"])
+                self.assertEqual(sorted(used), ["a", "zz"])
                 fake.act.assert_called_once_with([{"id": "a", "host": "cloud:7"}], "a", "pause")
                 fake.let_go.assert_called_once_with()
                 self.assertEqual([c.args[1] for c in fake.summary.call_args_list], [True, False])

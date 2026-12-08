@@ -1498,7 +1498,7 @@ def migrate_cloud_printer(hints=None):
 
 
 def cloud_hosts():
-    return (cloud.API_HOST, cloud.MQTT_HOST) + cloud.UPLOAD_HOSTS
+    return (cloud.API_HOST, cloud.MQTT_HOST) + cloud.UPLOAD_HOSTS + cloud.IMAGE_HOSTS
 
 
 def sync_cloud(svc, ask=False):
@@ -2040,8 +2040,9 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
             self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
 
     def _fleet(self, svc, data, browser):
-        """The Printers tab's ask: hidden lets go of the LAN printers held for it; action (pause, resume, stop) runs on
-        the saved printer `printer`; otherwise the cards of every saved printer. Answered from a thread of its own."""
+        """The Printers tab's ask: hidden lets go of the LAN printers held for it; use makes the saved printer `printer`
+        the one in use (the tab then says hello again on selection_changed); action (pause, resume, stop) runs on it;
+        otherwise the cards of every saved printer. Answered from a thread of its own."""
         tab = printers_fleet(svc)
         rows = printer_summaries()
         if not browser:
@@ -2053,6 +2054,10 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 if data.get("hidden") is True:
                     tab.let_go()
                     result = {}
+                elif data.get("use") is True:   # Open: only the printer in use changes (use_printer), never the list
+                    if not use_printer(str(data.get("printer") or "")):
+                        raise ValueError(tr(fleet.NOT_LISTED))
+                    result = {"id": data.get("printer")}
                 elif data.get("action") is not None:
                     log("fleet: %s on %s" % (data.get("action"), data.get("printer")))
                     result = tab.act(rows, str(data.get("printer") or ""), data.get("action"))
