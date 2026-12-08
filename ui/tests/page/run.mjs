@@ -2757,7 +2757,10 @@ test('printers tab: every saved printer with state, file, temperatures and pictu
   eq([last('fleet').printer, last('fleet').action], ['aa1', 'stop'], 'stopped after yes');
   await click(q('[data-test="fleet-open"]', b));
   const m = last('save_settings');
-  eq(m.settings.active_printer, 'bb2', 'Open makes it the printer in use');
+  eq(m.settings, {active_printer: 'bb2'}, 'Open saves only the printer in use, never the page copy of the list');
+  const helloes = sent().filter(x => x.type === 'hello').length;
+  await reply(m, {saved: true});
+  await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for it');
   await until(() => q('[data-tab="dash"][aria-selected="true"]'), 'and shows its Dashboard');
   await until(() => last('fleet')?.hidden === true, 'leaving the tab lets go of its printers');
   await post(CONFIG({settings: {...SETTINGS, printers: L.slice(0, 1), active_printer: 'aa1'}}));

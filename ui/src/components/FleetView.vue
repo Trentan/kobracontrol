@@ -10,10 +10,10 @@ import Button from 'primevue/button';
 import { OuiEmpty, OuiFleet, OuiIcon, OuiPageHeader, OuiPanel, type OuiFleetPrinter, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { camera, pause as pauseIcon, play, stop as stopIcon } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
-import { Tracker } from '../core/tracker';
+import { message, Tracker } from '../core/tracker';
 import { ask } from '../core/dialog';
-import { s, toast } from '../app/store';
-import { activeId, usePrinter } from '../app/printers';
+import { hello, s, toast } from '../app/store';
+import { activeId } from '../app/printers';
 import { fmt, t, tMaybe } from '../core/i18n';
 
 interface Heater { temp?: number | null; target?: number | null }
@@ -88,9 +88,17 @@ async function act(p: OuiFleetPrinter, action: Act): Promise<void> {
   if (done.ok) void load();
 }
 
-function open(id: string): void {
-  usePrinter(id);
+// Only the printer in use is saved (never the page's copy of the list: the plugin may have added cloud printers since);
+// the tab then says hello again, as the header select does.
+async function open(id: string): Promise<void> {
   s.tab = 'dash';
+  if (id === activeId.value) return;
+  try {
+    await bridge.request({ type: 'save_settings', settings: { active_printer: id } });
+    void hello();
+  } catch (e) {
+    toast('error', t('settings.notSaved', { error: message(e) }));
+  }
 }
 </script>
 <template>
@@ -99,7 +107,7 @@ function open(id: string): void {
   <OuiFleet v-if="printers.length" :printers="printers" :labels="labels" summary sort :dense="printers.length >= DENSE_FROM" @open="open">
     <template #actions="{ printer: p }">
       <Button v-if="byId.get(p.id)?.cloud && p.state !== 'offline'" size="small" severity="secondary" text :label="t('fleet.live')"
-              :aria-label="t('fleet.live') + ' ' + p.name" data-test="fleet-live" @click="open(p.id)"><template #icon><OuiIcon :icon="camera" :size="14" /></template></Button>
+              :aria-label="t('fleet.live') + ' ' + p.name" data-test="fleet-live" @click="void open(p.id)"><template #icon><OuiIcon :icon="camera" :size="14" /></template></Button>
       <Button v-if="raw(p) === 'printing'" size="small" severity="secondary" text :label="t('act.pause')" :aria-label="t('act.pause') + ' ' + p.name"
               :disabled="busy(p, 'pause')" data-test="fleet-pause" @click="act(p, 'pause')"><template #icon><OuiIcon :icon="pauseIcon" :size="14" /></template></Button>
       <Button v-if="raw(p) === 'paused'" size="small" severity="secondary" text :label="t('act.resume')" :aria-label="t('act.resume') + ' ' + p.name"
