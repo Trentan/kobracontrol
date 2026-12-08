@@ -4,14 +4,17 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-08
+
 ### Added
 
 - **The setup guide asks how to reach the printer: the local network (LAN mode) or Anycubic Cloud.** For the cloud it turns Anycubic Cloud on, signs in with Anycubic Slicer Next's sign-in (or a pasted token) and lists your account's printers next to the ones on your network. The guide opens once more for everyone.
+- **Camera for Anycubic Cloud printers.** A cloud printer's Dashboard now has the same camera card as a LAN one: Turn on asks Anycubic Cloud for a camera session and plays the printer's live video in the page, as Anycubic Slicer Next does, with no Anycubic software needed. It uses the Agora Web SDK (MIT), shipped with the plugin and loaded only the first time a cloud camera is turned on. The video stops when you turn it off or leave the tab. Printers whose cloud camera uses another service say so, and Linux isn't supported (as in Anycubic Slicer Next). Settings > Diagnostics shows whether the page supports WebRTC.
 - **A Printers tab shows every saved printer at once.** With two or more saved printers, LAN and Anycubic Cloud alike, a Printers tab lists each one with its state, the file it prints, progress and time left, nozzle and bed temperatures and a picture. A bar counts printers by state, the ones that need a look come first, and from five printers on the cards get smaller. Pause, Resume and Stop work on each card and ask first as on the Dashboard; Open makes a printer the one in use and shows its Dashboard. A LAN printer's picture is one camera frame every few seconds (ffmpeg, two printers at a time). A cloud printer shows its job's picture when Anycubic Cloud has one, and Live opens its camera on the Dashboard. The printers are only asked while the tab is open; LAN printers opened for it are let go when you leave it.
 
 ### Changed
 
-- **Cloud printers are saved printers, like the LAN ones.** Signing in adds your Anycubic account's printers to Settings > Printers by themselves, each once, so the printer select in the top bar switches between LAN and cloud printers alike. The Anycubic Cloud settings keep the sign-in and list the account's printers with Use and Add. A cloud printer chosen in an earlier version becomes a saved printer with the same name and address, so nothing changes for it.
+- **Cloud printers are saved printers, like the LAN ones.** Signing in adds your Anycubic account's printers to Settings > Printers by themselves, each once, so the printer select in the top bar switches between LAN and cloud printers alike. The Anycubic Cloud settings keep the sign-in and list the account's printers with Use and Add. A cloud printer chosen in an earlier version becomes a saved printer with the same name once its LAN address is set (in Settings or the printer preset); until then it keeps working as before. An address only found on the network is never saved, so a printer whose address changes is still found.
 - **A cloud printer shows the same Dashboard as a LAN one.** The moves widget, Rename, Print Assist and the print options on Files stay on screen over Anycubic Cloud, greyed out with the reason, instead of disappearing.
 
 ## [0.27.1] - 2026-12-07
