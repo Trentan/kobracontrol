@@ -12,6 +12,8 @@ are the cloud's `temp_limit` for a Kobra 2 Pro (Bob-41's capture, docs/models.md
                  out the layout from the reports; this is what to expect, for docs and tests).
   camera         "live": /live/<token> on the printer; "flv": :18088/flv (camera_url_for follows the printer's URL).
   lan            the stock firmware has the /info + /ctrl + MQTT LAN mode. False: cloud only (Kobra 2 series).
+  chamber_max    the chamber heater's top target, deg C (only models with one). Anycubic Slicer Next 2.0.0.7's own
+                 limit for machine_type 20029 (temp_limit.chamber_temp_limit [0, 65]).
   single_client  the printer's MQTT broker takes one LAN client at a time (Kobra 3 / S1 family, Printer Tools and
                  anycubic_ha_local notes): a refused login means another app holds it, so retrying never helps.
 
@@ -33,7 +35,7 @@ PROFILES = {
     "20025": dict(name="Anycubic Kobra S1", nozzle_max=320, bed_max=120, bed=(250, 250, 250), feeder="ace",
                   camera="flv", lan=True, single_client=True, verified=False),
     "20029": dict(name="Anycubic Kobra S1 Max", nozzle_max=350, bed_max=120, bed=(350, 350, 350), feeder="ace",
-                  chamber=True, camera="flv", lan=True, single_client=True, verified=False),
+                  chamber_max=65, camera="flv", lan=True, single_client=True, verified=False),
     "20028": dict(name="Anycubic Kobra 4", nozzle_max=300, bed_max=100, bed=(260, 260, 260), feeder="ace",
                   camera="flv", lan=True, single_client=True, verified=False),
     "20021": dict(name="Anycubic Kobra 2 Pro", nozzle_max=260, bed_max=110, bed=(220, 220, 250), feeder="",
@@ -95,9 +97,11 @@ def same_model(file_model, mode_id, model=""):
 
 
 def limits(mode_id):
-    """{"nozzle_max", "bed_max"} for a model; an unknown model gets nothing to heat to (it is read-only)."""
+    """{"nozzle_max", "bed_max", "chamber_max"} for a model; an unknown model gets nothing to heat to (it is
+    read-only). chamber_max is 0 for a model without a chamber heater."""
     p = get(mode_id)
-    return {"nozzle_max": p["nozzle_max"], "bed_max": p["bed_max"]} if p else {"nozzle_max": 0, "bed_max": 0}
+    return ({"nozzle_max": p["nozzle_max"], "bed_max": p["bed_max"], "chamber_max": p.get("chamber_max", 0)} if p
+            else {"nozzle_max": 0, "bed_max": 0, "chamber_max": 0})
 
 
 def describe(mode_id, model="", cloud=False):

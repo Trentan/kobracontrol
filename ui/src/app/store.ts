@@ -53,7 +53,7 @@ export const s = reactive({
   retryAt: 0,                        // unix s of the plugin's next automatic attempt, 0 = none planned
   candidates: [] as bridge.Candidate[],   // printers found when there was more than one
   located: null as Located | null,   // the address in use and where it came from (config)
-  history: {} as Record<string, (number | null)[]>,   // recent nozzle/bed readings, oldest first (drawn, not used)
+  history: {} as Record<string, (number | null)[]>,   // recent nozzle/bed/chamber readings, oldest first (drawn, not used)
   historyAt: 0,
   /** The printer's details and Print Assist were asked for (cmd device): '' not yet, 'asking', 'done'. */
   device: '' as '' | 'asking' | 'done',
@@ -271,6 +271,18 @@ export function linkDone(slot: number, slotName: string, spoolId: number | null,
   toast('success', spoolId ? t('ok.bind', { slot: slotName, name: spoolName(spoolId) }) : t('ok.unbind', { slot: slotName }), `bind:${slot}`,
     was === spoolId ? undefined : { label: t('common.undo'), run: () => void linkSpool(slot, was, slotName) });
 }
+/** After a spool is linked by hand to a slot whose RFID tag (#155) no spool carries yet: offer to write the tag into the
+ *  spool's tag field in Spoolman, so the next time the tag is read the slot links to this spool by itself. */
+function offerTag(slot: number, spoolId: number): void {
+  const field = String(s.config?.settings.spoolman_tag_field || ''), tag = s.status?.slots.find(sl => sl.global_index === slot)?.tag?.trim() ?? '';
+  const known = (v?: string) => !!v && v.trim().toLowerCase() === tag.toLowerCase();
+  if (!field || !tag || s.spools.some(sp => known(sp.extra?.[field]))) return;
+  const name = spoolName(spoolId);
+  toast('info', t('tag.offer', { tag, name }), `tag:${slot}`, { label: t('tag.remember'), run: async () => {
+    const r = await run({ key: `tag:${slot}`, label: t('act.tag', { name }), cmd: 'remember_tag', args: { spool_id: spoolId, tag }, timeoutMs: 60000 });
+    if (r.ok) toast('success', t('ok.tag', { tag, name }), `tag:${slot}`);
+  } });
+}
 /** Link a spool to a slot (null: unlink) and show it now; the slot goes back when Spoolman refuses. */
 export async function linkSpool(slot: number, spoolId: number | null, slotName: string) {
   const was = s.status?.slots.find(sl => sl.global_index === slot)?.spool_id ?? null;
@@ -279,7 +291,7 @@ export async function linkSpool(slot: number, spoolId: number | null, slotName: 
   const r = await run({ key: `bind:${slot}`, label: t(spoolId ? 'act.bind' : 'act.unbind', { slot: slotName }), cmd: spoolId ? 'bind' : 'unbind',
     args: spoolId ? { slot, spool_id: spoolId } : { slot }, timeoutMs: 60000 });
   pendingLinks.delete(slot);
-  if (r.ok) linkDone(slot, slotName, spoolId, was);
+  if (r.ok) { linkDone(slot, slotName, spoolId, was); if (spoolId) offerTag(slot, spoolId); }
   else {
     if (s.status) s.status = { ...s.status, slots: s.status.slots.map(sl => (sl.global_index === slot ? { ...sl, spool_id: was } : sl)) };
     void loadSpools(true);
@@ -351,7 +363,7 @@ function onMessage(m: any): void {
     case 'requirements': s.requirements = Array.isArray(m.items) ? m.items : []; s.checking = m.checking === true;
       s.copies = Array.isArray(m.copies) ? m.copies.filter((c: any) => typeof c?.path === 'string').map((c: any) => ({ path: c.path, version: String(c.version ?? '') })) : []; break;
     case 'notice': tracker.notify('info', String(m.text ?? '')); break;
-    case 'config': s.certificate = m.certificate ?? null; s.located = m.located ?? null; s.limits = { ...LIMITS, ...(m.limits ?? {}) }; configHandlers.forEach(h => h(m)); break;
+    case 'config': s.config = m; s.certificate = m.certificate ?? null; s.located = m.located ?? null; s.limits = { ...LIMITS, ...(m.limits ?? {}) }; configHandlers.forEach(h => h(m)); break;
     case 'selection_changed': void hello(); break;
     case 'printers_changed': printersHandlers.forEach(h => h()); break;   // saved by the plugin (cloud printers, the guide)
     case 'show_tab': if (m.tab === 'settings') openSettings('print-h'); else if (['dash', 'stock', 'files'].includes(m.tab)) s.tab = m.tab; break;   // the print setup's "Plugin settings"
@@ -362,7 +374,7 @@ const HISTORY_EVERY_MS = 30000, HISTORY_MAX = 20;   // ten minutes of readings, 
 function keepHistory(d: Status): void {
   if (!d.updated_at || s.statusAt - s.historyAt < HISTORY_EVERY_MS) return;
   const add = (key: string, v: number | undefined) => [key, [...(s.history[key] ?? []), v ?? null].slice(-HISTORY_MAX)] as const;
-  s.history = Object.fromEntries([add('nozzle', d.nozzle_temp), add('bed', d.bed_temp)]);
+  s.history = Object.fromEntries([add('nozzle', d.nozzle_temp), add('bed', d.bed_temp), add('chamber', d.chamber_temp ?? undefined)]);
   s.historyAt = s.statusAt;
 }
 const configHandlers = new Set<(m: Config) => void>();

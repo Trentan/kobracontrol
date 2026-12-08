@@ -745,6 +745,7 @@ class HelperTests(PrinterCase):
         self.assertIs(p.set_printing_temperature("1", 200, 60), True)
         self.assertIs(p.set_printing_temperature("1", bed=60), True)
         self.assertIs(p.set_idle_temperature(), False)
+        self.assertIs(p.set_idle_temperature(chamber=40), True)
         self.assertIs(p.set_printing_temperature("1"), False)
         p.close()
         self.assertIs(p.set_idle_temperature(200), False)
@@ -763,6 +764,17 @@ class HelperTests(PrinterCase):
                    ("web", "print", "update", {"taskid": "4", "settings": {"target_hotbed_temp": 70}}))
         self.check(lambda: p.set_printing_temperature("4", bed=65),
                    ("web", "print", "update", {"taskid": "4", "settings": {"target_hotbed_temp": 65}}))
+        # the S1 Max chamber, as Anycubic Slicer Next 2.0.0.7 sends it: its own tempature/set while idle, a
+        # print/update setting while printing
+        self.check(lambda: p.set_idle_temperature(chamber=45.4),
+                   ("web", "tempature", "set", {"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0,
+                                                "target_chamber_temp": 45}))
+        self.check(lambda: p.set_idle_temperature(bed=60, chamber=50),
+                   ("web", "tempature", "set", {"type": 1, "target_nozzle_temp": 0, "target_hotbed_temp": 60}),
+                   ("web", "tempature", "set", {"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0,
+                                                "target_chamber_temp": 50}))
+        self.check(lambda: p.set_printing_temperature("4", chamber=55),
+                   ("web", "print", "update", {"taskid": "4", "settings": {"target_chamber_temp": 55}}))
         self.fake.requests.clear()
         p.set_idle_temperature()
         p.set_printing_temperature("4")

@@ -852,8 +852,10 @@ class CloudPrinter:
         self.conn.poll_now()
         return True
 
-    def set_printing_temperature(self, taskid, nozzle=None, bed=None):
-        values = {k: int(round(v)) for k, v in (("target_nozzle_temp", nozzle), ("target_hotbed_temp", bed)) if v is not None}
+    def set_printing_temperature(self, taskid, nozzle=None, bed=None, chamber=None):
+        # target_chamber_temp: Anycubic Slicer Next 2.0.0.7 sends it in the same order 6 settings (UNTESTED)
+        values = {k: int(round(v)) for k, v in (("target_nozzle_temp", nozzle), ("target_hotbed_temp", bed),
+                                                ("target_chamber_temp", chamber)) if v is not None}
         return bool(values) and self._settings(**values)
 
     def set_fan(self, pct):

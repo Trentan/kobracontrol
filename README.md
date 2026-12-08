@@ -65,7 +65,7 @@ The printer says which model it is when Kobra Control logs in, and Kobra Control
 | Kobra 3 V2 | 20027 | Experimental | 300 / 110 °C |
 | Kobra 3 Max | 20026 | Experimental | 300 / 90 °C |
 | Kobra S1, Kobra S1 Combo | 20025 | Experimental | 320 / 120 °C |
-| Kobra S1 Max | 20029 | Experimental | 350 / 120 °C |
+| Kobra S1 Max | 20029 | Experimental | 350 / 120 °C (chamber 65 °C, experimental) |
 | Kobra 4 | 20028 | Experimental | 300 / 100 °C |
 
 The Kobra 3 and Kobra S1 families let only one app at a time connect over the LAN. If Anycubic Slicer Next, Home Assistant or Kobralink is connected, Kobra Control says so and waits for you to press **Retry** instead of trying again and again. A printer that reports a model code not in this list connects read-only: you see its status and files, but heating, moving, filament and printing stay off until its model is added. The Kobra 2 series has no LAN mode on stock firmware: it works through Anycubic Cloud (below).
@@ -144,7 +144,7 @@ Kobra Control is an independent project. It is not made or supported by Anycubic
 | Printer panel | Firmware, MAC address, print counters, **Rename** and the **Print Assist** switches. |
 | Files | A file browser: search, sort by any column, select one or several files and **Delete** them in one go (the checkboxes, Shift and Ctrl/Cmd, or the keyboard). The Kobra X has no folders and no way to move a file, so there is no folder tree and no **Move to**. Select one file for its picture, details and print options. The print panel warns when a slot holds a different material than the file was sliced with, when a filament has no loaded slot, and when the file was sliced for another printer. The confirmation repeats the warning. |
 | Time-lapses | The printer's time-lapse videos, as a second list in the Files tab (**Print files** | **Time-lapses** over the table), with print, date, length and size, and **Delete** for one or several. The printer offers no way to download a video over the local network yet. |
-| Spoolman | Link a Spoolman spool to a slot: pick its colour, then the spool when several share it (fullest first). Finished prints book their filament use there when the option is on. |
+| Spoolman | Link a Spoolman spool to a slot: pick its colour, then the spool when several share it (fullest first). Finished prints book their filament use there when the option is on. Experimental: with a tag field set, an RFID tag in Anycubic's format links the spool that carries its SKU. |
 | Works with Spooler | [Spooler](https://github.com/bloodf/spooler) turns your Spoolman filaments into OrcaSlicer filament profiles. With it installed, the Stock tab shows Spooler's stock. Kobra Control also works alongside [Print Calculator](https://github.com/bloodf/orca_print_calculator). |
 | Several printers | **Settings > Printers**: save each Kobra you use (name and address, or an Anycubic Cloud printer), rename or remove them, or add one that **Find printers** found on your network or in your cloud account. Pick the printer in use from the select in the top bar or next to **Start print** in the print setup; the Dashboard, camera, slots, controls, Files, Print and Send all follow it, and the pick is remembered. With no printers saved, Kobra Control works with one printer as before. |
 | Settings | Six pages: Connection (name, address, certificate, Anycubic Cloud), Printers (the saved printers), Printing (print defaults, camera and `ffmpeg` path), Spoolman, Upload bridge and General. A switch saves at once; what you type waits for **Save settings**. General has **Save diagnostics** (a text report for a bug report, with secrets and addresses hidden), Requirements, one list (the printer on the network, its login, the certificate, OrcaSlicer's printer agents, Spoolman, Anycubic Cloud, ffmpeg, Anycubic Slicer Next, Spooler) that says OK, Needs attention or Optional for each, with what to do and **Allow** for a missing OrcaSlicer permission; **Check again** runs one read-only pass over all of it. Language is there too. If the printer presents a different TLS certificate than last time, every tab shows a warning. |
@@ -193,7 +193,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 
-Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for the cloud printer you chose. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
+Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for your cloud printers. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
 
 ### Network and certificate
 

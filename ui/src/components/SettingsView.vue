@@ -83,7 +83,7 @@ watch(() => [s.settingsPage, s.tab, !!config.value], () => {
 watch(() => cert.value?.found === false, missing => { if (missing) certOpen.value = true; }, { immediate: true });
 // The save bar names what is not saved yet.
 const FIELD: Record<string, string> = { host: 'conn.host', printer_name: 'conn.name', ffmpeg_path: 'camset.ffmpeg', spoolman_url: 'conn.sm',
-  bridge_port: 'bridge.port' };
+  spoolman_tag_field: 'sm.tagField', bridge_port: 'bridge.port' };
 const changedText = computed(() => fmt.list(changed.value.map(k => t(FIELD[k] as 'conn.host'))));
 // Enter in a text field saves, as the form's own button did.
 function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') { e.preventDefault(); void save(); } }
@@ -154,6 +154,10 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
         </OuiFormRow>
         <OuiFormRow :label="t('sm.auto')" for="c-sm-auto"><ToggleSwitch v-model="form.spoolmanAuto" input-id="c-sm-auto" /></OuiFormRow>
         <OuiFormRow :label="t('sm.usage')" for="c-sm-usage"><ToggleSwitch v-model="form.usage" input-id="c-sm-usage" /></OuiFormRow>
+        <OuiFormRow :label="t('sm.tagField')" for="c-sm-tag">
+          <InputText id="c-sm-tag" v-model="form.tagField" class="oui-mono" autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" placeholder="kobra_tag" aria-describedby="c-sm-tag-help" data-test="sm-tag" @keydown.enter="onEnter" />
+          <p id="c-sm-tag-help" class="oui-meta sv-hint">{{ t('sm.tagFieldHelp') }}</p>
+        </OuiFormRow>
         <OuiFormRow :label="t('sm.every')" :hint="t('sm.everyHelp')">
           <Select :model-value="s.refreshS" :options="EVERY" option-label="label" option-value="value" :aria-label="t('sm.every')" data-test="sm-every"
                   @update:model-value="bridge.post({ type: 'spoolman_refresh', value: $event })" />

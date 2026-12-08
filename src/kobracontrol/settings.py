@@ -5,6 +5,7 @@ file (bridge.py)."""
 import contextlib
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -29,6 +30,7 @@ DEFAULTS = {
     "spoolman_url": "",
     "spoolman_auto": True,               # bind a spool when a slot changes
     "spoolman_report_usage": True,       # deduct each slot's grams when a print finishes
+    "spoolman_tag_field": "",            # spool extra field holding a slot's RFID tag (its SKU); "" = tags off
     "spoolman_refresh_s": 30,            # the page re-reads Spoolman this often while it shows (0 = off; 10-300)
     "spooler_hint_dismissed": False,
     "setup_hint_dismissed": False,       # the Dashboard's "Print from OrcaSlicer" steps: "Don't show again"
@@ -236,6 +238,10 @@ def _clean(key, value):
         return None
     if key == "spoolman_url":
         return spoolman.clean_url(value, strict=False)
+    if key == "spoolman_tag_field":   # a Spoolman extra field key
+        value = value.strip().lower()
+        ok = value == "" or (re.fullmatch(r"[a-z0-9_]{1,64}", value) and value != spoolman.PRESET_FIELD)
+        return value if ok else None   # never the preset field: Remember would overwrite the preset's name
     if key == "printer_name":
         return printer_label(value)
     if key == "print_memory":

@@ -445,7 +445,7 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertEqual((data["transport"], data["model"], data["printer_name"], data["state"]),
                          ("cloud", "Anycubic Kobra 2 Pro", "Shop K2", "idle"))
         self.assertEqual(data["upload_url"], "")
-        self.assertEqual(data["limits"], {"nozzle_max": 260, "bed_max": 110})
+        self.assertEqual(data["limits"], {"nozzle_max": 260, "bed_max": 110, "chamber_max": 0})
         self.assertFalse(data["can"]["heat"] or data["can"]["move"] or data["can"]["dry"])   # dry: off until confirmed
         self.assertTrue(data["can"]["print"] and data["can"]["feed"])
         self.assertEqual(self.fake.requests, [])   # nothing published on the cloud broker
@@ -504,6 +504,9 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertEqual([(o["order_id"], o["project_id"], o["data"]) for o in orders], [
             (6, 8, {"settings": {"target_nozzle_temp": 260, "target_hotbed_temp": 60}}),
             (6, 8, {"settings": {"fan_speed_pct": 40}}), (6, 8, {"settings": {"print_speed_mode": 3}})])
+        self.assertTrue(self.conn.printer.set_printing_temperature("8", chamber=50.4))
+        self.assertEqual(orders[-1]["data"], {"settings": {"target_chamber_temp": 50}})
+        orders.pop()
         self.api.projects = []   # the job ended meanwhile: the fresh look refuses, nothing is sent
         self.assertIn("only during a print", self.run_cmd("set_fan", pct=10)["error"])
         self.assertEqual(len(orders), 3)
