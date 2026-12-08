@@ -28,7 +28,6 @@ FEATURE = "shengwang_rdt_support"
 CAMERA_FUNCTION = 22            # type_function_ids holds it when the printer has a camera module
 SDK_FILE = "agora-rtc.min.js"
 SDK_PART = 256 * 1024           # characters per message: the SDK (about 1 MB) goes over the page channel in parts
-INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in elsewhere): renewed once, then asked again
 NO_CHANNEL = lazy("Anycubic Cloud sent no camera channel for this printer")
 
 _sdk = None
@@ -118,10 +117,5 @@ class CloudCameraMixin:
         if not features(found).get(FEATURE):
             return {"kind": "kvs"}
         body = {"order_id": ORDER, "printer_id": int(pid), "shengwang_rtc_support": True}
-        try:
-            answer = account.call("POST", "/work/operation/sendOrder", body)
-        except cloud.CloudError as e:
-            if getattr(e, "code", None) != INVALID_TOKEN or not account.renew():
-                raise
-            answer = account.call("POST", "/work/operation/sendOrder", body)
+        answer = account.call("POST", "/work/operation/sendOrder", body)   # a rotated session is renewed in call()
         return agora_ticket(answer.get("data"))

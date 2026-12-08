@@ -67,6 +67,9 @@ BROKER_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn2Kpx1AzT2Df1kf1MImTd
               "AnwkrNCtKeWpB80DLdVJBZRUeiL7KKH+7ud343KcfWLpC5cj9RyZYVCEShwY9/tPN40Jg+jk43JiFbu5ruAMPuUWn5Iy/6ENnyBKk21uYxED"
               "3y/OKNVJyl8+fZMgZriCzIP2YsU52O7nbr2iWytA1a1ZTIyiUPpGYQSYY8PSV7vwxwIDAQAB")
 TOKEN_FILE = "cloud.json"
+SESSION_ENDED = lazy("Anycubic Cloud ended this session (the account signed in somewhere else) and Kobra Control "
+                     "could not renew it. Sign in again under Settings > Anycubic Cloud.")
+INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in elsewhere): Account.call renews it once
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
@@ -434,12 +437,19 @@ class Account:
     def __init__(self, path, log=print, http=https, sleep=time.sleep):
         self.store, self.log, self.http, self.sleep = TokenStore(path), log, http, sleep
         self._lock, self._order = threading.Lock(), threading.Lock()
+        self._renewing = threading.Lock()   # one renewal at a time: the threads hit by the same rotation share it
         self._data = self.store.load()
+        self._expired = False
 
     # sign-in
     @property
     def signed_in(self):
         return bool(self._data.get("token"))
+
+    @property
+    def expired(self):
+        """The session was refused and the stored sign-in could not make a new one: sign in again."""
+        return self._expired
 
     @property
     def email(self):
@@ -461,12 +471,14 @@ class Account:
         with self._lock:
             self._data = {"access_token": token, "token": data["token"], "email": str(email), "pc_id": pc_id}
             self.store.save(self._data)
+            self._expired = False
         return self.email
 
     def sign_out(self):
         with self._lock:
             self._data = {}
             self.store.clear()
+            self._expired = False
 
     def renew(self):
         """The broker refused the workbench token (a later sign-in elsewhere rotates it): make a new one from the
@@ -483,7 +495,29 @@ class Account:
 
     # API
     def call(self, method, path, body=None, signed_in=True, timeout=30):
-        """A signed API call -> its JSON answer; CloudError unless code is 1."""
+        """A signed API call -> its JSON answer; CloudError unless code is 1. A session the cloud refused as rotated
+        (INVALID_TOKEN: the account signed in elsewhere) is renewed from the stored sign-in once, and the call made
+        again; when that fails too, `expired` is set and the error raised."""
+        try:
+            return self._call(method, path, body, signed_in, timeout)
+        except CloudError as e:
+            if not signed_in or getattr(e, "code", None) != INVALID_TOKEN:
+                raise
+            if not self._renew_after(e.token):
+                raise CloudError(tr(SESSION_ENDED), code=INVALID_TOKEN) from e
+        return self._call(method, path, body, signed_in, timeout)
+
+    def _renew_after(self, refused):
+        """Renew the session the cloud refused, unless another thread already did. -> whether a newer one exists."""
+        with self._renewing:
+            if self._data.get("token") and self._data.get("token") != refused:
+                return True
+            if self.renew():
+                return True
+            self._expired = True
+            return False
+
+    def _call(self, method, path, body, signed_in, timeout):
         token = self._data.get("token", "") if signed_in else ""
         if signed_in and not token:
             raise CloudError(tr(NOT_SIGNED_IN), code="signed_out")
@@ -496,8 +530,10 @@ class Account:
         if not isinstance(answer, dict):
             raise CloudError(tr("Anycubic Cloud answered HTTP %d without JSON") % status)
         if answer.get("code") != 1:
-            raise CloudError(tr("Anycubic Cloud refused it (code %s): %s") % (answer.get("code"), answer.get("msg") or ""),
-                             code=answer.get("code"))
+            error = CloudError(tr("Anycubic Cloud refused it (code %s): %s") % (answer.get("code"), answer.get("msg") or ""),
+                               code=answer.get("code"))
+            error.token = token
+            raise error
         return answer
 
     def printers(self):
