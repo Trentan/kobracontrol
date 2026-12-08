@@ -12,8 +12,9 @@ export interface AgoraTicket {
 export type Ticket = AgoraTicket | { kind: 'lan' | 'none' | 'kvs' };
 export type CloudCamState = 'off' | 'loading' | 'live' | 'error';
 /** unsupported: no WebRTC in this web view; linux: Anycubic's cloud camera does not run on Linux; none: the printer
- *  has no camera; kvs: a camera type not supported yet; expired: the viewing token ran out (start again). */
-export type CloudCamError = 'unsupported' | 'linux' | 'none' | 'kvs' | 'sdk' | 'ticket' | 'join' | 'timeout' | 'left' | 'network' | 'expired';
+ *  has no camera; kvs: a camera type not supported yet; expired: the viewing token ran out (start again); nokey: the
+ *  ticket names an encryption mode without its key or salt. */
+export type CloudCamError = 'unsupported' | 'linux' | 'none' | 'kvs' | 'sdk' | 'ticket' | 'join' | 'nokey' | 'timeout' | 'left' | 'network' | 'expired';
 export interface VideoReport { n: number; action: string; state: string; code: number | null }
 
 declare global { interface Window { AgoraRTC?: IAgoraRTC } }
@@ -87,7 +88,7 @@ export class CloudCamera {
     if (t.kind !== 'agora') return this.fail(run, t.kind === 'kvs' ? 'kvs' : 'none');
     const { mode, key, salt } = t.encryption;
     // a channel that says it is encrypted but lacks its key or salt would join and never show a picture
-    if (mode && (!key || !salt)) return this.fail(run, 'join', 'encryption ' + mode + ' without its key or salt');
+    if (mode && (!key || !salt)) return this.fail(run, 'nokey');
     const client = rtc.createClient({ mode: 'live', codec: 'h264', role: 'host' });   // as Anycubic's app; never publishes
     this.client = client;
     this.timer = window.setTimeout(() => this.fail(run, 'timeout'), NO_VIDEO_MS);
@@ -130,7 +131,8 @@ export class CloudCamera {
   /** The printer's video/report (the plugin passes it on in the status): act only while this page watches. */
   report(r: VideoReport): void {
     if (!this.client || !this.published) return;   // a report left from the session before this start
-    if ((r.action === 'stopCapture' || r.state === 'pushStopped') && r.code !== 200) this.fail(this.run, 'left');
+    // code 200: another viewer stopped it; no code at all is unknown, not the printer stopping
+    if ((r.action === 'stopCapture' || r.state === 'pushStopped') && r.code != null && r.code !== 200) this.fail(this.run, 'left');
     else if (r.action === 'startCapture' && ['pushFailed', 'initFailed', 'connectError'].includes(r.state)) this.fail(this.run, 'network');
   }
 

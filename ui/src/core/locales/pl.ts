@@ -921,6 +921,7 @@ export const pl: Record<PolishKey, string> = {
   'cam.cloud.sdk': "Odtwarzacz kamery się nie wczytał. Włącz ponownie; jeśli dalej nie działa, zapisz diagnostykę.",
   'cam.cloud.ticket': "Anycubic Cloud nie uruchomił kamery: {error}",
   'cam.cloud.join': "Nie udało się połączyć z kamerą. Włącz ponownie.",
+  'cam.cloud.nokey': "Nie udało się połączyć z kamerą: w odpowiedzi Anycubic Cloud brakuje klucza szyfrowania. Włącz ponownie.",
   'cam.cloud.timeout': "Brak obrazu z kamery od 30 sekund. Włącz ponownie.",
   'cam.cloud.left': "Drukarka przestała wysyłać obraz.",
   'cam.cloud.network': "Połączenie z kamerą zostało przerwane. Włącz ponownie.",

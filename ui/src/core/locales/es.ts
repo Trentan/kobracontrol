@@ -900,6 +900,7 @@ export const es: Record<MessageKey, string> = {
   'cam.cloud.sdk': "El reproductor de la cámara no se cargó. Enciéndala de nuevo; si sigue fallando, guarde el diagnóstico.",
   'cam.cloud.ticket': "Anycubic Cloud no inició la cámara: {error}",
   'cam.cloud.join': "No se pudo conectar con la cámara. Enciéndala de nuevo.",
+  'cam.cloud.nokey': "No se pudo conectar a la cámara: falta la clave de cifrado en la respuesta de Anycubic Cloud. Enciéndala de nuevo.",
   'cam.cloud.timeout': "Sin imagen de la cámara durante 30 segundos. Enciéndala de nuevo.",
   'cam.cloud.left': "La impresora dejó de enviar imagen.",
   'cam.cloud.network': "Se perdió la conexión con la cámara. Enciéndala de nuevo.",

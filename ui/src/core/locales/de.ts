@@ -872,6 +872,7 @@ export const de: Record<MessageKey, string> = {
   'cam.cloud.sdk': "Der Kamera-Player wurde nicht geladen. Erneut einschalten; wenn es weiter fehlschlägt, Diagnose speichern.",
   'cam.cloud.ticket': "Die Anycubic Cloud hat die Kamera nicht gestartet: {error}",
   'cam.cloud.join': "Keine Verbindung zur Kamera. Erneut einschalten.",
+  'cam.cloud.nokey': "Keine Verbindung zur Kamera: In der Antwort der Anycubic Cloud fehlt der Verschlüsselungsschlüssel. Erneut einschalten.",
   'cam.cloud.timeout': "Seit 30 Sekunden kein Bild von der Kamera. Erneut einschalten.",
   'cam.cloud.left': "Der Drucker sendet kein Bild mehr.",
   'cam.cloud.network': "Die Verbindung zur Kamera wurde getrennt. Erneut einschalten.",

@@ -63,7 +63,7 @@ const cloudCam = new CloudCamera(() => cvid.value, {
 }, (state, error, detail) => { cloudState.value = state; cloudError.value = error ?? ''; cloudDetail.value = detail ?? ''; });
 const CLOUD_WHY: Record<CloudCamError, MessageKey> = {
   unsupported: 'cam.cloud.unsupported', linux: 'cam.cloud.linux', none: 'cam.cloud.none', kvs: 'cam.cloud.kvs', sdk: 'cam.cloud.sdk',
-  ticket: 'cam.cloud.ticket', join: 'cam.cloud.join', timeout: 'cam.cloud.timeout', left: 'cam.cloud.left', network: 'cam.cloud.network',
+  ticket: 'cam.cloud.ticket', join: 'cam.cloud.join', nokey: 'cam.cloud.nokey', timeout: 'cam.cloud.timeout', left: 'cam.cloud.left', network: 'cam.cloud.network',
   expired: 'cam.cloud.expired',
 };
 const cloudMsg = computed(() => (cloudError.value ? t(CLOUD_WHY[cloudError.value], { error: cloudDetail.value }) : t('cam.cloud.connecting')));

@@ -872,6 +872,7 @@ export const zhCN: Record<MessageKey, string> = {
   'cam.cloud.sdk': "摄像头播放器未能加载。请重新开启；如果仍然失败，请保存诊断信息。",
   'cam.cloud.ticket': "Anycubic Cloud 未能启动摄像头：{error}",
   'cam.cloud.join': "无法连接摄像头。请重新开启。",
+  'cam.cloud.nokey': "无法连接摄像头：Anycubic Cloud 的回复中缺少加密密钥。请重新开启。",
   'cam.cloud.timeout': "摄像头 30 秒内没有画面。请重新开启。",
   'cam.cloud.left': "打印机已停止发送画面。",
   'cam.cloud.network': "与摄像头的连接已断开。请重新开启。",
