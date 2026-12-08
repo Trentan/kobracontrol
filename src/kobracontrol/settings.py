@@ -240,7 +240,8 @@ def _clean(key, value):
         return spoolman.clean_url(value, strict=False)
     if key == "spoolman_tag_field":   # a Spoolman extra field key
         value = value.strip().lower()
-        return value if value == "" or re.fullmatch(r"[a-z0-9_]{1,64}", value) else None
+        ok = value == "" or (re.fullmatch(r"[a-z0-9_]{1,64}", value) and value != spoolman.PRESET_FIELD)
+        return value if ok else None   # never the preset field: Remember would overwrite the preset's name
     if key == "printer_name":
         return printer_label(value)
     if key == "print_memory":

@@ -643,6 +643,7 @@ test('Spoolman RFID tag (#155): a hand link to a slot with an unknown tag offers
   await pickSpool(4, {material: '', colour: '#fafafa'});
   await reply(last('cmd', 'bind'), {});
   await until(() => toasts().includes('Remember tag KC-0042'), 'offered: ' + toasts());
+  assert(toasts().includes('a factory tag’s code is the same on every spool'), 'says it is for self-written tags: ' + toasts());
   const remember = qa('.oui-toast-action').find(b => text(b) === 'Remember');
   assert(remember, 'a Remember button: ' + qa('.oui-toast-action').map(text));
   await click(remember);

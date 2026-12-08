@@ -133,13 +133,18 @@ def _to_slot(raw, global_index, box_id, box_pos, index=None):
         "color": [max(0, min(255, int(_num(v, 0)))) for v in c[:3]],
         "rfid": None if rfid is None else _num(rfid, 0),
         "sku": None if sku is None else str(sku),
-        "tag": str(sku or "").strip()[:64] if raw.get("edit_status") in (0, None) else "",
+        "tag": str(sku or "").strip()[:64] if _rfid_read(raw.get("edit_status")) else "",
         "percent": None if raw.get("consumables_percent") is None else _num(raw["consumables_percent"], None),
         "weight": None if raw.get("weight") is None else _num(raw["weight"], None),
         "brand": _brand(raw.get("brand_name")),
         "material_name": str(raw.get("material_name") or ""),
         "activity": "",
     }
+
+
+def _rfid_read(edit_status):
+    """edit_status 0 ("recognised by RFID"), also spelled "0" or 0.0; a report without it counts too. Never a bool."""
+    return edit_status is None or (not isinstance(edit_status, bool) and _num(edit_status, None) == 0)
 
 
 def _indexed(raw_slots, limit):

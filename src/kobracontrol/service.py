@@ -881,17 +881,19 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 self._guard("spoolman", lambda c=conn: self._follow_one(gen, c, target, c is current))
 
     def _changed_slots(self, conn):
-        """(slots, changed global indexes) of conn since its last sample; nothing changed on the first one."""
+        """(slots, changed global indexes, those of them whose RFID tag changed) of conn since its last sample; nothing
+        changed on the first one."""
         slots = {s["global_index"]: s for s in self._data(conn)["slots"]}
         with self.lock:
             previous = self._last_slots.get(conn.host)
             self._last_slots = {**self._last_slots, conn.host: slots}
         if previous is None:
-            return slots, []
-        return slots, [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+            return slots, [], set()
+        changed = [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+        return slots, changed, {g for g in changed if slots[g].get("tag") != (previous.get(g) or {}).get("tag")}
 
     def _follow_one(self, gen, conn, target, selected):
-        slots, changed = self._changed_slots(conn)
+        slots, changed, new_tags = self._changed_slots(conn)
         if not changed:
             return
         if selected:
@@ -918,12 +920,14 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                         smc.set_location(old, "")
             for g in changed:
                 tagged = sm.spool_for_tag(spools, target.spoolman_tag_field, slots[g].get("tag"))
-                if tagged:   # the slot's tag names one spool: that spool, whatever its colour or where it was linked
-                    if bindings.get(g) != tagged["id"]:
+                if tagged:   # the slot's tag names one spool. Only a newly read tag links it: a link made by hand
+                    # while the same tag stays in the slot is the user's choice, kept whatever else is re-read.
+                    if g in new_tags and bindings.get(g) != tagged["id"]:
+                        was = sm.slot_location(tagged.get("location"))
                         bind(g, tagged["id"], bindings.get(g))
                         bindings = {**{k: v for k, v in bindings.items() if v != tagged["id"] and k != g}, g: tagged["id"]}
-                        self._notice(prefix + tr("S%d now uses the Spoolman spool %s %s") % (
-                            g + 1, tagged["vendor"], tagged["name"]), gen)
+                        text = tr("S%d now uses the Spoolman spool %s %s") % (g + 1, tagged["vendor"], tagged["name"])
+                        self._notice(prefix + (tr("%s (moved from %s)") % (text, was) if was else text), gen)
                     continue
                 bound = next((s for s in spools if s["id"] == bindings.get(g)), None)
                 taken = set(bindings.values()) | {s["id"] for s in spools if sm.on_other_printer(s.get("location"), others)}

@@ -373,7 +373,7 @@ export const es: Record<MessageKey, string> = {
   'sm.usage': "Registrar en Spoolman el consumo de filamento de cada ranura al terminar una impresión",
   'sm.tagField': 'Campo de etiqueta RFID',
   'sm.tagFieldHelp': 'Experimental. La clave de un campo extra de carrete de Spoolman (por ejemplo kobra_tag) con el SKU de la etiqueta RFID del carrete. Cuando una ranura lee una etiqueta, el carrete con esa etiqueta se vincula a ella. Vacío lo desactiva.',
-  'tag.offer': 'Recordar la etiqueta {tag}: vincular {name} solo la próxima vez que se lea esta etiqueta.',
+  'tag.offer': 'Recordar la etiqueta {tag} para {name}: la próxima vez que se lea, este carrete se vincula solo. Solo para una etiqueta que escribiste con su propio código; el código de una etiqueta de fábrica es el mismo en todos los carretes de ese producto.',
   'tag.remember': 'Recordar',
   'act.tag': 'Recordar la etiqueta para {name}',
   'ok.tag': 'Etiqueta {tag} guardada en {name} en Spoolman.',

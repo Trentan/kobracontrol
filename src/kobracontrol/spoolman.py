@@ -39,6 +39,7 @@ REASONS = {
     "rejected": lazy("Spoolman refused the change"),
     "answer": lazy("Spoolman's answer could not be read"),
     "setup": lazy("Spoolman is not set up in Kobra Control"),
+    "field_type": lazy("the tag field in Spoolman is not a Text field: pick another key or change it in Spoolman"),
 }
 
 
@@ -141,7 +142,11 @@ class Spoolman:
         so a missing one is registered first as a Text field; the spool's other extras go along unchanged (older
         Spoolman releases replace the whole extra dict on a PATCH), each value JSON-encoded as Spoolman keeps them."""
         fields = self.call("GET", "/v1/field/spool") or []
-        if not any(isinstance(f, dict) and f.get("key") == field for f in fields):
+        found = next((f for f in fields if isinstance(f, dict) and f.get("key") == field), None)
+        if found and found.get("field_type", "text") != "text":
+            raise SpoolmanError(tr("the Spoolman spool field %s is of type %s, not Text") % (field, found.get("field_type")),
+                                "field_type")
+        if not found:
             self.call("POST", "/v1/field/spool/" + field, body={"name": TAG_FIELD_NAME, "field_type": "text"})
         extra = (self.call("GET", "/v1/spool/%d" % int(spool_id)) or {}).get("extra")
         extra = {k: v for k, v in extra.items() if isinstance(v, str)} if isinstance(extra, dict) else {}
@@ -218,17 +223,23 @@ def spool_view(spool):
     }
 
 
+def _empty(remaining):
+    return isinstance(remaining, (int, float)) and not isinstance(remaining, bool) and remaining <= 0
+
+
 def tag_key(text):
     return " ".join(str(text or "").split()).lower()
 
 
 def spool_for_tag(spools, field, tag):
-    """The one unarchived spool whose `field` extra holds the slot's tag (case and spacing ignored), else None: no spool
-    has it, or several do (a factory tag's SKU is the same on every spool of that product, so it names no spool)."""
+    """The one unarchived, not empty spool whose `field` extra holds the slot's tag (case and spacing ignored), else
+    None: no spool has it, or several do (a factory tag's SKU is the same on every spool of that product, so it names
+    no spool). An empty spool's tag is left over from a refill or a factory SKU remembered once: it names nothing."""
     key = tag_key(tag)
     if not (field and key):
         return None
-    hits = [sp for sp in spools if not sp.get("archived") and tag_key((sp.get("extra") or {}).get(field)) == key]
+    hits = [sp for sp in spools if not sp.get("archived") and not _empty(sp.get("remaining"))
+            and tag_key((sp.get("extra") or {}).get(field)) == key]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -290,6 +301,11 @@ def location_score(location, printer_name, slot, others=()):
     "<printer model> S<n>" (a renamed printer, linked from Spooler) and no other saved printer has that name, else 0."""
     found = _split(location)
     return _name_score(found[0], printer_name, others) if found and found[1] == slot + 1 else 0
+
+
+def slot_location(location):
+    """The location as written when it links the spool to a printer slot ("<printer name> S<n>"), else ""."""
+    return " ".join(str(location or "").split()) if _split(location) else ""
 
 
 def on_other_printer(location, others):

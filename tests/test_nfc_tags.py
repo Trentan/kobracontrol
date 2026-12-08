@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import unittest
+import urllib.error
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,13 @@ class SlotTag(unittest.TestCase):
         self.assertEqual(slot()["tag"], "")
         self.assertEqual(slot(sku="AHPLBK-101")["tag"], "AHPLBK-101")
 
+    def test_edit_status_as_the_printer_may_spell_it(self):
+        self.assertEqual(slot(sku="KC-1", edit_status="0")["tag"], "KC-1")
+        self.assertEqual(slot(sku="KC-1", edit_status=0.0)["tag"], "KC-1")
+        self.assertEqual(slot(sku="KC-1", edit_status=False)["tag"], "")
+        self.assertEqual(slot(sku="KC-1", edit_status="1")["tag"], "")
+        self.assertEqual(slot(sku="KC-1", edit_status="x")["tag"], "")
+
     def test_a_new_tag_is_a_slot_change(self):
         self.assertTrue(sm.slot_changed(slot(sku="A", edit_status=0), slot(sku="B", edit_status=0)))
 
@@ -51,6 +59,11 @@ class SpoolForTag(unittest.TestCase):
         spools = [self.view(1, "KC-1"), self.view(2, "kc-2 ")]
         self.assertEqual(sm.spool_for_tag(spools, "kobra_tag", "KC-2")["id"], 2)
 
+    def test_an_empty_spool_never_holds_the_tag(self):
+        empty = {**self.view(1, "AHPLBK-101"), "remaining": 0}
+        self.assertEqual(sm.spool_for_tag([empty, self.view(2, "AHPLBK-101")], "kobra_tag", "AHPLBK-101")["id"], 2)
+        self.assertIsNone(sm.spool_for_tag([empty], "kobra_tag", "AHPLBK-101"))
+
     def test_none_several_archived_or_no_field(self):
         spools = [self.view(1, "AHPLBK-101"), self.view(2, "AHPLBK-101"), self.view(3, "KC-3", archived=True)]
         self.assertIsNone(sm.spool_for_tag(spools, "kobra_tag", "AHPLBK-101"))   # a factory SKU on two spools
@@ -67,6 +80,11 @@ class TagFieldSetting(unittest.TestCase):
         self.assertEqual(settings._clean("spoolman_tag_field", ""), "")
         self.assertIsNone(settings._clean("spoolman_tag_field", "nfc id"))
         self.assertIsNone(settings._clean("spoolman_tag_field", "x" * 65))
+
+    def test_the_preset_field_is_never_the_tag_field(self):
+        """Remember would overwrite the spool's OrcaSlicer preset name."""
+        self.assertIsNone(settings._clean("spoolman_tag_field", sm.PRESET_FIELD))
+        self.assertIsNone(settings._clean("spoolman_tag_field", sm.PRESET_FIELD.upper()))
 
 
 class Resp(io.BytesIO):
@@ -100,6 +118,40 @@ class RememberTag(unittest.TestCase):
             ("GET", "/v1/spool/7", None),
             ("PATCH", "/v1/spool/7", {"extra": {"orca_filament_preset": '"My PLA"', "kobra_tag": '"KC-0042"'}})])
 
+    def test_a_refused_write_raises_and_a_retry_finishes_it(self):
+        registered, calls, patches = [], [], []
+
+        def answer(req, timeout):
+            method, path = req.get_method(), req.full_url.split("/api", 1)[1]
+            calls.append((method, path))
+            if method == "GET" and path == "/v1/field/spool":
+                return Resp(json.dumps([{"key": k} for k in registered]).encode())
+            if method == "POST":
+                registered.append("kobra_tag")
+                return Resp(b"[]")
+            if method == "PATCH":
+                patches.append(path)
+            if len(patches) == 1 and method == "PATCH":
+                raise urllib.error.HTTPError(req.full_url, 500, "boom", {}, None)
+            return Resp(json.dumps({"id": 7, "extra": {}}).encode())
+        client = sm.Spoolman("http://box:7912", opener=SimpleNamespace(open=answer))
+        with self.assertRaises(sm.SpoolmanError) as e:
+            client.remember_tag(7, "kobra_tag", "KC-0042")
+        self.assertEqual(e.exception.kind, "rejected")
+        self.assertEqual(registered, ["kobra_tag"])   # the field stays registered: half done
+        calls.clear()
+        client.remember_tag(7, "kobra_tag", "KC-0042")   # the retry writes the tag and registers nothing again
+        self.assertEqual([c[0] for c in calls], ["GET", "GET", "PATCH"])
+
+    def test_a_field_of_another_type_is_refused_before_any_write(self):
+        client, calls = self.client([{"key": "kobra_tag", "field_type": "integer"}], {})
+        with self.assertRaises(sm.SpoolmanError) as e:
+            client.remember_tag(7, "kobra_tag", "KC-0042")
+        self.assertEqual(e.exception.kind, "field_type")
+        self.assertIn("kobra_tag", str(e.exception))
+        self.assertIn("Text", sm.user_reason(e.exception))
+        self.assertEqual([c[0] for c in calls], ["GET"])
+
     def test_a_registered_field_is_not_registered_again(self):
         client, calls = self.client([{"key": "kobra_tag"}], None)
         client.remember_tag(7, "kobra_tag", "KC-0042")
@@ -115,7 +167,7 @@ class FollowByTag(unittest.TestCase):
         self.conn = FakeConn(view=ace_view())
         self.target = attach(self.svc, self.conn, spoolman_url="http://sm.invalid", spoolman_tag_field="kobra_tag")
         self.slot = {"global_index": 0, "status": 5, "type": "PLA", "color": [255, 0, 0], "tag": "KC-0042"}
-        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0])
+        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0], {0})
         self.other = FakeConn(host="10.0.0.99", view=ace_view())
         self.svc.connections[self.other.host] = self.other
 
@@ -128,6 +180,32 @@ class FollowByTag(unittest.TestCase):
         self.assertEqual(FakeSm.calls, [(2, "Anycubic Kobra X S1")])
         self.assertIn("Anycubic Kobra X: S1 now uses the Spoolman spool V Green",
                       [m["text"] for m in self.published if m.get("type") == "notice"])
+
+    def test_a_hand_link_stays_while_the_tag_is_the_same(self):
+        """Review #169: a colour or status re-read must not flip a deliberate link back to the tagged spool."""
+        FakeSm.spools_data = [{**raw_spool(1, location="Anycubic Kobra X S1", colour="0000FF"), "extra": {}},
+                              {**raw_spool(2), "extra": {"kobra_tag": '"KC-0042"'}}]
+        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0], set())   # changed, but not its tag
+        self.follow()
+        self.assertEqual(FakeSm.calls, [])
+
+    def test_a_spool_taken_from_another_printer_says_where_from(self):
+        FakeSm.spools_data = [{**raw_spool(2, name="Green", location="Desk S3"), "extra": {"kobra_tag": '"KC-0042"'}}]
+        self.follow()
+        self.assertEqual(FakeSm.calls, [(2, "Anycubic Kobra X S1")])
+        self.assertIn("Anycubic Kobra X: S1 now uses the Spoolman spool V Green (moved from Desk S3)",
+                      [m["text"] for m in self.published if m.get("type") == "notice"])
+
+    def test_selected_printer_keeps_a_hand_link_then_follows_a_new_tag(self):
+        FakeSm.spools_data = [{**raw_spool(1, location="Anycubic Kobra X S1", colour="0000FF"), "extra": {}},
+                              {**raw_spool(2), "extra": {"kobra_tag": '"KC-0042"'}}]
+        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0], set())   # a colour or status re-read
+        self.svc._follow_one(self.svc.generation, self.conn, self.target, True)
+        self.assertEqual(FakeSm.calls, [])
+        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0], {0})      # the tag is read anew
+        self.svc._follow_one(self.svc.generation, self.conn, self.target, True)
+        self.assertEqual(self.svc.bindings, {0: 2})
+        self.assertEqual(FakeSm.calls[0], (2, "Anycubic Kobra X S1"))
 
     def test_already_linked_to_the_tagged_spool_writes_nothing(self):
         FakeSm.spools_data = [{**raw_spool(2, location="Anycubic Kobra X S1"), "extra": {"kobra_tag": '"KC-0042"'}}]
@@ -143,6 +221,18 @@ class FollowByTag(unittest.TestCase):
         FakeSm.spools_data = [raw_spool(1), {**raw_spool(2, colour="00FF00"), "extra": {"kobra_tag": '"KC-0042"'}}]
         self.follow()
         self.assertEqual(FakeSm.calls, [(1, "Anycubic Kobra X S1")])
+
+
+class ChangedTags(unittest.TestCase):
+    def test_only_a_slot_whose_tag_changed_is_a_new_tag(self):
+        svc, _, _ = bare_service(self)
+        conn = FakeConn()
+        views = iter([[slot(sku="A", edit_status=0)], [slot(sku="A", edit_status=0, color=[0, 0, 255])],
+                      [slot(sku="B", edit_status=0)]])
+        svc._data = lambda c: {"slots": next(views)}
+        self.assertEqual(svc._changed_slots(conn)[1:], ([], set()))   # the first sample changes nothing
+        self.assertEqual(svc._changed_slots(conn)[1:], ([0], set()))  # colour changed, same tag
+        self.assertEqual(svc._changed_slots(conn)[1:], ([0], {0}))    # a new tag
 
 
 class RememberCommand(unittest.TestCase):

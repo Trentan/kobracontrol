@@ -181,11 +181,15 @@ Anycubic's layout (ACE RFID apps) is reported with the SKU it carries. The print
 
 Kobra Control therefore matches on the SKU: a slot's `tag` is its `sku` when `edit_status` is 0 (or not reported), and
 with a Spoolman spool extra field set in Settings (`spoolman_tag_field`, off by default) the auto-link picks the one
-unarchived spool whose field holds that SKU, before the colour match. A SKU two spools share names no spool (a factory
+unarchived, not empty spool whose field holds that SKU, before the colour match, and only when the slot's tag itself
+changed: a spool linked by hand while the same tag stays in the slot keeps its link. A spool taken from another slot
+says where it came from. A SKU two spools share names no spool (a factory
 tag's SKU is the product's, the same on every spool of it), so it falls back to the colour match. Give each self-written
 tag its own SKU to tell spools apart. "Remember" writes the slot's SKU into the linked spool's field: Spoolman refuses an
 extra field that is not registered, so a missing one is registered first (`POST /api/v1/field/spool/<key>`, type text);
-extra values are JSON-encoded strings and the spool's other extras are sent back unchanged.
+extra values are JSON-encoded strings and the spool's other extras are sent back unchanged. A field already registered with
+another type is refused with its own message, and the tag field can never be `orca_filament_preset` (Remember would
+overwrite the preset's name). `edit_status` 0 is also accepted as `"0"` or `0.0`, never as `false`.
 
 Not checked on a printer: whether a self-written tag's SKU reaches `sku` as written, and how long it stays after the
 spool is pulled.
