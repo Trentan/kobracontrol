@@ -41,8 +41,8 @@ State.view() returns one JSON-serialisable dict with exactly these keys (VIEW_KE
   layer, total_layers, elapsed_s, remaining_s         numbers (printer reports minutes; converted to s)
   task_id          str ("" unknown; pass it to pause/resume/stop and print/update helpers)
   nozzle_temp, nozzle_target, bed_temp, bed_target    numbers, deg C
-  chamber_temp, chamber_target  numbers, deg C; None unless the model has a chamber heater (profiles "chamber")
-                   and the printer has reported curr_chamber_temp (read only: no set command is confirmed)
+  chamber_temp, chamber_target  numbers, deg C; None unless the model has a chamber heater (profiles "chamber_max")
+                   and the printer has reported curr_chamber_temp (set: set_idle/printing_temperature chamber=)
   aux_fan_pct      number 0-100 (info aux_fan_speed_pct)
   phase_unit, phase_channel  ints (1-based ACE unit and slot) from the last job print/report, during the
                    ace_filament_unfeeding/feeding and nozzle_purging slot checks; None when it carried none
@@ -585,18 +585,26 @@ class Printer:
     def set_print_speed_mode(self, taskid, mode):
         return self.publish_web("print", "update", {"taskid": taskid, "settings": {"print_speed_mode": mode}})
 
-    def set_idle_temperature(self, nozzle=None, bed=None):
-        """True when published; False when nothing to set or not connected."""
-        if nozzle is None and bed is None:
-            return False
-        kind = 2 if nozzle is not None and bed is not None else (0 if nozzle is not None else 1)
-        return self.publish_web("tempature", "set", {"type": kind, "target_nozzle_temp": _round(nozzle or 0),
-                                                     "target_hotbed_temp": _round(bed or 0)})
+    def set_idle_temperature(self, nozzle=None, bed=None, chamber=None):
+        """True when every requested target was published; False when nothing to set or not connected.
+        The chamber (S1 Max) goes as its own message, the way Anycubic Slicer Next 2.0.0.7 sends it
+        (controlSavePlan buildSeparateTemperaturePlans: set_tempature(0, 0, 0, chamber), order 1216). UNTESTED."""
+        sent = []
+        if nozzle is not None or bed is not None:
+            kind = 2 if nozzle is not None and bed is not None else (0 if nozzle is not None else 1)
+            sent.append(self.publish_web("tempature", "set", {"type": kind, "target_nozzle_temp": _round(nozzle or 0),
+                                                              "target_hotbed_temp": _round(bed or 0)}))
+        if chamber is not None:
+            sent.append(self.publish_web("tempature", "set", {"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0,
+                                                              "target_chamber_temp": _round(chamber)}))
+        return bool(sent) and all(sent)
 
-    def set_printing_temperature(self, taskid, nozzle=None, bed=None):
-        """True when every requested target was published."""
+    def set_printing_temperature(self, taskid, nozzle=None, bed=None, chamber=None):
+        """True when every requested target was published. target_chamber_temp: Anycubic Slicer Next 2.0.0.7's
+        buildChangedPrintUpdateSettings (print/update settings). UNTESTED."""
         sent = [self.publish_web("print", "update", {"taskid": taskid, "settings": {key: _round(value)}})
-                for key, value in (("target_nozzle_temp", nozzle), ("target_hotbed_temp", bed)) if value is not None]
+                for key, value in (("target_nozzle_temp", nozzle), ("target_hotbed_temp", bed),
+                                   ("target_chamber_temp", chamber)) if value is not None]
         return bool(sent) and all(sent)
 
     def move_axis(self, axis, move_type, distance=0):
@@ -1173,7 +1181,7 @@ class State:
                 if key in d:   # a partial report keeps the rest: a missing target is not a heater turned off
                     self._v[field] = _num(d[key])
             # Only a model with a chamber heater: a Kobra S1 sends zeroes for these (no sensor).
-            if "curr_chamber_temp" in d and (profiles.get(self._v["mode_id"]) or {}).get("chamber"):
+            if "curr_chamber_temp" in d and (profiles.get(self._v["mode_id"]) or {}).get("chamber_max"):
                 self._v["chamber_temp"] = _num(d["curr_chamber_temp"])
                 if "target_chamber_temp" in d:
                     self._v["chamber_target"] = _num(d["target_chamber_temp"])

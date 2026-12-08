@@ -284,6 +284,7 @@ class Commands(unittest.TestCase):
             reply = self.run_cmd(cmd, **args)
             self.assertIn("off until they are confirmed on a real printer; nothing was sent", reply.get("error", ""), cmd)
         for call in (lambda p: p.set_idle_temperature(200), lambda p: p.set_printing_temperature("-1", bed=60),
+                     lambda p: p.set_idle_temperature(chamber=40),
                      lambda p: p.set_dry([0], {"status": 1, "target_temp": 50, "duration": 240})):
             with self.assertRaises(kobra.KobraError) as e:
                 call(self.conn.printer)

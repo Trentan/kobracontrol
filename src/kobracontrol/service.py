@@ -1001,21 +1001,28 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         self._allowed("stop", tr("stopping"))
         return self._answer(self._printer().stop_print(self._task_id()), tr("the stop"), True)
 
-    def cmd_set_temp(self, nozzle=None, bed=None):
+    def cmd_set_temp(self, nozzle=None, bed=None, chamber=None):
         data = self._allowed("heat", tr("heating"))
         limits = profiles.limits(data["mode_id"] or "20030")   # per model: a Kobra 3 bed stops at 110, not 120
         nozzle = None if nozzle is None else max(0, min(_finite(nozzle), limits["nozzle_max"]))
         bed = None if bed is None else max(0, min(_finite(bed), limits["bed_max"]))
-        if nozzle is None and bed is None:
+        if chamber is not None and not limits["chamber_max"]:
+            raise kobra.KobraError(tr("this printer has no chamber heater"))
+        if chamber is not None and (nozzle is not None or bed is not None):
+            # the idle chamber message carries nozzle 0 and hotbed 0, as Anycubic's app sends it: until a printer
+            # confirms they are ignored, it never follows a nozzle or bed message
+            raise ValueError(tr("set the chamber temperature on its own"))
+        chamber = None if chamber is None else max(0, min(_finite(chamber), limits["chamber_max"]))
+        if nozzle is None and bed is None and chamber is None:
             raise ValueError(tr("no temperature given"))
         # only a running print takes print/update; paused uses tempature/set (Kobralink printer-bridge.ts:1162,
         # KX-Bridge handle_api_temperature). Over the cloud a paused job takes order 6 too (it has no idle heating).
         if data["state"] == "printing" or data.get("transport") == "cloud":
-            sent = self._printer().set_printing_temperature(data["task_id"] or "-1", nozzle, bed)
+            sent = self._printer().set_printing_temperature(data["task_id"] or "-1", nozzle, bed, chamber)
         else:
-            sent = self._printer().set_idle_temperature(nozzle, bed)
+            sent = self._printer().set_idle_temperature(nozzle, bed, chamber)
         self._sent(sent)
-        return {"nozzle": nozzle, "bed": bed}
+        return {"nozzle": nozzle, "bed": bed, **({"chamber": chamber} if chamber is not None else {})}
 
     def cmd_set_fan(self, pct):
         pct = int(max(0, min(100, _finite(pct))))

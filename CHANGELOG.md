@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Set the chamber temperature on a Kobra S1 Max (experimental).** The Controls widget now has a chamber row next to the nozzle and bed ones, shown once the printer reports its chamber temperature. It works like them: it asks before heating, Turn off sends 0, and targets above 65 °C (Anycubic's limit for the S1 Max) are refused. It sends the same message as Anycubic Slicer Next but hasn't been tried on a real printer yet; please report whether it works on yours. Over Anycubic Cloud it stays off with the other heaters until confirmed, and it isn't available through Rinkhals.
+
 ### Fixed
 
 - **The Printers tab keeps reaching a printer that has no saved address after you pick another one.** Such a printer is found on your network while it is the one in use. Its card now keeps the address it was found at until OrcaSlicer closes, instead of saying "no address saved" as soon as you switch away. The address is still never saved, so a printer whose address changes is found again next time.
