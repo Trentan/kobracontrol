@@ -220,6 +220,8 @@ TEXT = {
     'drying': 'secar',
     'starting a print': 'iniciar una impresión',
     'no spool chosen': 'no se eligió ningún carrete',
+    'the slot has no tag to remember': 'la ranura no tiene ninguna etiqueta que recordar',
+    'set a Spoolman tag field under Settings first': 'primero define un campo de etiqueta de Spoolman en Ajustes',
     'the spool was not found in Spoolman': 'no se encontró el carrete en Spoolman',
     'the Spoolman address must be an http:// or https:// URL with a host': 'la dirección de Spoolman debe ser una URL http:// o https:// con un host',
     'no address set: enter one under Settings, or use Spooler with Spoolman': 'no hay ninguna dirección definida: escriba una en Ajustes o use Spooler con Spoolman',

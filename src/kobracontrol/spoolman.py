@@ -21,6 +21,8 @@ MODEL_NAME = "Anycubic Kobra X"  # the printer model: the name Spooler links wit
 LOCATION_MAX = 64
 MAX_BODY = 8 * 1024 * 1024      # a Spoolman answer larger than this is refused
 PRESET_FIELD = "orca_filament_preset"   # extra field (spool, else filament): an OrcaSlicer filament preset's name
+TAG_FIELD_NAME = "Kobra Control tag"     # the name a spool tag field gets when Kobra Control registers it
+TAG_MAX = 64
 
 
 class SpoolmanError(RuntimeError):
@@ -134,6 +136,17 @@ class Spoolman:
     def use_weight(self, spool_id, grams):
         return self.call("PUT", "/v1/spool/%d/use" % int(spool_id), body={"use_weight": round(float(grams), 2)})
 
+    def remember_tag(self, spool_id, field, tag):
+        """Write a slot's tag into the spool's `field` extra. Spoolman refuses an extra field that is not registered,
+        so a missing one is registered first as a Text field; the spool's other extras go along unchanged (older
+        Spoolman releases replace the whole extra dict on a PATCH), each value JSON-encoded as Spoolman keeps them."""
+        fields = self.call("GET", "/v1/field/spool") or []
+        if not any(isinstance(f, dict) and f.get("key") == field for f in fields):
+            self.call("POST", "/v1/field/spool/" + field, body={"name": TAG_FIELD_NAME, "field_type": "text"})
+        extra = (self.call("GET", "/v1/spool/%d" % int(spool_id)) or {}).get("extra")
+        extra = {k: v for k, v in extra.items() if isinstance(v, str)} if isinstance(extra, dict) else {}
+        return self.call("PATCH", "/v1/spool/%d" % int(spool_id), body={"extra": {**extra, field: json.dumps(tag)}})
+
 
 # ---------------------------------------------------------------------- colours and materials
 
@@ -154,11 +167,11 @@ def _weight(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
 
 
-def _extra_text(item):
-    """The PRESET_FIELD extra of a Spoolman spool or filament, or "". Spoolman keeps extra values JSON-encoded
+def _extra_text(item, key=PRESET_FIELD):
+    """The `key` extra of a Spoolman spool or filament, or "". Spoolman keeps extra values JSON-encoded
     ("\"My PLA\""); a value that isn't JSON is taken as written."""
     extra = (item or {}).get("extra")
-    raw = extra.get(PRESET_FIELD) if isinstance(extra, dict) else None
+    raw = extra.get(key) if isinstance(extra, dict) else None
     if not isinstance(raw, str):
         return ""
     try:
@@ -166,6 +179,13 @@ def _extra_text(item):
     except ValueError:
         value = raw
     return value.strip() if isinstance(value, str) else ""
+
+
+def _extras(item):
+    """{key: text} of a spool's text extras, decoded; empty ones left out."""
+    extra = (item or {}).get("extra")
+    keys = [k for k in extra if isinstance(k, str)] if isinstance(extra, dict) else []
+    return {k: v for k, v in ((k, _extra_text(item, k)) for k in keys) if v}
 
 
 def linked_preset(spool):
@@ -194,7 +214,22 @@ def spool_view(spool):
         "extruder_temp": f.get("settings_extruder_temp"),
         "bed_temp": f.get("settings_bed_temp"),
         "orca_preset": linked_preset(spool),
+        "extra": _extras(spool),
     }
+
+
+def tag_key(text):
+    return " ".join(str(text or "").split()).lower()
+
+
+def spool_for_tag(spools, field, tag):
+    """The one unarchived spool whose `field` extra holds the slot's tag (case and spacing ignored), else None: no spool
+    has it, or several do (a factory tag's SKU is the same on every spool of that product, so it names no spool)."""
+    key = tag_key(tag)
+    if not (field and key):
+        return None
+    hits = [sp for sp in spools if not sp.get("archived") and tag_key((sp.get("extra") or {}).get(field)) == key]
+    return hits[0] if len(hits) == 1 else None
 
 
 def slot_fields(spool):
@@ -281,5 +316,5 @@ def bindings_from_locations(spools, printer_name, others=()):
 
 def slot_changed(old, new):
     """The slot's filament data changed (loaded spool swapped, colour or type edited, emptied)."""
-    keys = ("type", "color", "colour", "status")
+    keys = ("type", "color", "colour", "status", "tag")
     return any((old or {}).get(k) != (new or {}).get(k) for k in keys)

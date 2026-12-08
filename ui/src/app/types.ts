@@ -1,6 +1,7 @@
 export interface Slot {
   global_index: number; box_id: number; box_pos: number; index: number; status: number; type: string; color: number[];
   rfid: number | null; sku: string | null; percent?: number | null; weight?: number | null; brand?: string; material_name?: string; activity: string; tray: number; usable: boolean; spool_id: number | null;
+  /** The SKU of an RFID tag the printer read in this slot ('' or absent: none). */ tag?: string;
 }
 export interface Drying { status: number; target_temp: number; duration: number; remain_time: number; humidity: number | null; current_temp: number | null }
 export interface AceUnit { id: number; auto_feed: boolean; humidity?: number | null; temp?: number | null; status?: number; model_id?: number; drying: Drying }
@@ -47,7 +48,8 @@ export type AddressSource = 'override' | 'preset' | 'remembered' | 'discovered' 
 export interface Located { address: string; source: AddressSource; preset_host: string; preset_agent: string; other_agent?: string;
   spoolman_url: string; spoolman_source: 'settings' | 'spooler' | '' }
 export interface Spool { id: number; name: string; vendor: string; material: string; colour?: string; colours?: string[];
-  remaining?: number | null; initial?: number | null; location?: string; filament_id?: number; low?: boolean; use_first?: boolean; bound_slot?: number | null }
+  remaining?: number | null; initial?: number | null; location?: string; filament_id?: number; low?: boolean; use_first?: boolean; bound_slot?: number | null;
+  /** The spool's text extra fields in Spoolman, decoded. */ extra?: Record<string, string> }
 export interface StockView {
   spooler: { state: string; text: string; detail?: string; version?: string; links?: number };
   /** source 'spoolman' with code 'own': Kobra Control's own Spoolman list, as Spooler shares none (`spooler_reason` says why). */

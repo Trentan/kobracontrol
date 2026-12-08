@@ -636,6 +636,36 @@ test('Spoolman: a slot links and unlinks at once; the notification undoes it', `
   eq(cmds('bind').map(m => m.args)[1], {slot: 3, spool_id: 7}, 'Undo links the spool it had');
 `);
 
+test('Spoolman RFID tag (#155): a hand link to a slot with an unknown tag offers to remember it', `
+  const TAGGED = () => SLOTS().map(s => (s.global_index === 4 ? {...s, tag: 'KC-0042'} : s));
+  await connect(); await post(CONFIG({settings: {...SETTINGS, spoolman_tag_field: 'kobra_tag'}})); await post({type: 'status', data: VIEW({slots: TAGGED()})});
+  await reply(last('cmd', 'spools'), {spools: ROWS, bindings: {}, via: 'direct'});
+  await pickSpool(4, {material: '', colour: '#fafafa'});
+  await reply(last('cmd', 'bind'), {});
+  await until(() => toasts().includes('Remember tag KC-0042'), 'offered: ' + toasts());
+  const remember = qa('.oui-toast-action').find(b => text(b) === 'Remember');
+  assert(remember, 'a Remember button: ' + qa('.oui-toast-action').map(text));
+  await click(remember);
+  eq(cmds('remember_tag').map(m => m.args), [{spool_id: 11, tag: 'KC-0042'}], 'remember_tag');
+  await reply(last('cmd', 'remember_tag'), {});
+  await until(() => toasts().includes('Tag KC-0042 saved on Acme White in Spoolman.'), 'said: ' + toasts());
+`);
+
+test('Spoolman RFID tag (#155): no offer when a spool already has the tag or no tag field is set', `
+  const TAGGED = () => SLOTS().map(s => (s.global_index === 4 ? {...s, tag: 'KC-0042'} : s));
+  await connect(); await post(CONFIG({settings: {...SETTINGS, spoolman_tag_field: 'kobra_tag'}})); await post({type: 'status', data: VIEW({slots: TAGGED()})});
+  await reply(last('cmd', 'spools'), {spools: ROWS.map(r => (r.id === 7 ? {...r, extra: {kobra_tag: 'kc-0042 '}} : r)), bindings: {}, via: 'direct'});
+  await pickSpool(4, {material: '', colour: '#fafafa'});
+  await reply(last('cmd', 'bind'), {});
+  await until(() => toasts().includes('Acme White linked to'), 'linked: ' + toasts());
+  assert(!toasts().includes('Remember tag'), 'a tag another spool has is not offered: ' + toasts());
+  await post(CONFIG()); await post({type: 'status', data: VIEW({slots: TAGGED()})});
+  await pickSpool(4, {material: '', colour: '#111111'});
+  await reply(last('cmd', 'bind'), {});
+  await until(() => toasts().includes('Generic Matte Black linked to'), 'linked: ' + toasts());
+  assert(!toasts().includes('Remember tag'), 'no tag field, no offer: ' + toasts());
+`);
+
 test('Spoolman: the last list is pickable at once; a link shows before Spoolman answers and is undone when refused', `
   await ready(VIEW({slots: SLOTS()}));
   await reply(last('cmd', 'spools_cache'), {spools: ROWS, bindings: {}, cached: true});
@@ -2499,7 +2529,7 @@ test('settings: what is typed waits for Save, a switch saves at once; unsaved is
   await click(byTest('save'));
   const m = last('save_settings');
   eq(m.settings, {host: '192.168.1.60', printer_name: 'Bench Kobra', ffmpeg_path: '/opt/ffmpeg', camera_enabled: false, auto_leveling: true, vibration_compensation: false,
-    flow_calibration: false, timelapse: false, spoolman_url: 'http://box:7912', spoolman_auto: true, spoolman_report_usage: true, print_dialog: true, remember_print_options: true,
+    flow_calibration: false, timelapse: false, spoolman_url: 'http://box:7912', spoolman_auto: true, spoolman_report_usage: true, spoolman_tag_field: '', print_dialog: true, remember_print_options: true,
     bridge_enabled: false, bridge_port: 8765, cloud_enabled: false}, 'every setting, by its name');
   assert(!toasts().includes('Settings saved'), 'not saved before the answer');
   await reply(m, {});

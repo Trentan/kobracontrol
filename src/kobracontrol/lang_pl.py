@@ -220,6 +220,8 @@ TEXT = {
     'drying': 'suszenie',
     'starting a print': 'rozpoczęcie druku',
     'no spool chosen': 'nie wybrano szpuli',
+    'the slot has no tag to remember': 'slot nie ma tagu do zapamiętania',
+    'set a Spoolman tag field under Settings first': 'najpierw ustaw pole tagu Spoolman w Ustawieniach',
     'the spool was not found in Spoolman': 'nie znaleziono szpuli w Spoolmanie',
     'the Spoolman address must be an http:// or https:// URL with a host': 'adres Spoolmana musi być adresem URL http:// lub https:// z hostem',
     'no address set: enter one under Settings, or use Spooler with Spoolman': 'nie ustawiono adresu: wpisz go w Ustawieniach albo użyj Spoolera ze Spoolmanem',

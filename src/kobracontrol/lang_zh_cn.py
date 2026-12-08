@@ -220,6 +220,8 @@ TEXT = {
     'drying': '烘干',
     'starting a print': '开始打印',
     'no spool chosen': '未选择料盘',
+    'the slot has no tag to remember': '该槽位没有可记住的标签',
+    'set a Spoolman tag field under Settings first': '请先在设置中填写 Spoolman 标签字段',
     'the spool was not found in Spoolman': '在 Spoolman 中未找到该料盘',
     'the Spoolman address must be an http:// or https:// URL with a host': 'Spoolman 地址必须是带主机名的 http:// 或 https:// URL',
     'no address set: enter one under Settings, or use Spooler with Spoolman': '未设置地址：请在设置中输入，或使用配置了 Spoolman 的 Spooler',

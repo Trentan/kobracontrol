@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental: an RFID tag picks its Spoolman spool.** Under Settings > Spoolman, name a spool extra field (for example `kobra_tag`). When an ACE slot reads an RFID tag, the spool whose field holds the tag's SKU is linked to that slot, before any colour match. After you link a spool by hand to a slot with a tag no spool has yet, a notification offers **Remember**, which saves the tag on that spool (and adds the field to Spoolman if it is missing). The printer reports only the SKU of tags written in Anycubic's format, not the tag's UID or other formats, so give each tag you write its own SKU. Not tried on a printer yet.
+
 ## [0.28.0] - 2026-12-08
 
 ### Added
