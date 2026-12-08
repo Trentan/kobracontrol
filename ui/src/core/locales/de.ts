@@ -854,6 +854,7 @@ export const de: Record<MessageKey, string> = {
   'check.fix.cloud.unreachable': "Die Anycubic Cloud antwortet nicht oder hat die Anmeldung abgelehnt. Die Internetverbindung dieses Computers prüfen oder sich unter Einstellungen > Anycubic Cloud erneut anmelden.",
   'check.fix.cloud.error': "Die Anycubic Cloud konnte nicht geprüft werden. Auf „Erneut prüfen“ klicken.",
   'cloud.banner.body': "Status, Laden und Entladen von Filament, Slots bearbeiten, Drucken, die Dateien auf dem Drucker und seinem USB-Stick und das Licht (experimentell) funktionieren über die Cloud. Temperaturen, Lüfter, Geschwindigkeit und das Trocknen im ACE sind über die Cloud aus, bis sie an einem echten Drucker bestätigt sind. Für Bewegungen und Heizen den LAN-Modus am Drucker einschalten (Einstellungen > Netzwerk > LAN-Modus).",
+  'cloud.rinkhals.body': "Drucke, Dateien, der ACE und das Licht laufen über die Anycubic Cloud. Bewegungen, der Lüfter und die Kamera laufen über Rinkhals unter {host}. Heizen, die Geschwindigkeit und das Trocknen im ACE bleiben aus, bis sie an einem echten Drucker bestätigt sind.",
   'files.cloud.empty': "Keine Druckdateien in der Anycubic Cloud.",
   'reason.cloudHeat': "Über Anycubic Cloud ändern sich Temperaturen und Lüfter nur während eines Drucks",
   'light.on': "Einschalten",

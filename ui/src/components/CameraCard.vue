@@ -51,8 +51,9 @@ const msg = computed(() => {
   return t('cam.reason.failed', { error: s.camError });
 });
 // Over Anycubic Cloud the page plays the camera itself (core/cloudCamera.ts): the plugin only hands over a ticket and
-// the player, so no lease, no ffmpeg and no stream from the plugin.
-const onCloud = computed(() => s.status?.transport === 'cloud');
+// the player, so no lease, no ffmpeg and no stream from the plugin. With Rinkhals at the printer's LAN address, its MJPEG
+// stream comes from the plugin as on the LAN instead.
+const onCloud = computed(() => s.status?.transport === 'cloud' && !s.status?.rinkhals_host);
 const cvid = ref<HTMLVideoElement | null>(null);
 const cloudState = ref<CloudCamState>('off');
 const cloudError = ref<CloudCamError | ''>('');

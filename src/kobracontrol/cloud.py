@@ -48,6 +48,7 @@ import certs
 import connection
 import kobra
 import profiles
+import rinkhals
 from i18n import lazy, tr
 
 HOST_PREFIX = "cloud:"          # Target.host of a cloud printer: "cloud:<printer id>"
@@ -925,13 +926,37 @@ class CloudPrinter:
         return bool(values) and self._settings(**values)
 
     def set_fan(self, pct):
-        return self._settings(fan_speed_pct=int(pct))
+        side = self._live_side()
+        return side.set_fan(pct) if side else self._settings(fan_speed_pct=int(pct))
 
     def set_printing_fan(self, taskid, pct):
         return True
 
     def set_print_speed_mode(self, taskid, mode):
         return self._settings(print_speed_mode=int(mode))
+
+    # Through Rinkhals' Moonraker at the printer's LAN address while it answers (CloudConnection.side): moves, the fan
+    # and the camera, which the cloud has no order for. Heating stays off there too (rinkhals.HEAT_ENABLED).
+    def _live_side(self):
+        side = getattr(self.conn, "side", None)
+        return side if isinstance(side, rinkhals.MoonrakerPrinter) and side.connected else None
+
+    def _side(self):
+        side = self._live_side()
+        if side is None:
+            raise CloudError(tr(NOT_ON_CLOUD))
+        return side
+
+    def move_axis(self, axis, move_type, distance=0):
+        return self._side().move_axis(axis, move_type, distance)
+
+    def disable_steppers(self):
+        return self._side().disable_steppers()
+
+    def start_camera(self):
+        return None   # Rinkhals' MJPEG stream runs by itself; the cloud camera is the page's (cloud_camera.py)
+
+    stop_camera = start_camera
 
     def set_light(self, on, brightness=100):
         data = {"type": LIGHT_TYPE, "status": 1 if on else 0, "brightness": int(brightness)}
@@ -957,9 +982,42 @@ class CloudConnection(connection.Connection):
         self.cloud_files = {}   # CloudPrinter._files, across reconnects
         self._rest_at = 0.0
         self.camera_report = None   # the printer's last video/report, for the page's cloud camera (cloud_camera.py)
+        # Rinkhals' Moonraker at the printer's LAN address (rinkhals.MoonrakerPrinter) while it answers: CloudPrinter
+        # sends moves and the fan there, and the view gives its MJPEG camera. lan_for (the service sets it): () -> that
+        # address, "" when none is known or OrcaSlicer does not let the plugin reach it.
+        self.side, self.lan_for, self._side_at = None, None, 0.0
 
     def view(self):
-        return {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+        view = {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+        side = self.side
+        if side is not None and side.connected:
+            view.update(rinkhals_host=side.host, camera_url=rinkhals.CAMERA % rinkhals._bracket(side.host))
+        return view
+
+    def _side_tick(self):
+        """Keep the Rinkhals session at the printer's LAN address: polled while it answers, dropped when it stops or
+        the address changes, looked for again at most every connection.LAN_RECHECK s."""
+        host = self.lan_for() if self.lan_for else ""
+        side = self.side
+        if side is not None and side.host == host and side.connected:
+            side.request("info", "query")   # an unreachable Moonraker turns `connected` off
+            if side.connected:
+                return
+        if side is not None:
+            self.side = None
+            self.log("kobracontrol: %s: Rinkhals at %s stopped answering; moves, the fan and the camera are off over "
+                     "Anycubic Cloud" % (self.host, side.host))
+        if not host or time.monotonic() < self._side_at:
+            return
+        self._side_at = time.monotonic() + connection.LAN_RECHECK
+        side = rinkhals.MoonrakerPrinter(host, self.rinkhals_port)
+        try:
+            side.connect()
+        except (kobra.KobraError, OSError):
+            return
+        self.side = side
+        self.log("kobracontrol: %s: Rinkhals answers at %s; moves, the fan and the camera go through it, the rest "
+                 "through Anycubic Cloud" % (self.host, host))
 
     def _report(self, suffix, payload):
         if suffix == "video/report" and isinstance(payload, dict):   # n: the page acts on each report once
@@ -1045,6 +1103,7 @@ class CloudConnection(connection.Connection):
             boxes = None
         if boxes:
             self.state.apply("multiColorBox/report", boxes)
+        self._side_tick()
         self._notify()
 
     def _note_certificate(self, fingerprint):

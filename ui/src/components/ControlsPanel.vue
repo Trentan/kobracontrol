@@ -23,8 +23,10 @@ const heatOff = computed(() => !!controlsOff.value || busy.value.heat);
 // Over Anycubic Cloud the fan, like the heaters, changes only during a print (order 6), and the light state is never
 // reported: two buttons send on or off instead of a switch that would claim a state.
 const onCloud = computed(() => st.value?.transport === 'cloud');
-const fanOff = computed(() => !!controlsOff.value || (onCloud.value && busy.value.heat));
-const fanWhyId = computed(() => (onCloud.value ? whyId(busy.value.heat) : offId.value));
+// ... unless Rinkhals answers at the printer's LAN address: the fan goes through it at any time.
+const cloudFan = computed(() => onCloud.value && !st.value?.rinkhals_host);
+const fanOff = computed(() => !!controlsOff.value || (cloudFan.value && busy.value.heat));
+const fanWhyId = computed(() => (cloudFan.value ? whyId(busy.value.heat) : offId.value));
 const offId = computed(() => whyId(false));
 const asNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -72,7 +74,7 @@ const setLight = (on: boolean) => run({ key: 'light', label: t('act.light'), cmd
                        placeholder="0–100" :disabled="fanOff" :input-style="{ width: '72px' }"
                        :pt="{ pcInputText: { root: { 'aria-describedby': fanWhyId ?? 'fan-why' } } }"
                        @input="e => (fanDraft = asNumber(e.value))" @update:model-value="v => (fanDraft = v)" @keydown.enter="setFan" />
-          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="fanOff || fanValue == null" :aria-describedby="fanWhyId" :title="whyText(onCloud ? 'heat' : undefined)" :loading="tracker.isBusy('fan')"
+          <Button severity="secondary" size="small" :label="t('fan.set')" :disabled="fanOff || fanValue == null" :aria-describedby="fanWhyId" :title="whyText(cloudFan ? 'heat' : undefined)" :loading="tracker.isBusy('fan')"
                   data-focus-key="fan" @click="setFan" />
         </OuiControlRow>
 

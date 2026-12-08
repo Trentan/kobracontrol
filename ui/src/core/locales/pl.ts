@@ -903,6 +903,7 @@ export const pl: Record<PolishKey, string> = {
   'check.fix.cloud.unreachable': "Anycubic Cloud nie odpowiada lub odrzuciła logowanie. Sprawdź połączenie z internetem tego komputera albo zaloguj się ponownie w Ustawienia > Anycubic Cloud.",
   'check.fix.cloud.error': "Nie udało się sprawdzić Anycubic Cloud. Kliknij Sprawdź ponownie.",
   'cloud.banner.body': "Stan, ładowanie i wyładowanie filamentu, edycja slotów, drukowanie, pliki na drukarce i jej pendrivie oraz oświetlenie (eksperymentalne) działają przez chmurę. Temperatury, wentylator, prędkość i suszenie w ACE są przez chmurę wyłączone, dopóki nie zostaną potwierdzone na prawdziwej drukarce. Do ruchów i grzania włącz tryb LAN na drukarce (Ustawienia > Sieć > Tryb LAN).",
+  'cloud.rinkhals.body': "Wydruki, pliki, ACE i oświetlenie idą przez Anycubic Cloud. Ruchy, wentylator i kamera idą przez Rinkhals pod adresem {host}. Grzanie, prędkość i suszenie w ACE pozostają wyłączone, dopóki nie zostaną potwierdzone na prawdziwej drukarce.",
   'files.cloud.empty': "Brak plików do druku w Anycubic Cloud.",
   'reason.cloudHeat': "Przez Anycubic Cloud temperatury i wentylator zmieniają się tylko podczas wydruku",
   'light.on': "Włącz",
