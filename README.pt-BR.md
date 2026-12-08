@@ -192,7 +192,7 @@ O passo a passo completo e uma tabela de solução de problemas estão em [docs/
 | Leitura: a pasta de logs do Anycubic Slicer Next, só quando você aperta **Usar meu login do Anycubic Slicer Next** | O token de login que ele deixou ali. O OrcaSlicer pergunta antes. |
 | Threads | O trabalho de rede fora da thread principal do OrcaSlicer. |
 
-Arquivos de impressão e comandos vão para a impressora, vínculos de bobina e consumo vão para o Spoolman, e nada vai para outro lugar, a não ser que você ligue a Anycubic Cloud: aí eles vão para a Anycubic, para a impressora da nuvem que você escolheu. Não há telemetria nem coleta de uso. O plugin grava arquivos só na própria pasta de armazenamento (ajustes, o registro de impressões, as impressoras encontradas) e lê a lista de estoque do Spooler quando o Spooler está instalado.
+Arquivos de impressão e comandos vão para a impressora, vínculos de bobina e consumo vão para o Spoolman, e nada vai para outro lugar, a não ser que você ligue a Anycubic Cloud: aí eles vão para a Anycubic, para as suas impressoras da nuvem. Não há telemetria nem coleta de uso. O plugin grava arquivos só na própria pasta de armazenamento (ajustes, o registro de impressões, as impressoras encontradas) e lê a lista de estoque do Spooler quando o Spooler está instalado.
 
 ### Rede e certificado
 

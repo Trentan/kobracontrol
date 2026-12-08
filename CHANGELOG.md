@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Printers tab keeps reaching a printer that has no saved address after you pick another one.** Such a printer is found on your network while it is the one in use. Its card now keeps the address it was found at until OrcaSlicer closes, instead of saying "no address saved" as soon as you switch away. The address is still never saved, so a printer whose address changes is found again next time.
+- The privacy section of the README now says that with Anycubic Cloud on, files and commands go to Anycubic for each of your cloud printers, not only one.
+
 ## [0.28.0] - 2026-12-08
 
 ### Added
