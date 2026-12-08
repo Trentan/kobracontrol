@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-08
+
 ### Fixed
 
 - **Anycubic Cloud keeps working after the account signs in somewhere else.** Signing in to Anycubic Slicer Next, the phone app or another OrcaSlicer ends Kobra Control's cloud session, and every cloud call then failed with code 10001 ("Login information has expired") until you signed out and in again. Kobra Control now makes a new session from your saved sign-in and repeats the call, for the printer list, status, files, prints and the camera alike. Calls that fail at the same moment share one renewal.
