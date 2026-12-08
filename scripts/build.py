@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "kobracontrol"
-MODULES = ("filmatch", "projectsync", "pagehost", "mesh", "wizard", "lang_pt_br", "lang_es", "lang_de", "lang_zh_cn", "lang_pl", "i18n", "profiles", "aes", "mqtt", "certs", "kobra", "locate", "guide", "modelid", "ace", "bambu", "fmp4", "camera", "spoolman", "copies", "requirements", "printsetup", "filelock", "settings", "spooler_bridge", "peers", "usage", "files", "holder", "stockview", "rinkhals", "connection", "gcode_check", "bridge", "jobs", "locating", "cloud", "checkup", "diagnostics", "service")  # dependency order
+MODULES = ("filmatch", "projectsync", "pagehost", "mesh", "wizard", "lang_pt_br", "lang_es", "lang_de", "lang_zh_cn", "lang_pl", "i18n", "profiles", "aes", "mqtt", "certs", "kobra", "locate", "guide", "modelid", "ace", "bambu", "fmp4", "camera", "spoolman", "copies", "requirements", "printsetup", "filelock", "settings", "spooler_bridge", "peers", "usage", "files", "holder", "stockview", "rinkhals", "connection", "gcode_check", "bridge", "jobs", "locating", "cloud", "cloud_camera", "checkup", "diagnostics", "service", "fleet")  # dependency order
 
 # WebView2 (OrcaSlicer on Windows) takes at most 2 MiB of base64 = 1,572,864 bytes of page; keep 10% for the boot data
 PAGE_MAX = int(1_572_864 * 0.9)
@@ -96,6 +96,9 @@ def wheel_files(project):
         ast.parse(text, name + ".py")   # syntax check only
         files["kobracontrol/%s.py" % name] = text.encode("utf-8")
     files["kobracontrol/app.html"] = page.encode("utf-8")   # the compiled Vue page (ui/, npm run build), as a plain file
+    # The Agora Web SDK (agora-rtc-sdk-ng, unmodified; ui/scripts/emit.mjs copies it): the page asks for it on its first
+    # cloud camera start (cloud_camera.py), so it is not inlined in app.html
+    files["kobracontrol/agora-rtc.min.js"] = (SRC / "ui" / "agora-rtc.min.js").read_bytes()
     # Anycubic's shared client certificate, bundled so the plugin needs no local extraction step
     for pem in ("anycubic_slicer.pem", "anycubic_slicer_key.pem"):
         src = SRC / pem

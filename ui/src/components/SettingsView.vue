@@ -83,7 +83,7 @@ watch(() => [s.settingsPage, s.tab, !!config.value], () => {
 watch(() => cert.value?.found === false, missing => { if (missing) certOpen.value = true; }, { immediate: true });
 // The save bar names what is not saved yet.
 const FIELD: Record<string, string> = { host: 'conn.host', printer_name: 'conn.name', ffmpeg_path: 'camset.ffmpeg', spoolman_url: 'conn.sm',
-  bridge_port: 'bridge.port', cloud_printer: 'cloud.printer' };
+  bridge_port: 'bridge.port' };
 const changedText = computed(() => fmt.list(changed.value.map(k => t(FIELD[k] as 'conn.host'))));
 // Enter in a text field saves, as the form's own button did.
 function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') { e.preventDefault(); void save(); } }

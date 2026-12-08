@@ -8,6 +8,7 @@ import { run, tracker } from '../app/store';
 import * as bridge from '../core/bridge';
 import { config } from '../app/settings';
 import { t } from '../core/i18n';
+import { webrtcSupport } from '../core/cloudCamera';
 
 // Save diagnostics (service.cmd_diagnostics): one masked text report a tester sends instead of hunting for log files or
 // running probe.py. The plugin writes it into its own folder; the page shows where and can open that folder.
@@ -19,6 +20,9 @@ async function saveReport(): Promise<void> {
 // Raw printer reports (settings raw_reports, off by default): the plugin keeps the newest ones while this is on.
 const raw = computed(() => !!config.value?.settings.raw_reports);
 const setRaw = (on: boolean) => bridge.post({ type: 'save_settings', settings: { raw_reports: on } });
+// What this web view offers the cloud camera (core/cloudCamera.ts): technical names, for a tester's report.
+const rtc = webrtcSupport();
+const webrtc = `RTCPeerConnection ${rtc.rtc ? 'yes' : 'no'} · isSecureContext ${rtc.secure ? 'yes' : 'no'} · crypto.subtle ${rtc.subtle ? 'yes' : 'no'}`;
 const openFolder = () => run({ key: 'diag-open', label: t('diag.open'), cmd: 'open_diagnostics' });
 </script>
 
@@ -30,6 +34,9 @@ const openFolder = () => run({ key: 'diag-open', label: t('diag.open'), cmd: 'op
     </template>
     <OuiFormRow :label="t('diag.raw')" for="c-diag-raw" :hint="t('diag.rawHint')">
       <ToggleSwitch :model-value="raw" input-id="c-diag-raw" data-test="diag-raw" @update:model-value="setRaw" />
+    </OuiFormRow>
+    <OuiFormRow :label="t('diag.webrtc')">
+      <span class="oui-meta oui-mono" data-test="diag-webrtc">{{ webrtc }}</span>
     </OuiFormRow>
     <!-- what the save answered: where the report is, and the folder one click away (the success is this line, no toast) -->
     <div v-if="saved" class="dg-saved" role="status" data-test="diag-path">

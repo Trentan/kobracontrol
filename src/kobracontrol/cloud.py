@@ -14,7 +14,7 @@ anyone who keeps LAN mode off. Free of the `orca` module.
                    targets, the part fan and the speed mode. Drying and order 6 are off until they are confirmed on a
                    real printer (DRYING_ENABLED, PRINT_SETTINGS_ENABLED). The light is order 1233 (its type
                    UNVERIFIED, and the cloud reports no light state). Nothing else is sent: no moves, no heating or fan while idle (the
-                   cloud has no order for them), no camera, no printer setting. The cloud reports no remaining
+                   cloud has no order for them), no printer setting (the camera: cloud_camera.py). The cloud reports no remaining
                    filament for ACE slots: box_report leaves it unknown.
 
 Ported from two MIT-licensed projects; their copyright and permission notices are in NOTICE.md:
@@ -55,6 +55,8 @@ API_HOST, API_ROOT = "cloud-universe.anycubic.com", "/p/p/workbench/api"
 MQTT_HOST, MQTT_PORT = "mqtt-universe.anycubic.com", 8883
 # The S3 hosts upload URLs point to (Bob-41's permission list); OrcaSlicer is asked about them when the cloud is on.
 UPLOAD_HOSTS = ("workbentch.s3.us-east-2.amazonaws.com", "workbench.s3.us-east-2.amazonaws.com")
+# Where a job's picture (current_project.img) is (live check 2026-12-07): read only, for the Printers tab's cloud cards.
+IMAGE_HOSTS = ("cloud-slice-prod.s3.us-east-2.amazonaws.com",)
 # Anycubic Slicer Next's request-signing pair: static strings in its libcloud_sdk_cpp, the same in every copy (also in
 # OrcaCubic, Bob-41 and hass-anycubic_cloud). Anycubic can change them, and then every third-party client stops.
 APP_ID, APP_SECRET = "f9b3528877c94d5c9c5af32245db46ef", "0cf75926606049a3937f56b0373b99fb"
@@ -375,9 +377,9 @@ class TokenStore:
 
 
 # HTTP ----------------------------------------------------------------------------------------------------------------
-def https(method, host, path, headers, body=None, timeout=30, size=None, progress=None, cancelled=None):
+def https(method, host, path, headers, body=None, timeout=30, size=None, progress=None, cancelled=None, limit=MAX_BODY):
     """One HTTPS request through http.client (audited by host, like the printer's); body: bytes, or a readable file
-    streamed in 64 KiB pieces when size is given. -> (status, body bytes, at most MAX_BODY)."""
+    streamed in 64 KiB pieces when size is given. -> (status, body bytes, at most `limit`: no more is read)."""
     conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=ssl.create_default_context())
     try:
         if size is None:
@@ -399,7 +401,7 @@ def https(method, host, path, headers, body=None, timeout=30, size=None, progres
                 if progress:
                     progress(sent, size)
         resp = conn.getresponse()
-        return resp.status, resp.read(MAX_BODY)
+        return resp.status, resp.read(limit)
     except (OSError, http.client.HTTPException) as e:
         if isinstance(e, PermissionError):
             raise CloudError(tr("OrcaSlicer denied network access to %s (grant it in the plugin's permissions)") % host,
@@ -514,13 +516,18 @@ class Account:
         `head_tools_model`, firmware (hass-anycubic_cloud's printer_info endpoint; S1 fixture there)."""
         return _obj(self.call("GET", "/v2/printer/info?id=%d" % int(pid)).get("data"))
 
+    def active_projects(self):
+        """{printer id: its newest job that has not ended}, every printer of the account from one call."""
+        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
+        out = {}
+        for p in data if isinstance(data, list) else []:
+            if isinstance(p, dict) and _int(p.get("print_status")) in ACTIVE:
+                out.setdefault(str(p.get("printer_id")), p)
+        return out
+
     def active_project(self, pid):
         """The newest job on this printer that has not ended, None when there is none."""
-        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
-        for p in data if isinstance(data, list) else []:
-            if isinstance(p, dict) and str(p.get("printer_id")) == str(pid) and _int(p.get("print_status")) in ACTIVE:
-                return p
-        return None
+        return self.active_projects().get(str(pid))
 
     def upload(self, name, source, size, progress=None, cancelled=None):
         """The G-code into the account's cloud storage, unchanged -> its file id. Lock, PUT to the presigned URL,
@@ -703,7 +710,7 @@ def box_report(info):
 def info_report(entry, project):
     """A printers list entry and its active job as the info/report kobra.State already folds. Field names: Bob-41's
     capture of a Kobra 2 Pro (getPrinters `parameter`, `version`; getProjects `progress`, `remain_time`, `pause`);
-    remain_time in minutes as on the LAN: UNVERIFIED."""
+    remain_time in minutes as on the LAN (live check 2026-12-07: 44 %, print_time 377, remain_time 497)."""
     temps = _obj(entry.get("parameter"))
     data = {"printerName": str(entry.get("name") or ""), "version": str(_obj(entry.get("version")).get("firmware_version") or ""),
             "temp": {k: temps[k] for k in ("curr_nozzle_temp", "curr_hotbed_temp", "target_nozzle_temp", "target_hotbed_temp")
@@ -881,9 +888,17 @@ class CloudConnection(connection.Connection):
         self.account, self.printer_id, self.mqtt_host = account, printer_id(host), mqtt_host
         self.cloud_files = {}   # CloudPrinter._files, across reconnects
         self._rest_at = 0.0
+        self.camera_report = None   # the printer's last video/report, for the page's cloud camera (cloud_camera.py)
 
     def view(self):
-        return {**self.state.view(), "transport": "cloud", "upload_url": "cloud"}
+        return {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+
+    def _report(self, suffix, payload):
+        if suffix == "video/report" and isinstance(payload, dict):   # n: the page acts on each report once
+            n = (self.camera_report or {}).get("n", 0) + 1
+            self.camera_report = {"n": n, "action": str(payload.get("action") or ""), "state": str(payload.get("state") or ""),
+                                  "code": _int(payload.get("code"))}
+        super()._report(suffix, payload)
 
     def _open(self):
         old, self.printer, inner = self.printer, None, None

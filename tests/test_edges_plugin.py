@@ -538,6 +538,16 @@ class PluginCase(unittest.TestCase):
         real_log = plugin.log
         self.patch(plugin, "log", lambda msg: (self.logs.append(str(msg)), real_log(msg)) and None)
         self.addCleanup(plugin.i18n.set_language, "en")
+        self.addCleanup(self._close_service)
+
+    @staticmethod
+    def _close_service():
+        """A real Service the test started (register_capabilities' guide does, through service()) is closed before the
+        globals are put back: its tracker thread would otherwise write its ledger in this test's storage folder later,
+        inside another test (an audit-guard denial in test_plugin.Guarded)."""
+        svc = plugin._service
+        if isinstance(svc, plugin.Service) and not svc.closed:
+            svc.close()
 
     def patch(self, obj, name, value):
         p = mock.patch.object(obj, name, value)
@@ -2658,3 +2668,15 @@ class UsePrinter(PluginCase):
         self.assertTrue(plugin.use_printer("a"))
         self.assertTrue(self.logged("queue_on_main failed"))
         self.svc.publish.assert_called_once_with({"type": "selection_changed"})
+
+
+class NoServiceOutlivesItsTest(unittest.TestCase):
+    """register_capabilities starts a real Service (the guide's actions take service()); PluginCase closes it, so no
+    tracker thread writes in a test's storage folder after that test (it showed as test_plugin.Guarded denials)."""
+
+    def test_the_service_a_registration_started_is_closed_with_its_test(self):
+        before = {t for t in threading.enumerate() if t.name == "kobracontrol-tracker"}
+        result = unittest.TestResult()
+        Register("test_bridge_and_cloud_add_their_hosts").run(result)
+        self.assertEqual(result.errors + result.failures, [])
+        self.assertEqual({t for t in threading.enumerate() if t.name == "kobracontrol-tracker" and t.is_alive()} - before, set())

@@ -7,6 +7,7 @@ import json
 import os
 import threading
 import time
+import uuid
 
 import filelock
 import i18n
@@ -39,7 +40,8 @@ DEFAULTS = {
     "bridge_port": 8765,
     "dashboard": {},   # the Dashboard's layouts (clean_dashboard); {} = the page's default
     "cloud_enabled": False,              # Anycubic Cloud (cloud.py): opt-in; its tokens live in cloud.json, not here
-    "cloud_printer": "",                 # the cloud printer id the tab and the printer agent drive; "" = the LAN one
+    "cloud_printer": "",                 # before 0.28: the cloud printer id in use; now a saved printer (adopt_cloud)
+    "cloud_known": [],                   # the account's cloud printer ids already offered to Settings > Printers
     "spoolman_origins": [],              # scheme://host of the Spoolman servers used (Spooler's too), asked for at load
     "printers": [],                      # Settings > Printers: [{id, name, host, cloud}]; [] = one printer, as above
     "active_printer": "",                # the id of the printer in use; its name, address and cloud id stand in for
@@ -48,6 +50,7 @@ DEFAULTS = {
 PER_PRINTER = {"host": "host", "printer_name": "name", "cloud_printer": "cloud"}   # setting -> printer entry field
 MAX_PRINTERS = 16
 MAX_ORIGINS = 4
+MAX_KNOWN = 512   # cloud printer ids remembered as offered; an account past this re-offers its oldest removed ones
 PORT_RANGE = (1024, 65535)
 REFRESH_RANGE = (10, 300)
 
@@ -167,6 +170,59 @@ def active(cfg):
     return next((p for p in cfg.get("printers") or () if p["id"] == cfg.get("active_printer")), None)
 
 
+def new_id(printers):
+    """A short id no saved printer has (letters and digits, as clean_printers wants)."""
+    taken = {p["id"] for p in printers}
+    while True:
+        pid = uuid.uuid4().hex[:8]
+        if pid not in taken:
+            return pid
+
+
+def _cloud_id(value):
+    """A cloud printer id as clean_printers keeps it, else ""."""
+    text = str(value or "")
+    return text if text.isdigit() and len(text) <= 20 else ""
+
+
+def adopt_cloud(cfg, found, lan_host=""):
+    """The changes that put the signed-in account's printers (found: [{id, name, model}], cmd_cloud_printers) into
+    Settings > Printers, each once: one the user removed since is not added again (cloud_known). With no saved printers
+    yet and a LAN address known (host, else lan_host: the printer the tab found, the preset's or a remembered one), the
+    printer used until now comes first and stays in use, with its name (the Spoolman links), that address and the cloud
+    printer chosen before 0.28 (cloud_printer, which moves into it): with the cloud off it is still reached over the LAN.
+    Without an address, the printer in use is left as it is (the one printer of host, printer_name and cloud_printer).
+    {} when nothing changes, or when the list would not be valid (nothing is ever dropped)."""
+    known = list(cfg.get("cloud_known") or ())
+    fresh, seen = [], set(known)
+    for p in found:
+        pid = _cloud_id(p.get("id"))
+        if pid and pid not in seen:
+            seen.add(pid)
+            fresh.append((pid, p))
+    saved, active_id = list(cfg.get("printers") or ()), cfg.get("active_printer") or ""
+    printers, changes = list(saved), {}
+    host = cfg.get("host") or lan_host
+    if not printers and host:
+        first = {"id": new_id(printers), "name": printer_label(cfg.get("printer_name")), "host": host,
+                 "cloud": _cloud_id(cfg.get("cloud_printer"))}
+        printers, active_id, changes["cloud_printer"] = [first], first["id"], ""
+    for pid, p in fresh:
+        if not any(q["cloud"] == pid for q in printers) and len(printers) < MAX_PRINTERS:
+            name = str(p.get("name") or p.get("model") or "").strip() or DEFAULT_PRINTER_NAME
+            printers.append({"id": new_id(printers), "name": name, "host": "", "cloud": pid})
+    cleaned = clean_printers(printers)
+    listed = {p["cloud"] for p in cleaned or ()}   # one left out for want of room is offered again once there is some
+    fresh = [(pid, p) for pid, p in fresh if pid in listed]
+    if cleaned is None or (not fresh and cleaned == saved):
+        return {}
+    if active_id and not any(p["id"] == active_id for p in cleaned):
+        active_id = cleaned[0]["id"] if cleaned else ""
+    changes.update({"printers": cleaned, "active_printer": active_id,
+                    "cloud_known": (known + [pid for pid, _ in fresh])[-MAX_KNOWN:]})
+    return changes
+
+
 def _clean(key, value):
     """The value to store for key, or None when it is not valid."""
     default = DEFAULTS[key]
@@ -194,6 +250,8 @@ def _clean(key, value):
         return value if len(value) <= 40 else None
     if key == "cloud_printer":
         return value if value == "" or (value.isdigit() and len(value) <= 20) else None
+    if key == "cloud_known":
+        return [v for v in value if isinstance(v, str) and v.isdigit() and len(v) <= 20][-MAX_KNOWN:]
     return value.strip() if isinstance(value, str) else value
 
 

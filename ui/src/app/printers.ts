@@ -4,13 +4,13 @@ import { t } from '../core/i18n';
 import type { SavedPrinter } from '../core/printers';
 import { message } from '../core/tracker';
 import { config } from './settings';
-import { hello, s, tracker } from './store';
+import { hello, onPrintersChanged, s, tracker } from './store';
 
 // The saved printers (Settings > Printers) and the one in use. Every change is saved at once; the tab then says hello
 // again, so the dashboard, the camera, the slots and the controls are the new printer's.
 export const printers = computed<SavedPrinter[]>(() => (Array.isArray(config.value?.settings.printers) ? config.value!.settings.printers : []));
 /** The header select's rows: the address under each name (and after it when two share a name). */
-export const printerChoices = computed(() => printers.value.map(p => ({ ...p, address: p.host || (p.cloud ? 'Anycubic Cloud' : '') })));
+export const printerChoices = computed(() => printers.value.map(p => ({ ...p, address: p.host || (p.cloud ? t('cloud.title') : '') })));
 export const activeId = computed<string>(() => String(config.value?.settings.active_printer ?? ''));
 /** The printer used until now, kept as the first saved one when a second is added. */
 export const current = computed(() => {
@@ -30,6 +30,20 @@ export async function savePrinters(list: SavedPrinter[], active: string, okText?
     return false;
   }
 }
+
+/** The plugin saved printers by itself (the signed-in Anycubic account's, settings.adopt_cloud): read the list again,
+ *  and say hello again when the printer in use changed with it. */
+export async function reloadPrinters(): Promise<void> {
+  const was = activeId.value;
+  try {
+    await bridge.request({ type: 'config' });
+  } catch {
+    return;   // the list on screen stays; the next config brings it
+  }
+  if (activeId.value !== was) void hello();
+}
+
+onPrintersChanged(() => void reloadPrinters());
 
 /** The header's and Settings' "Use": this printer from now on (remembered). */
 export function usePrinter(id: string): void {

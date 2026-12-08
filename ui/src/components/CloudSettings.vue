@@ -4,35 +4,43 @@ import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiDisclosure, OuiFormRow, OuiFormSection, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
-import { external, link as linkIcon, refresh, user } from '@orca-plugins/ui-foundation/src/icons';
+import { external, plus, refresh, user } from '@orca-plugins/ui-foundation/src/icons';
 import { run, tracker } from '../app/store';
-import { config, form, save, saving } from '../app/settings';
+import { config, form } from '../app/settings';
+import { activeId, current, printers as saved, reloadPrinters, savePrinters, usePrinter } from '../app/printers';
+import { addPrinter } from '../core/printers';
 import { t } from '../core/i18n';
 
 // Anycubic Cloud (src/kobracontrol/cloud.py): off by default. The switch is saved like every other setting; the
 // account (sign-in, printers) is only asked for once the plugin has it on. A pasted token is sent once and never kept.
+// The account's printers are saved printers (Settings > Printers): the plugin adds each one once when it lists them,
+// and the printer select at the top switches between them and the LAN ones alike.
 interface CloudState { enabled: boolean; signed_in: boolean; email: string; slicer_log: boolean }
 interface CloudPrinter { id: string; name: string; model: string; online: boolean; printing: boolean }
 
-const saved = computed(() => config.value?.settings.cloud_enabled === true);
+const enabled = computed(() => config.value?.settings.cloud_enabled === true);
 const state = ref<CloudState | null>(null);
 const printers = ref<CloudPrinter[] | null>(null);
 const token = ref('');
-const on = computed(() => form.cloud && saved.value);
-const chip = computed(() => (!saved.value ? 'idle' : state.value?.signed_in ? 'ok' : 'warn'));
-const chipText = computed(() => t(!saved.value ? 'cloud.chip.off' : state.value?.signed_in ? 'cloud.chip.on' : 'cloud.chip.signedOut'));
+const on = computed(() => form.cloud && enabled.value);
+const chip = computed(() => (!enabled.value ? 'idle' : state.value?.signed_in ? 'ok' : 'warn'));
+const chipText = computed(() => t(!enabled.value ? 'cloud.chip.off' : state.value?.signed_in ? 'cloud.chip.on' : 'cloud.chip.signedOut'));
+/** The saved printer of an account printer; none when the user removed it from Settings > Printers. */
+const savedOf = (id: string) => saved.value.find(p => p.cloud === id);
 
 async function loadPrinters(): Promise<void> {
   const r = await run({ key: 'cloud-printers', label: t('cloud.act.printers'), cmd: 'cloud_printers', timeoutMs: 30000 });
-  if (r.ok) printers.value = Array.isArray(r.result) ? r.result : [];
+  if (!r.ok) return;
+  printers.value = Array.isArray(r.result) ? r.result : [];
+  await reloadPrinters();   // the plugin saved the account's new printers while listing them
 }
 async function loadState(): Promise<void> {
   const r = await run({ key: 'cloud-state', label: t('cloud.title'), cmd: 'cloud_state', quiet: true });
-  if (!r.ok || !saved.value) return;
+  if (!r.ok || !enabled.value) return;
   state.value = r.result;
   if (r.result?.signed_in) void loadPrinters();
 }
-watch(saved, now => { state.value = null; printers.value = null; if (now) void loadState(); }, { immediate: true });
+watch(enabled, now => { state.value = null; printers.value = null; if (now) void loadState(); }, { immediate: true });
 
 function signedIn(email: string): void {
   state.value = { ...(state.value as CloudState), signed_in: true, email };
@@ -56,10 +64,11 @@ async function signOut(): Promise<void> {
   state.value = { ...(state.value as CloudState), signed_in: false, email: '' };
   printers.value = null;
 }
-/** Choosing a printer (or going back to the LAN one) is saved at once. */
-function choose(id: string): void {
-  form.cloudPrinter = id;
-  void save();
+/** An account printer removed from Settings > Printers comes back with Add; it is in use at once. */
+function add(p: CloudPrinter): void {
+  const { list } = addPrinter(saved.value, { name: p.name || p.model || t('app.printer'), host: '', cloud: p.id }, current.value);
+  const added = list.find(x => x.cloud === p.id);
+  if (added) void savePrinters(list, added.id, t('ok.settings'));
 }
 </script>
 
@@ -106,19 +115,18 @@ function choose(id: string): void {
             <Button size="small" severity="secondary" text :label="t('cloud.refresh')" :loading="tracker.isBusy('cloud-printers')" data-test="cloud-refresh" @click="loadPrinters">
               <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
           </div>
-          <div v-if="printers?.length" role="radiogroup" :aria-label="t('cloud.printers')" class="cs-list" data-test="cloud-printers">
-            <label v-for="p in printers" :key="p.id" class="cs-printer" :data-printer="p.id">
-              <input type="radio" name="cloud-printer" :value="p.id" :checked="form.cloudPrinter === p.id" :disabled="saving" @change="choose(p.id)">
+          <ul v-if="printers?.length" class="cs-list" role="list" data-test="cloud-printers">
+            <li v-for="p in printers" :key="p.id" class="cs-printer" :data-printer="p.id">
               <span class="cs-grow"><strong>{{ p.name || p.id }}</strong><span class="oui-meta"> · {{ p.model }}</span></span>
               <OuiStatus :state="p.online ? 'ok' : 'offline'" variant="plain">{{ t(p.online ? 'cloud.online' : 'cloud.offline') }}</OuiStatus>
               <OuiStatus v-if="p.printing" state="busy" variant="plain">{{ t('cloud.printing') }}</OuiStatus>
-            </label>
-          </div>
+              <OuiStatus v-if="savedOf(p.id)?.id === activeId" state="ok" data-test="cloud-in-use">{{ t('cloud.inUse') }}</OuiStatus>
+              <Button v-else-if="savedOf(p.id)" size="small" severity="secondary" :label="t('cloud.use')" data-test="cloud-use" @click="usePrinter(savedOf(p.id)!.id)" />
+              <Button v-else size="small" severity="secondary" :label="t('printers.add')" data-test="cloud-add" @click="add(p)">
+                <template #icon><OuiIcon :icon="plus" :size="14" /></template></Button>
+            </li>
+          </ul>
           <p class="oui-meta">{{ t('cloud.note') }}</p>
-          <div v-if="form.cloudPrinter">
-            <Button size="small" severity="secondary" :label="t('cloud.useLan')" :disabled="saving" data-test="cloud-use-lan" @click="choose('')">
-              <template #icon><OuiIcon :icon="linkIcon" :size="14" /></template></Button>
-          </div>
         </div>
       </OuiFormRow>
     </template>
@@ -130,8 +138,7 @@ function choose(id: string): void {
 .cs-grow { flex: 1 1 12rem; min-width: 0; }
 .cs-row { display: flex; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; }
 .cs-hint { margin-top: var(--oui-s1); }
-.cs-list { display: grid; border: 1px solid var(--oui-border); border-radius: var(--oui-radius); }
-.cs-printer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2) var(--oui-s3); padding: var(--oui-s2) var(--oui-s3); min-height: 44px; cursor: pointer; }
+.cs-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--oui-border); border-radius: var(--oui-radius); }
+.cs-printer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2) var(--oui-s3); padding: var(--oui-s2) var(--oui-s3); min-height: 44px; }
 .cs-printer + .cs-printer { border-top: 1px solid var(--oui-border); }
-.cs-printer input { accent-color: var(--oui-primary-mark); margin: 0; }
 </style>

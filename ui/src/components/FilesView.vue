@@ -244,8 +244,10 @@ const labels = computed<OuiFileBrowserLabels>(() => {
           </ul>
           <p v-if="mismatch" class="fv-warn" role="alert" data-test="mat-warn">{{ t('files.mat.warn', { list: mismatch }) }}</p>
         </div>
-        <fieldset v-if="!onCloud" class="fv-opts">
+        <!-- Over Anycubic Cloud the print order takes no options: the same switches, off, with the reason. -->
+        <fieldset class="fv-opts" :disabled="onCloud" :aria-describedby="onCloud ? 'opt-cloud' : undefined" data-test="print-options">
           <legend class="oui-label">{{ t('files.options') }}</legend>
+          <p v-if="onCloud" id="opt-cloud" class="oui-meta" data-test="options-cloud">{{ t('reason.cloud') }}</p>
           <label class="fv-opt" for="opt-level"><span>{{ t('files.autoLeveling') }}</span><ToggleSwitch v-model="options.leveling" input-id="opt-level" data-opt="auto_leveling" /></label>
           <label class="fv-opt" for="opt-vib"><span>{{ t('files.vibration') }}</span><ToggleSwitch v-model="options.vibration" input-id="opt-vib" data-opt="vibration_compensation" /></label>
           <label v-if="canFlow" class="fv-opt" for="opt-flow"><span>{{ t('files.flow') }}</span><ToggleSwitch v-model="options.flow" input-id="opt-flow" data-opt="flow_calibration" /></label>

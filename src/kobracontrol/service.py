@@ -48,6 +48,7 @@ import spoolman as sm
 import usage
 from locating import ORIGIN_TEXT, RELOCATE_EVERY, LocatingMixin  # noqa: F401  (tests read RELOCATE_EVERY here)
 from jobs import CONNECT_WAIT, PRINT_OPTIONS, JobsMixin, plate_source, remote_name, supported_task  # noqa: F401  (re-exported for callers)
+from cloud_camera import CloudCameraMixin
 from files import FilesMixin
 from stockview import StockMixin
 from usage import UsageMixin
@@ -65,6 +66,7 @@ BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_pr
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
+BOUNDED += ("cloud_camera", "cloud_camera_sdk")   # cloud_camera.py: REST calls and the SDK read, never behind the worker
 DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind")   # own short-lived thread
 BUSY = lazy("%s is already running; try again when it ends")
 STALE = lazy("the selected printer changed; nothing was sent to it")
@@ -251,7 +253,7 @@ def _undo_bind(now, was, slot, spool_id):
     return out
 
 
-class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
+class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, CloudCameraMixin):
     def __init__(self, publish, log=print, cert_dir="", tls=None, http_port=18910, mqtt_port=9883,
                  fetch=kobra.fetch_credentials, ledger_path=None, spools_path=None, camera_factory=camera.Camera, relay_factory=camera.Relay,
                  spoolman_factory=sm.Spoolman, addresses_path=None, search=locate.search, probe=None, granted=None,
@@ -275,6 +277,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self._closing = threading.Event()
         self._changed = threading.Event()
         self.lease_until, self.camera_on = 0.0, False
+        self.last_frame = None       # the tab's camera's latest JPEG while it runs (ffmpeg): the Printers tab reuses it
         self.camera_mse = False      # the page plays H.264 itself (lease `mse`): Relay, no ffmpeg
         self._leases = {}            # page ("tab", "device") -> [until, camera, mse]: lease_until & co are their union
         self._relay_refused = {}   # stream URL -> (times refused, until): Relay or the page could not play it
@@ -288,6 +291,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self._release_after = set()   # released while a print there was still tracked: closed once it is settled
         self._reset_printer_state()
         self.cloud = None   # cloud.Account when Settings turn Anycubic Cloud on (plugin.py); None = LAN only
+        # plugin.py: on_cloud_printers(printers) puts the account's printers into Settings > Printers (any thread)
+        self.on_cloud_printers = None
         # Save diagnostics: plugin.py sets the folder (under its storage), the plugin and OrcaSlicer versions and the
         # log tail; the folder opener is replaceable for tests.
         self.diag_dir, self.about, self.log_tail = "", {}, diagnostics.LogTail()
@@ -766,6 +771,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         self.log("kobracontrol camera: %s; using ffmpeg for %d s" % (why, wait))
 
     def stop_cameras(self):
+        self.last_frame = None
         self.camera.stop()
         self.relay.stop()
         self._told_no_ffmpeg = False
@@ -787,6 +793,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             self.publish(self.requirements_message())
 
     def _on_frame(self, jpeg):
+        self.last_frame = jpeg
         self.publish({"type": "frame", "image": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()})
 
     def _on_video(self, part):
@@ -1345,10 +1352,19 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
         if not token:
             raise kobra.KobraError(tr("No Anycubic sign-in was found in Anycubic Slicer Next's logs. Sign in to Anycubic "
                                       "Slicer Next (or open it once while signed in), then try again, or paste a token."))
-        return {"email": account.sign_in(token)}
+        return self._signed_in(account.sign_in(token))
 
     def cmd_cloud_sign_in(self, token=""):
-        return {"email": self._account().sign_in(token)}
+        return self._signed_in(self._account().sign_in(token))
+
+    def _signed_in(self, email):
+        """A fresh sign-in brings the account's printers into Settings > Printers at once (cmd_cloud_printers); a
+        list that can't be read now is read again when Settings show the cloud."""
+        try:
+            self.cmd_cloud_printers()
+        except Exception as e:
+            self.log("kobracontrol: cloud printer list failed (%s)" % e)
+        return {"email": email}
 
     def cmd_cloud_sign_out(self):
         self._account().sign_out()
@@ -1361,6 +1377,11 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin):
             out.append({"id": str(p.get("id") or ""), "name": str(p.get("name") or ""),
                         "model": profile["name"] if profile else str(p.get("machine_type") or ""),
                         "online": str(p.get("device_status")) == "1", "printing": str(p.get("is_printing")) == "2"})
+        if self.on_cloud_printers is not None:
+            try:
+                self.on_cloud_printers(out)
+            except Exception as e:   # the list still answers; the printers are offered again next time
+                self.log("kobracontrol: cloud printers not saved (%s)" % e)
         return out
 
     def cmd_printers_found(self):

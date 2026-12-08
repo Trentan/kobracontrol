@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "kobracontrol" / "ui"
-MAX_BUILT_BYTES = 791_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
+MAX_BUILT_BYTES = 1_082_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04) + 291 kB for the Agora Web SDK of the cloud camera (agora-rtc.min.js, 2026-12-07); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
 
 
 class UiAssets(unittest.TestCase):
@@ -77,6 +77,15 @@ class UiAssets(unittest.TestCase):
         ns = fake_orca.load_wheel(self.artifact)
         self.assertEqual(ns["_asset"]("app.html"), build.page_html("app.html"))
         self.assertEqual(ns["_asset"]("icon.png"), (UI / "icon.png").read_bytes())
+
+    def test_installed_plugin_hands_out_the_cloud_camera_sdk(self):
+        """The wheel imported as OrcaSlicer imports it: cloud_camera reads the Agora SDK from the package, unchanged."""
+        sys.path.insert(0, str(ROOT / "tests"))
+        import fake_orca
+        fake_orca.install_orca()
+        fake_orca.load_wheel(self.artifact)
+        packaged = sys.modules["kobracontrol.cloud_camera"]
+        self.assertEqual(packaged.sdk_text(), (UI / "agora-rtc.min.js").read_text("utf-8"))
 
     def test_no_unresolved_placeholders(self):
         self.assertNotIn("__ICONS__", self.page())

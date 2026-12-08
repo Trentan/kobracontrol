@@ -2500,7 +2500,7 @@ test('settings: what is typed waits for Save, a switch saves at once; unsaved is
   const m = last('save_settings');
   eq(m.settings, {host: '192.168.1.60', printer_name: 'Bench Kobra', ffmpeg_path: '/opt/ffmpeg', camera_enabled: false, auto_leveling: true, vibration_compensation: false,
     flow_calibration: false, timelapse: false, spoolman_url: 'http://box:7912', spoolman_auto: true, spoolman_report_usage: true, print_dialog: true, remember_print_options: true,
-    bridge_enabled: false, bridge_port: 8765, cloud_enabled: false, cloud_printer: ''}, 'every setting, by its name');
+    bridge_enabled: false, bridge_port: 8765, cloud_enabled: false}, 'every setting, by its name');
   assert(!toasts().includes('Settings saved'), 'not saved before the answer');
   await reply(m, {});
   assert(toasts().includes('Settings saved'), 'saved after the answer');
@@ -2648,35 +2648,47 @@ test('anycubic cloud: Anycubic Slicer Next sign-in shows the email; a pasted tok
   const log = text(byTest('console-log'));
   assert(log.includes('> Anycubic Cloud sign-in') && !log.includes('eyJsecret') && !log.includes('token=') && !log.includes('cloud_sign_in'), 'the log names the action, never its arguments: ' + log);
 `);
-test('anycubic cloud: choosing a printer saves cloud_printer; Use the LAN printer clears it', CLOUD_JS + `
+test('anycubic cloud: the account printers are saved printers; Use and Add pick them like the LAN ones', CLOUD_JS + `
+  const SAVED = [{id: 'lan1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'c42', name: 'Garage K2', host: '', cloud: '42'}];
   await ready(VIEW());
-  await post(CLOUD_ON());
+  await post(CLOUD_ON({printers: SAVED, active_printer: 'lan1'}));
+  await until(() => byTest('printer-pick'), 'two saved printers: the header select');
   await tab('settings');
   await until(() => last('cmd', 'cloud_state'), 'state asked');
   await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: true, email: 'me@example.org', slicer_log: true});
   await until(() => last('cmd', 'cloud_printers'), 'printers asked');
   await reply(last('cmd', 'cloud_printers'), CLOUD_PRINTERS);
+  await until(() => last('config'), 'the saved printers are read again after the plugin listed the account');
+  await reply(last('config'), {});
   await until(() => byTest('cloud-printers'), 'list shown');
   const rows = text(byTest('cloud-printers'));
   assert(rows.includes('Garage K2') && rows.includes('Kobra 2 Pro') && rows.includes('Online') && rows.includes('Offline'), 'rows: ' + rows);
-  eq(byTest('cloud-use-lan'), null, 'on the LAN printer: nothing to go back to');
-  await click(q('[data-printer="42"] input'));
+  eq(qa('[data-test="cloud-printers"] input[type="radio"]').length, 0, 'no separate choice of a cloud printer');
+  eq(byTest('cloud-use-lan'), null, 'no separate way back to the LAN printer');
+  await click(q('[data-printer="42"] [data-test="cloud-use"]'));
   const m = last('save_settings');
-  eq([m.settings.cloud_enabled, m.settings.cloud_printer], [true, '42'], 'chosen and saved');
+  eq([m.settings.active_printer, m.settings.printers.length], ['c42', 2], 'Use picks the saved printer, like the header select');
   await reply(m, {});
-  await post(CLOUD_ON({cloud_printer: '42'}));
-  eq(q('[data-printer="42"] input').checked, true, 'checked');
-  await click(byTest('cloud-refresh'));
-  eq(cmds('cloud_printers').length, 2, 'Refresh asks again');
-  await reply(last('cmd', 'cloud_printers'), CLOUD_PRINTERS);
-  await click(byTest('cloud-use-lan'));
-  eq(last('save_settings').settings.cloud_printer, '', 'back to the LAN printer');
+  await post(CLOUD_ON({printers: SAVED, active_printer: 'c42'}));
+  await until(() => q('[data-printer="42"] [data-test="cloud-in-use"]'), 'in use');
+  await click(q('[data-printer="77"] [data-test="cloud-add"]'));
+  const a = last('save_settings');
+  eq(a.settings.printers.map(p => [p.name, p.cloud]), [['Bench Kobra', ''], ['Garage K2', '42'], ['Office K2', '77']], 'a removed account printer comes back with Add');
+  eq(a.settings.active_printer, a.settings.printers[2].id, 'and is in use');
+  await reply(a, {});
+  const configs = sent().filter(m => m.type === 'config').length;
+  await post({type: 'printers_changed'});
+  await until(() => sent().filter(m => m.type === 'config').length === configs + 1, 'printers saved by the plugin: the list is read again before any save');
+  await reply(last('config'), {});
+  await tab('dash');
+  const pick = byTest('printer-pick');
+  assert(text(pick).includes('Garage K2') || text(pick).includes('Bench Kobra'), 'the header select: ' + text(pick));
 `);
 test('printers: none saved is one printer as before; the first add keeps it; header select switches and is remembered', `
   await ready(VIEW());
   eq(byTest('printer-pick'), null, 'no saved printers: no select in the header');
   await tab('settings');
-  await click(q('[data-section="printers-h"], #oui-settings-nav [data-id="printers-h"]') || [...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await click(q('[data-section="printers-h"], #oui-settings-nav [data-id="printers-h"]') || [...qa('nav button, nav a')].find(b => text(b) === 'Printers' && !b.closest('[data-tab]')));
   await until(() => byTest('printer-add'), 'Printers page');
   assert(text(q('#printers-h')).includes('No saved printers'), 'empty state: ' + text(q('#printers-h')));
   await type(q('[data-test="printer-add"] input'), 'Desk');
@@ -2698,13 +2710,79 @@ test('printers: none saved is one printer as before; the first add keeps it; hea
   await reply(sw, {saved: true});
   await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for the new printer');
 `);
+test('printers tab: every saved printer with state, file, temperatures and picture; actions ask as the Dashboard; Open switches; only with two', `
+  await ready(VIEW());
+  assert(!q('[data-tab="fleet"]'), 'no Printers tab with one printer');
+  const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''},
+    {id: 'c42', name: 'Garage K2', host: '', cloud: '42'}];
+  await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
+  await until(() => q('[data-tab="fleet"]'), 'the Printers tab with two or more');
+  eq(sent().filter(m => m.type === 'fleet').length, 0, 'nothing asked before the tab is looked at');
+  await tab('fleet');
+  await until(() => last('fleet'), 'the tab asks the plugin');
+  assert(last('fleet').camera === true, 'with pictures');
+  const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  const card = (o) => ({host: '', active: false, cloud: false, online: true, error: '', state: 'idle', filename: '', progress: null, left: null,
+    nozzle: {temp: 25, target: 0}, bed: {temp: 24, target: 0}, image: null, ...o});
+  await reply(last('fleet'), {printers: [
+    card({id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', active: true, state: 'printing', filename: 'benchy.gcode', progress: 42, left: 4320,
+      nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image: PIC, image_rev: 4}),
+    card({id: 'bb2', name: 'Desk', host: '192.168.1.60', online: false, error: 'timed out', state: 'offline', nozzle: null, bed: null}),
+    card({id: 'c42', name: 'Garage K2', cloud: true, state: 'paused', filename: 'cube.gcode', progress: 10, left: 600})]});
+  await until(() => qa('[data-test="fleet"] li').length === 3, 'one card per printer');
+  const a = q('[data-printer="aa1"]'), b = q('[data-printer="bb2"]'), c = q('[data-printer="c42"]');
+  eq(text(q('[data-test="fleet-state"]', a)), 'Printing', 'its state');
+  assert(text(a).includes('benchy.gcode') && text(a).includes('42') && text(a).includes('220 / 220 °C') && text(a).includes('60 / 60 °C'), 'file, progress, temperatures: ' + text(a));
+  assert(text(a).includes('left') && text(a).includes('192.168.1.50'), 'time left and address: ' + text(a));
+  eq(q('img', a)?.alt, 'Camera picture of Bench Kobra', 'the picture, named');
+  assert(q('[data-test="fleet-active"]', a) && !q('[data-test="fleet-active"]', b), 'In use on the printer in use');
+  eq(text(q('[data-test="fleet-state"]', b)), 'Offline', 'an offline printer says so');
+  assert(text(b).includes('No camera picture') && !q('img', b), 'no picture said in its place');
+  assert(text(c).includes('Anycubic Cloud') && q('[data-test="fleet-live"]', c) && !q('[data-test="fleet-live"]', a), 'a cloud card: its address and Live');
+  const asked = sent().filter(m => m.type === 'fleet').length;
+  await until(() => sent().filter(m => m.type === 'fleet').length > asked, 'asked again a few seconds later');
+  eq(last('fleet').have?.aa1, 4, 'the page says which picture it has');
+  const {image: _drop, ...noPic} = card({id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', active: true, state: 'printing', filename: 'benchy.gcode',
+    progress: 43, left: 4200, nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image_rev: 4});
+  await reply(last('fleet'), {printers: [noPic, card({id: 'bb2', name: 'Desk', host: '192.168.1.60', online: false, state: 'offline', nozzle: null, bed: null}),
+    card({id: 'c42', name: 'Garage K2', cloud: true, state: 'paused', filename: 'cube.gcode', progress: 10, left: 600})]});
+  await until(() => text(q('[data-printer="aa1"]')).includes('43'), 'the new answer shown');
+  eq(q('[data-printer="aa1"] img')?.getAttribute('src'), PIC, 'a picture left out stays as it was');
+  eq(qa('[data-test="fleet-summary"] li').map(text).sort(), ['1 Offline', '1 Paused', '1 Printing'], 'a count per state over the grid');
+  assert(!q('[data-test="fleet-pause"]', b) && !q('[data-test="fleet-stop"]', b), 'no print, no print actions');
+  assert(q('[data-test="fleet-resume"]', c) && !q('[data-test="fleet-pause"]', c), 'a paused print resumes');
+  await click(q('[data-test="fleet-pause"]', a));
+  eq([last('fleet').printer, last('fleet').action], ['aa1', 'pause'], 'Pause on a LAN printer, no question');
+  await reply(last('fleet'), {id: 'aa1', action: 'pause'});
+  const before = sent().filter(m => m.type === 'fleet' && m.action).length;
+  await click(q('[data-test="fleet-resume"]', c));
+  await until(dialogOpen, 'Resume over the cloud asks first');
+  assert(dialogText().includes('Garage K2'), 'the question names the printer: ' + dialogText());
+  eq(sent().filter(m => m.type === 'fleet' && m.action).length, before, 'nothing sent before the answer');
+  await no();
+  await click(q('[data-test="fleet-stop"]', a));
+  assert(dialogText().includes('Bench Kobra'), 'Stop asks first: ' + dialogText());
+  await yes();
+  eq([last('fleet').printer, last('fleet').action], ['aa1', 'stop'], 'stopped after yes');
+  await click(q('[data-test="fleet-open"]', b));
+  const m = [...sent()].reverse().find(x => x.type === 'fleet' && x.use);
+  eq([m?.printer, m?.use, sent().filter(x => x.type === 'save_settings').length], ['bb2', true, 0], 'Open asks the plugin to use that printer, never saves the list');
+  await reply(m, {id: 'bb2'});
+  const helloes = sent().filter(x => x.type === 'hello').length;
+  await post({type: 'selection_changed'});
+  await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for it');
+  await until(() => q('[data-tab="dash"][aria-selected="true"]'), 'and shows its Dashboard');
+  await until(() => last('fleet')?.hidden === true, 'leaving the tab lets go of its printers');
+  await post(CONFIG({settings: {...SETTINGS, printers: L.slice(0, 1), active_printer: 'aa1'}}));
+  await until(() => !q('[data-tab="fleet"]'), 'the tab goes with the second printer');
+`);
 test('printers: edit name and address (errors inline), a cloud printer keeps its cloud id, remove with a confirm, quick adds skip saved ones', `
   const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''},
     {id: 'cc3', name: 'Garage', host: '', cloud: '42'}];
   await ready(VIEW());
   await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
   await tab('settings');
-  await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers' && !b.closest('[data-tab]')));
   await until(() => qa('[data-test="printers"] li').length === 3, 'three rows');
   const saves = () => sent().filter(x => x.type === 'save_settings').length;
   await click(qa('[data-test="printer-edit"]')[1]);
@@ -2765,19 +2843,22 @@ test('printers: edit name and address (errors inline), a cloud printer keeps its
   const c = last('save_settings');
   eq(c.settings.printers.at(-1).host, '192.168.1.77', 'a found printer is added');
 `);
-test('anycubic cloud: the dashboard says what the cloud gives; controls during a print once confirmed, no moves, camera or LAN-only actions; Pause and Resume ask first', `
+test('anycubic cloud: the dashboard says what the cloud gives; controls during a print once confirmed, no moves or LAN-only actions; Pause and Resume ask first', `
   await ready(PRINTING({transport: 'cloud', can: {pause: true, resume: false, stop: true, move: false, heat: true, feed: false, dry: true, print: false},
     profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
   eq(text(byTest('cloud-tag')), 'Anycubic Cloud', 'tag in the page header');
   const banner = text(byTest('cloud-banner'));
   assert(banner.includes('Status, loading and unloading filament, slot editing, printing, the files on the printer and its USB stick, and the light (experimental)')
     && banner.includes('Temperatures, the fan, the speed and ACE drying are off over the cloud until they are confirmed on a real printer')
-    && banner.includes('moves, heating and the camera') && banner.includes('LAN mode'),
+    && banner.includes('moves and heating') && !banner.includes('camera') && banner.includes('LAN mode'),
     'one banner says what the cloud gives and how to get the rest: ' + banner);
   const model = text(byTest('model-banner'));
   assert(model.includes('Anycubic Kobra S1 looks wrong') && model.includes('Save diagnostics') && !model.includes('LAN protocol'), 'experimental text fits the cloud: ' + model);
-  eq([q('[data-move="x+"]'), byTest('camera'), byTest('rename'), byTest('assist'), q('input#light')], [null, null, null, null, null],
-    'nothing the cloud cannot do is offered, and no light switch claiming a state');
+  eq(q('input#light'), null, 'no light switch claiming a state');
+  // the same dashboard as a LAN printer: what the cloud has no order for stays, off, saying why
+  assert(q('[data-move="x+"]').disabled && q('[data-move="x+"]').title === 'Not available over Anycubic Cloud', 'moves shown, off: ' + q('[data-move="x+"]').title);
+  assert(byTest('rename').disabled && byTest('rename').title === 'Not available over Anycubic Cloud', 'Rename shown, off');
+  assert(text(byTest('assist')).includes('Not available over Anycubic Cloud') && !q('[data-assist]'), 'Print Assist says why, no switches');
   assert(q('[data-set="nozzle"]') && !q('input#fan').disabled, 'heaters and the fan during a print (order 6), once the plugin turns them on');
   eq(text(q('[data-test="light-cloud"]')).includes('The cloud does not report whether it is on'), true, 'the light state is unknown, said plainly');
   eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental');
@@ -2788,15 +2869,13 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
   await until(() => cmds('set_light').length === 2, 'light off sent');
   eq(cmds('set_light').map(m => m.args), [{on: true}, {on: false}], 'two buttons, one order each');
   assert(q('input#auto-0') && q('[data-dry-start="0"]') && !q('[data-dry-start="0"]').disabled, 'auto-feed and drying go through the cloud, drying while it prints too');
-  const cam = byTest('cam-lan-only');
-  const empty = cam && cam.closest('.oui-empty');
-  assert(empty && text(empty).includes('The camera works only in LAN mode.') && text(cam).includes('LAN mode on the printer'), 'the camera card says why, plainly: ' + (empty && text(empty)));
-  eq(text(empty).split('The camera works only in LAN mode.').length, 2, 'said once');
-  assert(empty && empty.getAttribute('data-state') !== 'error' && empty.getAttribute('data-state') !== 'offline' && !cam.closest('[role="alert"]'), 'no error tone: ' + (empty && empty.outerHTML.slice(0, 200)));
-  assert(!byTest('camera') && !q('[data-test="cam-why"]'), 'no Turn on and no unavailable line');
+  assert(byTest('camera') && text(q('.cam-card')).includes('through Anycubic Cloud'), 'the cloud camera can be turned on: ' + text(q('.cam-card')));
+  eq(cmds('cloud_camera'), [], 'nothing asked before Turn on');
+  eq(last('lease').camera, false, 'no plugin camera lease for the cloud');
   assert(byTest('temps') && byTest('device') && !byTest('temps-card'), 'the controls and the printer facts beside the camera');
   assert(!q('[data-feed]'), 'no Feed or Retract while it prints');
-  assert(!text(byTest('busy-why')).includes('Anycubic Cloud') && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
+  assert(!text(byTest('busy-why')).includes('change only during a print') && text(byTest('busy-why')).includes('Not available over Anycubic Cloud')
+    && text(byTest('busy-why')).includes('Feeding and retracting are not available right now'),
     'feeding waits for the print; heating works during it: ' + text(byTest('busy-why')));
   await click(byTest('pause'));
   assert(dialogOpen() && dialogText().includes('Pause the print on Bench Kobra? The order goes through Anycubic Cloud.'), 'asks: ' + dialogText());
@@ -2811,6 +2890,156 @@ test('anycubic cloud: the dashboard says what the cloud gives; controls during a
   assert(dialogText().includes('Resume the print on Bench Kobra?'), 'resume asks: ' + dialogText());
   await yes();
   eq(cmds('resume').length, 1, 'confirmed resume sent');
+`);
+// A stand-in for the Agora Web SDK, sent by the scripted plugin as the SDK's text: records what the page asks of it and
+// publishes a canvas stream as the printer's video. Nothing reaches Agora.
+const FAKE_AGORA = `window.AgoraRTC = (() => {
+  const log = window.__agora = { calls: [], client: null };
+  return {
+    setLogLevel(l) { log.calls.push(['setLogLevel', l]); }, disableLogUpload() { log.calls.push(['disableLogUpload']); },
+    createClient(cfg) {
+      const handlers = {};
+      const c = log.client = { cfg, handlers,
+        on(ev, fn) { handlers[ev] = fn; }, removeAllListeners() { log.calls.push(['removeAllListeners']); for (const k in handlers) delete handlers[k]; },
+        setEncryptionConfig(mode, key, salt) { log.calls.push(['encryption', mode, key, Array.from(salt)]); },
+        async join(appid, channel, token, uid) { log.calls.push(['join', appid, channel, token, uid]); return uid; },
+        async subscribe(user, kind) { log.calls.push(['subscribe', user.uid, kind]); },
+        async leave() { log.calls.push(['leave']); },
+        publishPrinter(uid) {
+          const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 180;
+          const g = canvas.getContext('2d'); const tick = () => { g.fillStyle = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); g.fillRect(0, 0, 320, 180); };
+          tick(); setInterval(tick, 50);
+          const track = canvas.captureStream(20).getVideoTracks()[0];
+          handlers['user-published']({ uid, videoTrack: { getMediaStreamTrack: () => track } }, 'video');
+        } };
+      return c;
+    } };
+})();`;
+const TICKET = {kind: 'agora', appid: 'app1', channel: 'ch1', token: 'tok', uid: 4242, printer_uid: 9, encryption: {mode: 'aes-256-gcm2', key: 'k3y', salt: 'c2FsdA=='}};
+test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the ticket, plays the printer; Turn off only leaves', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});   // the Linux CI runner: as on macOS
+  const sdk = ${JSON.stringify(FAKE_AGORA)};
+  await click(byTest('camera'));
+  await until(() => last('cmd', 'cloud_camera_sdk'), 'SDK asked for');
+  assert(text(q('.cam-empty')).includes('Connecting to the camera'), 'connecting: ' + text(q('.cam-card')));
+  const half = Math.ceil(sdk.length / 2);
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(0, half), parts: 2});
+  await until(() => cmds('cloud_camera_sdk').length === 2, 'second part asked for');
+  eq(cmds('cloud_camera_sdk').map(m => m.args), [{part: 0}, {part: 1}], 'parts in order');
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(half), parts: 2});
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.some(c => c[0] === 'join'), 'joined');
+  eq(__agora.client.cfg, {mode: 'live', codec: 'h264', role: 'host'}, 'client as Anycubic makes it');
+  eq(__agora.calls.filter(c => c[0] === 'encryption' || c[0] === 'join'), [['encryption', 'aes-256-gcm2', 'k3y', [115, 97, 108, 116]], ['join', 'app1', 'ch1', 'tok', 4242]],
+    'encryption set before the join, salt decoded');
+  __agora.client.publishPrinter(5);
+  await sleep(300);
+  eq(__agora.calls.filter(c => c[0] === 'subscribe'), [], 'another publisher than the printer is not subscribed');
+  __agora.client.publishPrinter(9);
+  const v = q('[data-test="cam-video"]');
+  await until(() => v.videoWidth === 320 && !q('.cam-empty') && !v.classList.contains('cam-hidden'), 'the printer plays');
+  assert(text(q('.cam-view .oui-camera-overlay')).includes('Live'), 'marked live');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 1, action: 'stopCapture', state: 'pushStopped', code: 200}})});
+  assert(!q('.cam-empty'), 'another client stopping it (code 200) is not this page leaving');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 2, action: 'stopCapture', state: 'pushStopped', code: null}})});
+  await sleep(200);
+  assert(!q('.cam-empty'), 'no code is unknown, not the printer stopping');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 4, action: 'stopCapture', state: 'pushStopped', code: 11404}})});
+  await until(() => q('.cam-empty') && text(q('.cam-empty')).includes('stopped sending video'), 'the printer stopped');
+  assert(byTest('cam-retry') && __agora.calls.some(c => c[0] === 'leave'), 'left; Turn on offered');
+  await click(byTest('cam-retry'));
+  await until(() => cmds('cloud_camera').length === 2, 'a new ticket for a new start');
+  eq(cmds('cloud_camera_sdk').length, 2, 'the SDK is loaded once');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 2, 'joined again');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 5, action: 'stopCapture', state: 'pushStopped', code: 11404}})});
+  await sleep(200);
+  assert(!q('.cam-empty[data-reason="left"]'), 'a report left from the session before this start does not end it');
+  __agora.client.handlers['connection-state-change']('DISCONNECTED', 'CONNECTED', 'TOKEN_EXPIRE');
+  await until(() => text(q('.cam-empty')).includes('session expired'), 'token expiry says start again: ' + text(q('.cam-card')));
+  await click(byTest('cam-retry'));
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 3, 'joined a third time');
+  const hiddenAt = __agora.calls.filter(c => c[0] === 'leave').length;
+  Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => __agora.calls.filter(c => c[0] === 'leave').length === hiddenAt + 1, 'a hidden page leaves the channel, like the LAN lease');
+  Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => cmds('cloud_camera').length === 4, 'shown again: a new ticket');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 4, 'and joined again');
+  const leaves = __agora.calls.filter(c => c[0] === 'leave').length;
+  await click(byTest('camera'));
+  await until(() => q('.cam-card .oui-camera[data-state="off"]'), 'off again');
+  eq(__agora.calls.filter(c => c[0] === 'leave').length, leaves + 1, 'Turn off leaves the channel');
+  eq(sent().filter(m => m.type === 'cmd' && /stop|video/i.test(m.cmd)), [], 'no stop command to the printer');
+  eq(__t.violations, [], 'no CSP violation');
+`);
+test('anycubic cloud camera: why it cannot play, plainly (no camera, camera type not supported, the cloud refused)', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});   // the Linux CI runner: as on macOS
+  window.AgoraRTC = { setLogLevel() {}, disableLogUpload() {}, createClient() { throw new Error('not expected'); } };
+  await click(byTest('camera'));
+  await reply(last('cmd', 'cloud_camera'), {kind: 'kvs'});
+  await until(() => q('.cam-empty[data-reason="kvs"]'), 'kvs');
+  assert(text(q('.cam-empty')).includes('camera type isn’t supported') && !byTest('cam-retry'), 'kvs said, no retry: ' + text(q('.cam-empty')));
+  await click(byTest('camera'));
+  await click(byTest('camera'));
+  await reply(last('cmd', 'cloud_camera'), {kind: 'none'});
+  await until(() => q('.cam-empty[data-reason="none"]'), 'no camera');
+  await click(byTest('camera'));
+  await click(byTest('camera'));
+  await fail(last('cmd', 'cloud_camera'), 'Bench Kobra is offline on Anycubic Cloud');
+  await until(() => q('.cam-empty[data-reason="ticket"]'), 'ticket refused');
+  assert(text(q('.cam-empty')).includes('Bench Kobra is offline on Anycubic Cloud') && byTest('cam-retry'), 'the reason and Turn on: ' + text(q('.cam-empty')));
+  eq(cmds('cloud_camera_sdk'), [], 'an SDK already there is not asked for again');
+`);
+test('anycubic cloud camera: Stop then Start during the SDK download waits for it; a channel without its key fails plainly', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});
+  const sdk = ${JSON.stringify(FAKE_AGORA)};
+  await click(byTest('camera'));
+  await until(() => last('cmd', 'cloud_camera_sdk'), 'SDK asked for');
+  await click(byTest('camera'));   // Turn off while the SDK is on its way
+  await until(() => q('.cam-card .oui-camera[data-state="off"]'), 'off');
+  await click(byTest('camera'));   // and on again
+  await sleep(200);
+  eq(cmds('cloud_camera_sdk').length, 1, 'the download on its way is waited for, never asked twice (busy)');
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk, parts: 1});
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for');
+  eq(cmds('cloud_camera').length, 1, 'one ticket, for the start that is current');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify({...TICKET, encryption: {mode: 'aes-256-gcm2', key: 'k3y', salt: ''}})});
+  await until(() => q('.cam-empty[data-reason="nokey"]'), 'no salt: fails at once, not after the 30 s wait');
+  assert(text(q('.cam-empty')).includes('encryption key missing'), 'says why: ' + text(q('.cam-empty')));
+  eq(__agora.calls.filter(c => c[0] === 'join'), [], 'never joined without encryption');
+`);
+const AGORA_SDK = await readFile(new URL('../../../src/kobracontrol/ui/agora-rtc.min.js', import.meta.url), 'utf8');
+test('anycubic cloud camera: the shipped Agora SDK runs in the page from its parts, under the CSP, without reaching the network', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});
+  const sdk = ${JSON.stringify(AGORA_SDK)};
+  const PART = 256 * 1024, parts = Math.ceil(sdk.length / PART);
+  await click(byTest('camera'));
+  for (let i = 0; i < parts; i++) {
+    await until(() => cmds('cloud_camera_sdk').length === i + 1, 'part ' + i);
+    await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk.slice(i * PART, (i + 1) * PART), parts});
+  }
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for once the SDK ran');
+  eq(window.AgoraRTC.VERSION, '4.24.10', 'the SDK defined AgoraRTC');
+  assert(typeof window.AgoraRTC.createClient === 'function', 'createClient');
+  await reply(last('cmd', 'cloud_camera'), {kind: 'kvs'});
+  await sleep(500);
+  eq(__t.violations, [], 'no CSP violation (nothing fetched on load)');
+  eq(__t.errors, [], 'no page error');
+`);
+test('diagnostics: says what the web view offers the cloud camera', `
+  await ready(VIEW());
+  await tab('settings');
+  const line = text(byTest('diag-webrtc'));
+  assert(/RTCPeerConnection (yes|no) · isSecureContext (yes|no) · crypto\.subtle (yes|no)/.test(line), line);
 `);
 test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries; no reported amount is unknown, never Low or 0%', `
   const slots = SLOTS().map(s => ({...s, activity: '', percent: null, weight: null}));
@@ -2832,7 +3061,7 @@ test('anycubic cloud: the ACE loads, unloads, edits slots, auto-feeds and dries;
   assert(!q('[data-dry-start="0"]').disabled, 'drying can start');
   await click(q('[data-dry-start="0"]')); await yes();
   eq(cmds('dry_start').length, 1, 'drying over the cloud');
-  eq(q('[data-move="x+"]'), null, 'no moves');
+  assert(q('[data-move="x+"]').disabled, 'moves shown, off');
   assert(q('[data-set="nozzle"]').disabled && q('input#fan').disabled, 'no heating or fan while idle');
   assert(text(byTest('busy-why')).includes('Over Anycubic Cloud, temperatures and the fan change only during a print'), 'says why: ' + text(byTest('busy-why')));
   eq(text(byTest('light-experimental')), 'Experimental over Anycubic Cloud: if the light doesn’t change, it isn’t supported on your printer yet.', 'the light is marked experimental while idle too');
@@ -2934,7 +3163,7 @@ test('anycubic cloud: Files lists the cloud storage, prints without options, no 
   await click(fileRow('cover.gcode'));
   await reply(last('cmd', 'file_details'), {name: 'cover.gcode', thumbnail: null});
   await until(() => byTest('print-start'), 'print button');
-  eq(q('input#opt-level'), null, 'no print options: the cloud order takes none');
+  assert(byTest('print-options').disabled && text(byTest('options-cloud')) === 'Not available over Anycubic Cloud', 'print options off: the cloud order takes none');
   await click(byTest('print-start')); await yes();
   eq(cmds('file_print').map(m => m.args.name), ['cover.gcode'], 'printed by name');
   await reply(last('cmd', 'file_print'), {started: 'cover.gcode'});

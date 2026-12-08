@@ -20,6 +20,7 @@ import bridge
 import certs
 import cloud
 import diagnostics
+import fleet
 import gcode_check
 import guide
 import i18n
@@ -435,6 +436,7 @@ def service(publish=None):
                                holder_path=os.path.join(folder, HOLDER_FILE) if folder else None,
                                **_service_options)
             _service.log_tail, _service.about = _log_tail, {"version": VERSION, "orca": _orca_version()}
+            _service.on_cloud_printers = adopt_cloud_printers
         elif publish is not None:
             _service.publish = publish
         if not _service.diag_dir and _storage():
@@ -1372,8 +1374,7 @@ def selected_host():
         return cloud_host()
     # a saved cloud printer while the cloud is off: the connection says to turn it on, never another printer; one with
     # an address too is reached over the LAN then
-    use_cloud = chosen["cloud"] and (cfg["cloud_enabled"] or not chosen["host"])
-    return cloud.HOST_PREFIX + chosen["cloud"] if use_cloud else host_of(chosen["host"])
+    return printer_host(chosen, cfg)
 
 
 def follow_selection():
@@ -1388,6 +1389,39 @@ def follow_selection():
                 log("Device tab not moved to %s (%s)" % (host, e))
 
 
+def printer_host(entry, cfg):
+    """What a saved printer is reached at, as selected_host() says for the one in use: "cloud:<id>" while the cloud is
+    on (or it has no address), else its address."""
+    use_cloud = entry["cloud"] and (cfg["cloud_enabled"] or not entry["host"])
+    return cloud.HOST_PREFIX + entry["cloud"] if use_cloud else host_of(entry["host"])
+
+
+def printer_summaries():
+    """Each saved printer (Settings > Printers) with what is known of it now, LAN or cloud alike: [{id, name, host,
+    active, connected, state, progress, filename}]. Only what a connection already open reports: nothing is reached
+    here (a printer not connected says connected False and no state)."""
+    cfg, svc = get_store().effective(), _service
+    out = []
+    for p in cfg["printers"]:
+        host = printer_host(p, cfg)
+        view = (svc.view_for(host) if svc is not None else None) or {}
+        out.append({"id": p["id"], "name": p["name"], "host": host, "active": p["id"] == cfg["active_printer"],
+                    "connected": bool(view.get("connected")), "state": view.get("state") or "",
+                    "progress": view.get("progress"), "filename": view.get("filename") or ""})
+    return out
+
+
+_fleet = None   # fleet.Fleet of the running service: the Printers tab
+
+
+def printers_fleet(svc):
+    """The Printers tab's fleet.Fleet, made for this service (a new service gets a new one)."""
+    global _fleet
+    if _fleet is None or _fleet.svc is not svc:
+        _fleet = fleet.Fleet(svc, log)
+    return _fleet
+
+
 def presence_locations():
     """Spooler's map of address -> Spoolman link name (presence "locations"): every saved LAN printer, else the one
     printer in use when it has an address."""
@@ -1400,8 +1434,71 @@ def presence_locations():
     return [{"host": host, "name": settings.printer_label(cfg["printer_name"])}] if host else []
 
 
+def known_lan_host(svc=None, hints=None):
+    """The address the user set for the printer used until now, for settings.adopt_cloud (which reads Settings' own
+    host itself): the printer preset's print host (hints: preset_hints(); the tab's target keeps the last read). An
+    address only found on the network (the search, the addresses remembered) is never saved as a fixed one: a DHCP
+    lease moves, and the one printer is found again each time. "" when the user set none: the printer in use is then
+    left as it is."""
+    svc = svc if svc is not None else _service
+    target = svc.target if svc is not None else None
+    preset_host = (target.preset_host if target is not None else "") or (hints or _last_hints)[0]
+    return host_of(preset_host) if preset_host else ""
+
+
+def in_use():
+    """The address the tab drives now as Settings choose it (_target): the saved printer's, else Settings' own."""
+    return selected_host() or host_of(get_store().effective().get("host"))
+
+
+def printers_changed(svc, moved):
+    """The saved printers changed off the page (adopt_cloud_printers, the setup guide): the open pages read their
+    config again, so a later save never sends the old list back; when the printer in use moved, the tab and the
+    printer agents follow it (on the UI thread)."""
+    if svc is None:
+        return
+    if moved:
+        svc.set_target(_target(_last_hints), retry=True)
+        on_main("follow-selection", follow_selection, None)
+    try:
+        svc.publish({"type": "printers_changed"})
+    except Exception as e:
+        log("printer list not sent to the page (%s)" % e)
+
+
+def adopt_cloud_printers(found):
+    """Any thread (a cloud command): the signed-in account's printers join Settings > Printers, each once (settings.
+    adopt_cloud), so the printer select switches between LAN and cloud printers alike. With none saved yet, the printer
+    used until now is kept first and stays in use. True when the list changed."""
+    store, svc = get_store(), _service
+    lan = known_lan_host(svc)
+    with store.lock:
+        before, was = store.effective(), in_use()
+        changes = settings.adopt_cloud(before, found, lan)
+        if not changes:
+            return False
+        after = store.update(changes)
+    log("kobracontrol: %d Anycubic Cloud printer(s) added to Settings > Printers" % (
+        len(after["printers"]) - len(before["printers"])))
+    printers_changed(svc, in_use() != was)
+    return True
+
+
+def migrate_cloud_printer(hints=None):
+    """Before 0.28 Settings > Anycubic Cloud chose one cloud printer (cloud_printer) apart from Settings > Printers.
+    While the cloud is on and nothing is saved yet, that choice becomes the one saved printer, with the name it had and
+    the LAN address of the printer used until now (known_lan_host), so turning the cloud off still reaches that one over
+    the LAN. Without a known address the old choice stays as it is (settings.adopt_cloud)."""
+    store = get_store()
+    cfg = store.effective()
+    if cfg["cloud_enabled"] and cfg["cloud_printer"] and not cfg["printers"]:
+        changes = settings.adopt_cloud(cfg, [], known_lan_host(hints=hints))
+        if changes:
+            store.update(changes)
+
+
 def cloud_hosts():
-    return (cloud.API_HOST, cloud.MQTT_HOST) + cloud.UPLOAD_HOSTS
+    return (cloud.API_HOST, cloud.MQTT_HOST) + cloud.UPLOAD_HOSTS + cloud.IMAGE_HOSTS
 
 
 def sync_cloud(svc, ask=False):
@@ -1612,7 +1709,7 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.22.5"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.23.0"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
@@ -1645,18 +1742,25 @@ def _check_rows(host):
     """(label, ok, detail) rows for the guide's Connection step: the printer answers, and its login works."""
     svc = service()
     svc.set_target(_target(_last_hints))
+    label = tr("Anycubic Cloud printer") if cloud.printer_id(host) else tr("Printer at %s") % host
     try:
         svc.ready(svc.wait_located(CHECK_SECONDS).host, timeout=CHECK_SECONDS)
     except Exception as e:
-        return [(tr("Printer at %s") % host, False, str(e)), (tr("Login"), False, "")]
+        return [(label, False, str(e)), (tr("Login"), False, "")]
     view = svc.view_for(host) or {}
-    return [(tr("Printer at %s") % host, True, view.get("printer_name") or model_of(view)),
+    return [(label, True, view.get("printer_name") or model_of(view)),
             (tr("Login"), bool(view.get("connected")), tr("Connected") if view.get("connected") else "")]
 
 
+def _guide_host():
+    """The printer the guide checks: the saved printer in use (its address or "cloud:<id>"), else Settings' address."""
+    return selected_host() or host_of(get_store().effective().get("host") or "")
+
+
 def guide_actions():
-    return guide.actions(get_store(), check=_check_rows,
-                         on_saved=lambda: service().set_target(_target(_last_hints), retry=True))
+    return guide.actions(get_store(), check=_check_rows, account=service(), current=_guide_host,
+                         on_saved=lambda: printers_changed(service(), True),
+                         on_cloud=lambda: sync_cloud(service()))
 
 
 class _HostUi:
@@ -1671,8 +1775,14 @@ def guide_before():
     first on the UI thread (the window's message) and ask for the printer address the action is about to use."""
     def ask(host):
         grant_on_ui_thread(service(), host, user=True)
+
+    def cloud_on(args):   # OrcaSlicer asks about Anycubic's hosts here, as when Settings turn the cloud on
+        values = args.get("values") if isinstance(args.get("values"), dict) else {}
+        if values.get("how") == guide.CLOUD:
+            get_store().update({"cloud_enabled": True})
+            sync_cloud(service(), ask=True)
     return {"use_printer": lambda args: ask(guide.chosen_host(args)),
-            "check_printer": lambda args: ask(host_of(get_store().effective().get("host") or ""))}
+            "check_printer": lambda args: ask(_guide_host()), "save_connection": cloud_on}
 
 
 def make_guide():
@@ -1810,7 +1920,9 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 self._requirements(svc, self._post_config(browser), browser=browser)
             elif kind == "hello":
                 sync_language()
-                target = _target()
+                hints = ui_preset_hints()
+                migrate_cloud_printer(hints)
+                target = _target(hints)
                 grant_on_ui_thread(svc, target.preset_host)
                 grant_on_ui_thread(svc, target.override)   # the address typed in Settings
                 try:
@@ -1827,12 +1939,17 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.touch(camera=False)
                 svc.submit(data.get("id"), "connect", {"retry": data.get("retry") is True})   # only Retry skips the backoff
                 self._requirements(svc, self._post_config())
+            elif kind == "config":   # the saved printers changed on a plugin thread (adopt_cloud_printers)
+                self._post_config(browser)
+                self._post({"type": "reply", "id": data.get("id"), "result": {}})
             elif kind == "check_requirements":   # Settings > Requirements > Check again: all of them, now
                 self._requirements(svc, self._post_config(browser), force=True, browser=browser)
             elif kind == "lease":
                 svc.touch(camera=data.get("camera"), stock=data.get("stock") is True, mse=data.get("mse") is True,
                           page="device" if browser else "tab",
                           hidden=data.get("hidden") is True)
+            elif kind == "fleet":   # the Printers tab: every saved printer at once, asked while it shows
+                self._fleet(svc, data, browser)
             elif kind == "frame_ack":
                 svc.ack_frame()
             elif kind == "video_ack":   # the page took one fragment of the built-in player's stream
@@ -1921,6 +2038,36 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 self._post({"type": "reply", "id": data.get("id"), "result": result})
         except Exception as e:
             self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
+
+    def _fleet(self, svc, data, browser):
+        """The Printers tab's ask: hidden lets go of the LAN printers held for it; use makes the saved printer `printer`
+        the one in use (the tab then says hello again on selection_changed); action (pause, resume, stop) runs on it;
+        otherwise the cards of every saved printer. Answered from a thread of its own."""
+        tab, page = printers_fleet(svc), "device" if browser else "tab"
+        rows = printer_summaries()
+        if not browser:
+            for r in rows:   # saved printers were asked about when saved; one refused since is not asked again here
+                grant_on_ui_thread(svc, r["host"])
+
+        def job():
+            try:
+                if data.get("hidden") is True:
+                    tab.let_go(page)
+                    result = {}
+                elif data.get("use") is True:   # Open: only the printer in use changes (use_printer), never the list
+                    if not use_printer(str(data.get("printer") or "")):
+                        raise ValueError(tr(fleet.NOT_LISTED))
+                    result = {"id": data.get("printer")}
+                elif data.get("action") is not None:
+                    log("fleet: %s on %s" % (data.get("action"), data.get("printer")))
+                    result = tab.act(rows, str(data.get("printer") or ""), data.get("action"))
+                else:
+                    result = {"printers": tab.summary(rows, data.get("camera") is not False, page, data.get("have"))}
+                self._post({"type": "reply", "id": data.get("id"), "result": result})
+            except Exception as e:
+                log("fleet failed: %r" % (e,))
+                self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
+        threading.Thread(target=job, name="kobracontrol-fleet-ask", daemon=True).start()
 
     def _slot_matches(self, svc, kind, data, presets, label, users, own=()):
         """Worker thread (reads files): answer the page with every ready slot's preset match, after a Change."""

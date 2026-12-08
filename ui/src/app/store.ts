@@ -353,6 +353,7 @@ function onMessage(m: any): void {
     case 'notice': tracker.notify('info', String(m.text ?? '')); break;
     case 'config': s.certificate = m.certificate ?? null; s.located = m.located ?? null; s.limits = { ...LIMITS, ...(m.limits ?? {}) }; configHandlers.forEach(h => h(m)); break;
     case 'selection_changed': void hello(); break;
+    case 'printers_changed': printersHandlers.forEach(h => h()); break;   // saved by the plugin (cloud printers, the guide)
     case 'show_tab': if (m.tab === 'settings') openSettings('print-h'); else if (['dash', 'stock', 'files'].includes(m.tab)) s.tab = m.tab; break;   // the print setup's "Plugin settings"
     case 'reply': if (m.error) tracker.notify('error', t('msg.plugin', { error: String(m.error) })); break;
   }
@@ -365,6 +366,9 @@ function keepHistory(d: Status): void {
   s.historyAt = s.statusAt;
 }
 const configHandlers = new Set<(m: Config) => void>();
+const printersHandlers = new Set<() => void>();
+/** The plugin changed the saved printers by itself: read them again before anything saves the old list. */
+export const onPrintersChanged = (h: () => void) => { printersHandlers.add(h); return () => printersHandlers.delete(h); };
 export const onConfig = (h: (m: Config) => void) => { configHandlers.add(h); return () => configHandlers.delete(h); };
 
 const stockTab = () => s.tab === 'dash' || s.tab === 'stock';

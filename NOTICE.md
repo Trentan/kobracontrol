@@ -82,6 +82,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Agora Web SDK (cloud camera)
+
+The Anycubic Cloud camera (`cloud_camera.py`, `ui/src/core/cloudCamera.ts`) plays through the
+[Agora Web SDK](https://www.npmjs.com/package/agora-rtc-sdk-ng), `agora-rtc-sdk-ng` 4.24.10, copyright Agora Inc.
+Its package declares the MIT licence (`"license": "MIT"` in its `package.json`; the package carries no separate licence
+file). The plugin ships its minified build unmodified, copyright header included, as `agora-rtc.min.js` next to the
+page; the page runs it only when a cloud camera is turned on. The build bundles its dependencies, which carry their
+own permissive licences: axios (MIT), ua-parser-js (MIT), webrtc-adapter (BSD-3-Clause), pako (MIT and Zlib),
+formdata-polyfill (MIT) and core-js (MIT). Using Agora's network is subject to Agora's terms; the channel and tokens are Anycubic's.
+The cloud camera's protocol (the order that starts the stream, the per-printer feature that picks Agora) is
+reimplemented from observed behaviour; no Anycubic code is used.
+
 ## Model data
 
 The model table (`profiles.py`, [docs/models.md](docs/models.md)) is facts gathered from public sources: model codes
