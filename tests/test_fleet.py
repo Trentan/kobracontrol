@@ -9,6 +9,7 @@ import threading
 import time
 import types
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "tests")]
@@ -543,22 +544,41 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(camera.snapshot("http://192.0.2.5/flv", "ffmpeg", popen=popen), b"\xff\xd8A\xff\xd9")
         self.assertEqual(seen[0][-3:], ["-frames:v", "1", "pipe:1"])
 
+    def pipes(self):
+        """The pipe fds snapshot() makes, to check each is closed (a count of every fd would race other threads)."""
+        made, real = [], os.pipe
+
+        def pipe():
+            fds = real()
+            made.extend(fds)
+            return fds
+        patcher = unittest.mock.patch.object(camera.os, "pipe", pipe)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return made
+
+    def assertClosed(self, fds):
+        self.assertTrue(fds)
+        for fd in fds:
+            with self.assertRaises(OSError, msg="fd %d still open" % fd):
+                os.fstat(fd)
+
     def test_the_read_end_is_closed_whatever_the_launch_raises(self):
         def boom(cmd, **kw):
             raise RuntimeError("bad argument")
-        before = len(os.listdir("/dev/fd"))
+        made = self.pipes()
         with self.assertRaises(RuntimeError):
             camera.snapshot("http://192.0.2.5/flv", "ffmpeg", popen=boom)
-        self.assertEqual(len(os.listdir("/dev/fd")), before)
+        self.assertClosed(made)
 
     def test_no_stream_url_or_no_ffmpeg_is_no_picture(self):
         self.assertIsNone(camera.snapshot("ftp://192.0.2.5/x", "ffmpeg"))
 
         def missing(cmd, **kw):
             raise FileNotFoundError(cmd[0])
-        before = len(os.listdir("/dev/fd"))
+        made = self.pipes()
         self.assertIsNone(camera.snapshot("http://192.0.2.5/flv", "/nonexistent/ffmpeg", popen=missing))
-        self.assertEqual(len(os.listdir("/dev/fd")), before, "both pipe ends closed")
+        self.assertClosed(made)
 
     def test_the_job_picture_read_stops_at_its_limit(self):
         class Resp:
