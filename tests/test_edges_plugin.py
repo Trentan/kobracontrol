@@ -6,6 +6,7 @@ Run: python3 -m unittest tests/test_edges_plugin.py -v"""
 import io
 import json
 import os
+import posixpath
 import shutil
 import stat
 import sys
@@ -1399,8 +1400,9 @@ class TempGrants(PluginCase):
             self.assertEqual(plugin.slicer_temp_root(), "C:\\Users\\X\\AppData\\Local\\Temp")
 
     def test_a_root_temp_folder(self):
-        with mock.patch.dict(plugin.os.environ, {"TMPDIR": "/"}):
-            self.assertEqual(plugin.slicer_temp_root(), os.path.join(os.sep, "orcaslicer_%d" % os.getuid()))
+        posix = types.SimpleNamespace(name="posix", path=posixpath, environ={"TMPDIR": "/"}, getuid=lambda: 42)
+        with mock.patch.object(plugin, "os", posix):
+            self.assertEqual(plugin.slicer_temp_root(), "/orcaslicer_42")
 
     def test_one_grant_when_the_real_path_is_the_same(self):
         self.patch(plugin, "slicer_temp_root", lambda: "/tmp/orcaslicer_501")

@@ -1647,8 +1647,9 @@ class RefusedInfoPort(unittest.TestCase):
         self.delays = []
         real = connection.Connection._backoff
 
-        def backoff(conn, delay):   # the delays the loop waits, recorded instead of timed
-            self.delays.append(delay[0])
+        def backoff(conn, delay):   # record only this test's connection, not another service's background loop
+            if conn is self.svc.connections.get("127.0.0.1"):
+                self.delays.append(delay[0])
             return real(conn, delay)
         for patcher in (mock.patch.object(connection.Connection, "_backoff", backoff),
                         mock.patch.object(connection, "RETRY_FIRST", 0.05)):
@@ -1657,6 +1658,19 @@ class RefusedInfoPort(unittest.TestCase):
         self.svc = service.Service(self.published.append, lambda m: None, cert_dir=tempfile.mkdtemp(), tls=lambda: None,
                                    http_port=self.port, mqtt_port=self.port, fetch=fetch, camera_factory=FakeCamera)
         self.addCleanup(self.svc.close)
+
+    def test_backoff_spy_ignores_another_connection_at_the_same_address(self):
+        own = connection.Connection("127.0.0.1", lambda: None, log=lambda m: None)
+        foreign = connection.Connection("127.0.0.1", lambda: None, log=lambda m: None)
+        self.svc.connections[own.host] = own
+        self.addCleanup(foreign.stop)
+        # Neither connection starts or performs I/O. Wake each wait and still exercise the real doubling.
+        for conn in (foreign, own):
+            conn._retry.set()
+            delay = [0.05]
+            conn._backoff(delay)
+            self.assertEqual(delay, [0.1])
+            self.assertEqual(self.delays, [] if conn is foreign else [0.05])
 
     def test_says_what_answers_and_where_the_address_came_from_and_backs_off(self):
         self.svc.set_target(service.Target("127.0.0.1"))
