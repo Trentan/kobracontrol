@@ -973,7 +973,7 @@ class ServiceFollowSlots(unittest.TestCase):
         self.conn = FakeConn(view=ace_view())
         self.target = attach(self.svc, self.conn, spoolman_url="http://sm.invalid")
         self.slot = {"global_index": 0, "status": 5, "type": "PLA", "color": [255, 0, 0]}
-        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0])
+        self.svc._changed_slots = lambda conn: ({0: self.slot}, [0], set())
         self.other = FakeConn(host="10.0.0.99", view=ace_view())
         self.svc.connections[self.other.host] = self.other
 

@@ -1526,7 +1526,8 @@ def _target(hints=None):
     return Target(selected_host() or host_of(cfg.get("host")), settings.printer_label(cfg.get("printer_name")),
                   clean(cfg.get("spoolman_url")), bool(cfg["spoolman_auto"]), bool(cfg["spoolman_report_usage"]),
                   clean(cfg.get("ffmpeg_path")), bool(cfg["camera_enabled"]), preset_host=preset_host,
-                  preset_key=preset_name, preset_agent=agent, saved=cfg["printers"])
+                  preset_key=preset_name, preset_agent=agent, saved=cfg["printers"],
+                  spoolman_tag_field=cfg["spoolman_tag_field"])
 
 
 def tray_pick(ctx, slot, spool, linked_id=lambda spool: ""):

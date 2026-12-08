@@ -32,6 +32,8 @@ Slot dict (`aggregate_slots`):
                         missing/short -> [255, 255, 255]
     rfid          int | None
     sku           str | None
+    tag           str   the SKU a read RFID tag carries (sku when edit_status is 0, "recognised by RFID", or not
+                        reported), "" for none; the key a Spoolman spool's tag field is matched on (docs/protocol.md)
     percent       int | None   consumables_percent (spool remaining), None if absent
     weight        int | None   grams, None if absent
     brand         str   brand_name; the firmware's "public" means no brand -> ""
@@ -131,12 +133,18 @@ def _to_slot(raw, global_index, box_id, box_pos, index=None):
         "color": [max(0, min(255, int(_num(v, 0)))) for v in c[:3]],
         "rfid": None if rfid is None else _num(rfid, 0),
         "sku": None if sku is None else str(sku),
+        "tag": str(sku or "").strip()[:64] if _rfid_read(raw.get("edit_status")) else "",
         "percent": None if raw.get("consumables_percent") is None else _num(raw["consumables_percent"], None),
         "weight": None if raw.get("weight") is None else _num(raw["weight"], None),
         "brand": _brand(raw.get("brand_name")),
         "material_name": str(raw.get("material_name") or ""),
         "activity": "",
     }
+
+
+def _rfid_read(edit_status):
+    """edit_status 0 ("recognised by RFID"), also spelled "0" or 0.0; a report without it counts too. Never a bool."""
+    return edit_status is None or (not isinstance(edit_status, bool) and _num(edit_status, None) == 0)
 
 
 def _indexed(raw_slots, limit):

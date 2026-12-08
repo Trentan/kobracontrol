@@ -160,6 +160,40 @@ ends the task with code 10111 ("abnormal end of task") about one second after th
 report alone is therefore no proof that the print runs: kobracontrol watches `print/report` for a
 few seconds after it.
 
+### RFID tags and Spoolman (issue #155, experimental)
+
+What a slot report carries about a tag, and nothing more (no tag UID, no raw tag pages, no NDEF payload):
+
+- `sku` (string): the SKU written on the tag (Kobralink `docs/protocol.md` "ACE slot and feed values" and
+  `packages/kobra-protocol/src/types.ts`; hass-anycubic_cloud `AnycubicSpoolInfo`; Anycubic Slicer Next's device page
+  reads `slot.sku` and comments it as "sku has a value: RFID").
+- `edit_status`: 0 recognised by RFID, 1 set by hand, 2 unknown (Kobralink, same section; Anycubic Slicer Next's device
+  page documents the same three values and makes a slot with 0 read-only, "materials identified via RFID cannot be
+  edited").
+- `rfid` (number): Kobralink and the ACE's own serial protocol carry it as a read state, not an id
+  (printers-for-people/ACEResearch `PROTOCOL.md`, `get_filament_info`: 0 not found, 1 failed, 2 identified,
+  3 identifying). Slot `status` 8 is "reading RFID" (Kobralink).
+
+The ACE only accepts NTAG tags in Anycubic's own page layout (page 4 starts `7B 00 65 00`; Simon-CR/ace2-pro-firmware-research
+`docs/03-rfid-and-tags.md`, layout from DnG-Crafts/ACE-RFID), and the firmware reads the UID only to select the tag. So a
+tag written for Spoolman in another format (a URL, OpenSpool JSON, a bare UID) is not reported at all; a tag written in
+Anycubic's layout (ACE RFID apps) is reported with the SKU it carries. The printer never reports the UID.
+
+Kobra Control therefore matches on the SKU: a slot's `tag` is its `sku` when `edit_status` is 0 (or not reported), and
+with a Spoolman spool extra field set in Settings (`spoolman_tag_field`, off by default) the auto-link picks the one
+unarchived, not empty spool whose field holds that SKU, before the colour match, and only when the slot's tag itself
+changed: a spool linked by hand while the same tag stays in the slot keeps its link. A spool taken from another slot
+says where it came from. A SKU two spools share names no spool (a factory
+tag's SKU is the product's, the same on every spool of it), so it falls back to the colour match. Give each self-written
+tag its own SKU to tell spools apart. "Remember" writes the slot's SKU into the linked spool's field: Spoolman refuses an
+extra field that is not registered, so a missing one is registered first (`POST /api/v1/field/spool/<key>`, type text);
+extra values are JSON-encoded strings and the spool's other extras are sent back unchanged. A field already registered with
+another type is refused with its own message, and the tag field can never be `orca_filament_preset` (Remember would
+overwrite the preset's name). `edit_status` 0 is also accepted as `"0"` or `0.0`, never as `false`.
+
+Not checked on a printer: whether a self-written tag's SKU reaches `sku` as written, and how long it stays after the
+spool is pulled.
+
 ### Print options (`task_settings`)
 
 | Option | Field | Source | On the printer |
@@ -341,7 +375,7 @@ detection, and filament usage tracking of the job.
 ## Not yet verified
 
 - On the printer: pause, resume, stop, filament feed and retract, drying start and stop, slot edit,
-  skip objects, speed mode and Spoolman booking; flow calibration and time-lapse in `print/start`;
+  skip objects, speed mode, Spoolman booking and the RFID tag match; flow calibration and time-lapse in `print/start`;
   everything under "Printer details and Print Assist". (The time-lapse messages `file/listVideo` and
   `file/deleteVideo` are verified.)
 - Inside OrcaSlicer itself: nothing has been tested there. That covers the Device tab, the Print

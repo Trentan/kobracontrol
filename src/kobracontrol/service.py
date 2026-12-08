@@ -67,7 +67,7 @@ BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_pr
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
 BOUNDED += ("cloud_camera", "cloud_camera_sdk")   # cloud_camera.py: REST calls and the SDK read, never behind the worker
-DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind")   # own short-lived thread
+DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind", "remember_tag")   # own short-lived thread
 BUSY = lazy("%s is already running; try again when it ends")
 STALE = lazy("the selected printer changed; nothing was sent to it")
 NO_PRINTER = lazy("no printer selected: choose an Anycubic printer preset (Kobra X, Kobra 3 or Kobra S1 family) with its IP address")
@@ -106,8 +106,9 @@ class Target:
 
     def __init__(self, host, name=settings.DEFAULT_PRINTER_NAME, spoolman_url="", spoolman_auto=True,
                  spoolman_report_usage=True, ffmpeg_path="", camera_enabled=True, preset_host="", preset_key="",
-                 preset_agent="", saved=()):
+                 preset_agent="", saved=(), spoolman_tag_field=""):
         self.host, self.override, self.name = host, host, name or settings.DEFAULT_PRINTER_NAME
+        self.spoolman_tag_field = spoolman_tag_field   # a spool extra field holding a slot's tag; "" = off
         self.own_spoolman_url, self.spoolman_auto = spoolman_url, spoolman_auto
         self.own_report_usage, self.ffmpeg_path, self.camera_enabled = spoolman_report_usage, ffmpeg_path, camera_enabled
         self.preset_host, self.preset_key, self.preset_agent = preset_host, preset_key, preset_agent
@@ -880,17 +881,19 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 self._guard("spoolman", lambda c=conn: self._follow_one(gen, c, target, c is current))
 
     def _changed_slots(self, conn):
-        """(slots, changed global indexes) of conn since its last sample; nothing changed on the first one."""
+        """(slots, changed global indexes, those of them whose RFID tag changed) of conn since its last sample; nothing
+        changed on the first one."""
         slots = {s["global_index"]: s for s in self._data(conn)["slots"]}
         with self.lock:
             previous = self._last_slots.get(conn.host)
             self._last_slots = {**self._last_slots, conn.host: slots}
         if previous is None:
-            return slots, []
-        return slots, [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+            return slots, [], set()
+        changed = [g for g, s in slots.items() if s["status"] == 5 and sm.slot_changed(previous.get(g), s)]
+        return slots, changed, {g for g in changed if slots[g].get("tag") != (previous.get(g) or {}).get("tag")}
 
     def _follow_one(self, gen, conn, target, selected):
-        slots, changed = self._changed_slots(conn)
+        slots, changed, new_tags = self._changed_slots(conn)
         if not changed:
             return
         if selected:
@@ -916,6 +919,16 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                     if old and old != sid:
                         smc.set_location(old, "")
             for g in changed:
+                tagged = sm.spool_for_tag(spools, target.spoolman_tag_field, slots[g].get("tag"))
+                if tagged:   # the slot's tag names one spool. Only a newly read tag links it: a link made by hand
+                    # while the same tag stays in the slot is the user's choice, kept whatever else is re-read.
+                    if g in new_tags and bindings.get(g) != tagged["id"]:
+                        was = sm.slot_location(tagged.get("location"))
+                        bind(g, tagged["id"], bindings.get(g))
+                        bindings = {**{k: v for k, v in bindings.items() if v != tagged["id"] and k != g}, g: tagged["id"]}
+                        text = tr("S%d now uses the Spoolman spool %s %s") % (g + 1, tagged["vendor"], tagged["name"])
+                        self._notice(prefix + (tr("%s (moved from %s)") % (text, was) if was else text), gen)
+                    continue
                 bound = next((s for s in spools if s["id"] == bindings.get(g)), None)
                 taken = set(bindings.values()) | {s["id"] for s in spools if sm.on_other_printer(s.get("location"), others)}
                 score = sm.match_score(slots[g], bound) if bound else None
@@ -1534,6 +1547,24 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             return [], {}
         spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
         return spools, sm.bindings_from_locations(spools, target.name, target.others)
+
+    def cmd_remember_tag(self, spool_id, tag):
+        """Write a slot's RFID tag (the SKU the printer reports for it) into the spool's tag field in Spoolman, so the
+        next time that tag is read the slot links to this spool by itself. Only when a tag field is set in Settings."""
+        if not isinstance(spool_id, int) or isinstance(spool_id, bool) or spool_id <= 0:
+            raise ValueError(tr("no spool chosen"))
+        tag = " ".join(tag.split()) if isinstance(tag, str) else ""
+        if not tag or len(tag) > sm.TAG_MAX:
+            raise ValueError(tr("the slot has no tag to remember"))
+        _, _, target = self._ctx()
+        field = target.spoolman_tag_field if target else ""
+        if not field:
+            raise ValueError(tr("set a Spoolman tag field under Settings first"))
+        self._spoolman(target).remember_tag(spool_id, field, tag)
+        with self.lock:   # the page's list knows the tag at once; the next read brings Spoolman's own
+            self.spools = [{**sp, "extra": {**(sp.get("extra") or {}), field: tag}} if sp["id"] == spool_id else sp
+                           for sp in self.spools]
+        return {}
 
     def cmd_bind(self, slot, spool_id):
         """Link a spool to a slot: its Spoolman location becomes "<printer name> S<n>" (the printer is not written)."""
