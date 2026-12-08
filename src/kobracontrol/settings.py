@@ -50,7 +50,7 @@ DEFAULTS = {
 PER_PRINTER = {"host": "host", "printer_name": "name", "cloud_printer": "cloud"}   # setting -> printer entry field
 MAX_PRINTERS = 16
 MAX_ORIGINS = 4
-MAX_KNOWN = 256   # cloud printer ids remembered as offered; an account past this re-offers its oldest removed ones
+MAX_KNOWN = 512   # cloud printer ids remembered as offered; an account past this re-offers its oldest removed ones
 PORT_RANGE = (1024, 65535)
 REFRESH_RANGE = (10, 300)
 

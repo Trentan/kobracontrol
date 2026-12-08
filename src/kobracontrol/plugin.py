@@ -1423,24 +1423,15 @@ def presence_locations():
 
 
 def known_lan_host(svc=None, hints=None):
-    """The LAN address of the printer used until now, for settings.adopt_cloud: the printer preset's (hints:
-    preset_hints()), the address the user set, before one only found on the network (a DHCP lease can move); else the
-    one the tab found, the one remembered for that preset or the only one remembered; "" when none is known (the
-    printer in use is then left as it is)."""
+    """The address the user set for the printer used until now, for settings.adopt_cloud (which reads Settings' own
+    host itself): the printer preset's print host (hints: preset_hints(); the tab's target keeps the last read). An
+    address only found on the network (the search, the addresses remembered) is never saved as a fixed one: a DHCP
+    lease moves, and the one printer is found again each time. "" when the user set none: the printer in use is then
+    left as it is."""
     svc = svc if svc is not None else _service
     target = svc.target if svc is not None else None
-    located = target.host if target is not None and target.host and not cloud.printer_id(target.host) else ""
-    preset_host, preset_key = (hints or _last_hints)[:2]
-    if target is not None:
-        preset_host, preset_key = target.preset_host or preset_host, target.preset_key or preset_key
-    if preset_host:
-        return host_of(preset_host)
-    if located:
-        return located
-    addresses = getattr(svc, "addresses", None)
-    records = addresses.records() if addresses is not None else []
-    mine = addresses.get(preset_key) if addresses is not None and preset_key else None
-    return (mine or (records[0] if len(records) == 1 else {})).get("ip", "")
+    preset_host = (target.preset_host if target is not None else "") or (hints or _last_hints)[0]
+    return host_of(preset_host) if preset_host else ""
 
 
 def in_use():

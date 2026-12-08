@@ -75,6 +75,7 @@ class Adopt(unittest.TestCase):
         self.assertEqual([p["cloud"] for p in changes["printers"]], ["", "52074"])
         self.assertEqual(changes["cloud_known"], ["52074"])
         self.assertEqual(settings.adopt_cloud(st.effective(), [dict(K2, id="1" * 21)]), {})
+        self.assertGreaterEqual(settings.MAX_KNOWN, 512)   # review low 5: removed printers of a big account stay removed
         with mock.patch.object(settings, "clean_printers", return_value=None):
             self.assertEqual(settings.adopt_cloud(st.effective(), [S1]), {})
 
@@ -208,11 +209,21 @@ class PluginSide(test_wizard.Base):
             moved["use_printer"]({"item": {"id": "cloud:52074", "label": "Shop K2"}})
         self.assertEqual(main.call_args.args[:2], ("follow-selection", plugin.follow_selection))
 
-    def test_the_preset_address_wins_over_the_one_found_on_the_network(self):
-        """Review low 12: the address the user set is saved, not a DHCP lease the search found."""
-        svc = mock.Mock(target=mock.Mock(host="192.0.2.99", preset_host="", preset_key=""), addresses=None)
+    def test_only_a_set_address_is_saved_never_one_found_on_the_network(self):
+        """Review low 6: a located (DHCP) address saved as fixed loses the printer when its IP changes. Only the preset's
+        address counts (Settings' own is read by adopt_cloud); a printer only located stays the one printer, found
+        again each time, and the printer in use is left as it is."""
+        svc = mock.Mock(target=mock.Mock(host="192.0.2.99", preset_host="", preset_key="Kobra X"),
+                        addresses=mock.Mock(records=lambda: [{"ip": "192.0.2.98"}], get=lambda key: {"ip": "192.0.2.98"}))
         self.assertEqual(plugin.known_lan_host(svc, ("192.0.2.7", "Kobra X", "")), "192.0.2.7")
-        self.assertEqual(plugin.known_lan_host(svc, ("", "Kobra X", "")), "192.0.2.99")
+        self.assertEqual(plugin.known_lan_host(svc, ("", "Kobra X", "")), "")
+        self.register()
+        plugin.get_store().update({"cloud_enabled": True, "printer_name": "Garage"})
+        with mock.patch.object(plugin, "_service", svc), mock.patch.object(plugin, "_last_hints", ("", "Kobra X", "")), \
+                mock.patch.object(plugin, "on_main"):
+            self.assertTrue(plugin.adopt_cloud_printers([K2]))
+        cfg = plugin.get_store().effective()
+        self.assertEqual(([p["host"] for p in cfg["printers"]], settings.active(cfg), cfg["printer_name"]), ([""], None, "Garage"))
 
     def test_a_cloud_choice_while_the_cloud_is_off_is_left_alone(self):
         self.register()
