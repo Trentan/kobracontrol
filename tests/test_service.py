@@ -1648,7 +1648,8 @@ class RefusedInfoPort(unittest.TestCase):
         real = connection.Connection._backoff
 
         def backoff(conn, delay):   # record only this test's connection, not another service's background loop
-            if conn is self.svc.connections.get("127.0.0.1"):
+            svc = getattr(self, "svc", None)
+            if svc is not None and conn is svc.connections.get("127.0.0.1"):
                 self.delays.append(delay[0])
             return real(conn, delay)
         for patcher in (mock.patch.object(connection.Connection, "_backoff", backoff),
@@ -1658,6 +1659,18 @@ class RefusedInfoPort(unittest.TestCase):
         self.svc = service.Service(self.published.append, lambda m: None, cert_dir=tempfile.mkdtemp(), tls=lambda: None,
                                    http_port=self.port, mqtt_port=self.port, fetch=fetch, camera_factory=FakeCamera)
         self.addCleanup(self.svc.close)
+
+    def test_backoff_spy_before_the_service_is_assigned(self):
+        foreign = connection.Connection("127.0.0.1", lambda: None, log=lambda m: None)
+        self.addCleanup(foreign.stop)
+        foreign._retry.set()
+        delay = [0.05]
+        # The class-wide spy is already installed while Service's constructor is still running.
+        with mock.patch.dict(self.__dict__):
+            del self.svc
+            foreign._backoff(delay)
+        self.assertEqual(delay, [0.1])
+        self.assertEqual(self.delays, [])
 
     def test_backoff_spy_ignores_another_connection_at_the_same_address(self):
         own = connection.Connection("127.0.0.1", lambda: None, log=lambda m: None)
