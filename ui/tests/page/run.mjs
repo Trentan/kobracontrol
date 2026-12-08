@@ -2676,6 +2676,10 @@ test('anycubic cloud: the account printers are saved printers; Use and Add pick 
   eq(a.settings.printers.map(p => [p.name, p.cloud]), [['Bench Kobra', ''], ['Garage K2', '42'], ['Office K2', '77']], 'a removed account printer comes back with Add');
   eq(a.settings.active_printer, a.settings.printers[2].id, 'and is in use');
   await reply(a, {});
+  const configs = sent().filter(m => m.type === 'config').length;
+  await post({type: 'printers_changed'});
+  await until(() => sent().filter(m => m.type === 'config').length === configs + 1, 'printers saved by the plugin: the list is read again before any save');
+  await reply(last('config'), {});
   await tab('dash');
   const pick = byTest('printer-pick');
   assert(text(pick).includes('Garage K2') || text(pick).includes('Bench Kobra'), 'the header select: ' + text(pick));
@@ -2886,6 +2890,15 @@ test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the tick
   await click(byTest('cam-retry'));
   await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
   await until(() => __agora.calls.filter(c => c[0] === 'join').length === 3, 'joined a third time');
+  const hiddenAt = __agora.calls.filter(c => c[0] === 'leave').length;
+  Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => __agora.calls.filter(c => c[0] === 'leave').length === hiddenAt + 1, 'a hidden page leaves the channel, like the LAN lease');
+  Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});
+  document.dispatchEvent(new Event('visibilitychange'));
+  await until(() => cmds('cloud_camera').length === 4, 'shown again: a new ticket');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
+  await until(() => __agora.calls.filter(c => c[0] === 'join').length === 4, 'and joined again');
   const leaves = __agora.calls.filter(c => c[0] === 'leave').length;
   await click(byTest('camera'));
   await until(() => q('.cam-card .oui-camera[data-state="off"]'), 'off again');

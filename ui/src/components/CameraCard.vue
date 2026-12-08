@@ -68,11 +68,18 @@ const CLOUD_WHY: Record<CloudCamError, MessageKey> = {
 };
 const cloudMsg = computed(() => (cloudError.value ? t(CLOUD_WHY[cloudError.value], { error: cloudDetail.value }) : t('cam.cloud.connecting')));
 const cloudStart = () => { void cloudCam.start(); };
-const cloudStop = () => { void cloudCam.stop(); };
+let resume = false;   // left because the page was hidden: joined again when it shows
+const cloudStop = () => { resume = false; void cloudCam.stop(); };
 // Another printer, or this one off the cloud: whatever played is left.
 watch([onCloud, printerName], () => { if (cloudState.value !== 'off') cloudStop(); });
 watch(() => s.status?.cloud_video?.n, n => { const r = s.status?.cloud_video; if (n && r) cloudCam.report(r); });
 onBeforeUnmount(() => { if (cloudState.value !== 'off') cloudStop(); });
+// Like the LAN camera's lease: a hidden page or another tab leaves the channel, and coming back joins it again.
+const seen = computed(() => !s.hidden && s.tab === 'dash');
+watch(seen, now => {
+  if (!now && cloudState.value !== 'off') { resume = true; void cloudCam.stop(); }
+  else if (now && resume && onCloud.value) { resume = false; cloudStart(); }
+});
 // No ffmpeg: the camera can't run at all, so it shows as off with that one reason (the plugin does not start it).
 const off = computed(() => noFfmpeg.value || (link.value !== 'connected' && !s.camOn));
 // While a re-check runs the last answer stands; say it is being looked at again rather than only "missing".
