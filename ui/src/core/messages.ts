@@ -908,6 +908,16 @@ export const en = {
   'cam.cloud.network': "The camera connection was lost. Turn it on again.",
   'cam.cloud.expired': "The viewing session expired. Turn it on again.",
   'diag.webrtc': "Cloud camera support in this window",
+  'nav.fleet': "Printers",
+  'fleet.open': "Open",
+  'fleet.inUse': "In use",
+  'fleet.noPicture': "No camera picture",
+  'fleet.picture': "Camera picture of {name}",
+  'fleet.left': "{time} left",
+  'fleet.loading': "Reading printers…",
+  'fleet.noAnswer': "The printers didn’t answer in time; trying again.",
+  'fleet.summary': "Printers by state",
+  'fleet.live': "Live",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -1818,4 +1828,14 @@ export const ptBR: Record<MessageKey, string> = {
   'cam.cloud.network': "A conexão com a câmera caiu. Ligue de novo.",
   'cam.cloud.expired': "A sessão de visualização expirou. Ligue de novo.",
   'diag.webrtc': "Suporte à câmera pela nuvem nesta janela",
+  'nav.fleet': "Impressoras",
+  'fleet.open': "Abrir",
+  'fleet.inUse': "Em uso",
+  'fleet.noPicture': "Sem imagem da câmera",
+  'fleet.picture': "Imagem da câmera de {name}",
+  'fleet.left': "faltam {time}",
+  'fleet.loading': "Lendo as impressoras…",
+  'fleet.noAnswer': "As impressoras não responderam a tempo; tentando de novo.",
+  'fleet.summary': "Impressoras por estado",
+  'fleet.live': "Ao vivo",
 };

@@ -2688,7 +2688,7 @@ test('printers: none saved is one printer as before; the first add keeps it; hea
   await ready(VIEW());
   eq(byTest('printer-pick'), null, 'no saved printers: no select in the header');
   await tab('settings');
-  await click(q('[data-section="printers-h"], #oui-settings-nav [data-id="printers-h"]') || [...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await click(q('[data-section="printers-h"], #oui-settings-nav [data-id="printers-h"]') || [...qa('nav button, nav a')].find(b => text(b) === 'Printers' && !b.closest('[data-tab]')));
   await until(() => byTest('printer-add'), 'Printers page');
   assert(text(q('#printers-h')).includes('No saved printers'), 'empty state: ' + text(q('#printers-h')));
   await type(q('[data-test="printer-add"] input'), 'Desk');
@@ -2710,13 +2710,66 @@ test('printers: none saved is one printer as before; the first add keeps it; hea
   await reply(sw, {saved: true});
   await until(() => sent().filter(x => x.type === 'hello').length > helloes, 'the tab says hello again for the new printer');
 `);
+test('printers tab: every saved printer with state, file, temperatures and picture; actions ask as the Dashboard; Open switches; only with two', `
+  await ready(VIEW());
+  assert(!q('[data-tab="fleet"]'), 'no Printers tab with one printer');
+  const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''},
+    {id: 'c42', name: 'Garage K2', host: '', cloud: '42'}];
+  await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
+  await until(() => q('[data-tab="fleet"]'), 'the Printers tab with two or more');
+  eq(sent().filter(m => m.type === 'fleet').length, 0, 'nothing asked before the tab is looked at');
+  await tab('fleet');
+  await until(() => last('fleet'), 'the tab asks the plugin');
+  assert(last('fleet').camera === true, 'with pictures');
+  const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  const card = (o) => ({host: '', active: false, cloud: false, online: true, error: '', state: 'idle', filename: '', progress: null, left: null,
+    nozzle: {temp: 25, target: 0}, bed: {temp: 24, target: 0}, image: null, ...o});
+  await reply(last('fleet'), {printers: [
+    card({id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', active: true, state: 'printing', filename: 'benchy.gcode', progress: 42, left: 4320,
+      nozzle: {temp: 219.6, target: 220}, bed: {temp: 60, target: 60}, image: PIC}),
+    card({id: 'bb2', name: 'Desk', host: '192.168.1.60', online: false, error: 'timed out', state: 'offline', nozzle: null, bed: null}),
+    card({id: 'c42', name: 'Garage K2', cloud: true, state: 'paused', filename: 'cube.gcode', progress: 10, left: 600})]});
+  await until(() => qa('[data-test="fleet"] li').length === 3, 'one card per printer');
+  const a = q('[data-printer="aa1"]'), b = q('[data-printer="bb2"]'), c = q('[data-printer="c42"]');
+  eq(text(q('[data-test="fleet-state"]', a)), 'Printing', 'its state');
+  assert(text(a).includes('benchy.gcode') && text(a).includes('42') && text(a).includes('220 / 220 °C') && text(a).includes('60 / 60 °C'), 'file, progress, temperatures: ' + text(a));
+  assert(text(a).includes('left') && text(a).includes('192.168.1.50'), 'time left and address: ' + text(a));
+  eq(q('img', a)?.alt, 'Camera picture of Bench Kobra', 'the picture, named');
+  assert(q('[data-test="fleet-active"]', a) && !q('[data-test="fleet-active"]', b), 'In use on the printer in use');
+  eq(text(q('[data-test="fleet-state"]', b)), 'Offline', 'an offline printer says so');
+  assert(text(b).includes('No camera picture') && !q('img', b), 'no picture said in its place');
+  assert(text(c).includes('Anycubic Cloud') && q('[data-test="fleet-live"]', c) && !q('[data-test="fleet-live"]', a), 'a cloud card: its address and Live');
+  eq(qa('[data-test="fleet-summary"] li').map(text).sort(), ['1 Offline', '1 Paused', '1 Printing'], 'a count per state over the grid');
+  assert(!q('[data-test="fleet-pause"]', b) && !q('[data-test="fleet-stop"]', b), 'no print, no print actions');
+  assert(q('[data-test="fleet-resume"]', c) && !q('[data-test="fleet-pause"]', c), 'a paused print resumes');
+  await click(q('[data-test="fleet-pause"]', a));
+  eq([last('fleet').printer, last('fleet').action], ['aa1', 'pause'], 'Pause on a LAN printer, no question');
+  await reply(last('fleet'), {id: 'aa1', action: 'pause'});
+  const before = sent().filter(m => m.type === 'fleet' && m.action).length;
+  await click(q('[data-test="fleet-resume"]', c));
+  await until(dialogOpen, 'Resume over the cloud asks first');
+  assert(dialogText().includes('Garage K2'), 'the question names the printer: ' + dialogText());
+  eq(sent().filter(m => m.type === 'fleet' && m.action).length, before, 'nothing sent before the answer');
+  await no();
+  await click(q('[data-test="fleet-stop"]', a));
+  assert(dialogText().includes('Bench Kobra'), 'Stop asks first: ' + dialogText());
+  await yes();
+  eq([last('fleet').printer, last('fleet').action], ['aa1', 'stop'], 'stopped after yes');
+  await click(q('[data-test="fleet-open"]', b));
+  const m = last('save_settings');
+  eq(m.settings.active_printer, 'bb2', 'Open makes it the printer in use');
+  await until(() => q('[data-tab="dash"][aria-selected="true"]'), 'and shows its Dashboard');
+  await until(() => last('fleet')?.hidden === true, 'leaving the tab lets go of its printers');
+  await post(CONFIG({settings: {...SETTINGS, printers: L.slice(0, 1), active_printer: 'aa1'}}));
+  await until(() => !q('[data-tab="fleet"]'), 'the tab goes with the second printer');
+`);
 test('printers: edit name and address (errors inline), a cloud printer keeps its cloud id, remove with a confirm, quick adds skip saved ones', `
   const L = [{id: 'aa1', name: 'Bench Kobra', host: '192.168.1.50', cloud: ''}, {id: 'bb2', name: 'Desk', host: '192.168.1.60', cloud: ''},
     {id: 'cc3', name: 'Garage', host: '', cloud: '42'}];
   await ready(VIEW());
   await post(CONFIG({settings: {...SETTINGS, printers: L, active_printer: 'aa1'}}));
   await tab('settings');
-  await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers'));
+  await click([...qa('nav button, nav a')].find(b => text(b) === 'Printers' && !b.closest('[data-tab]')));
   await until(() => qa('[data-test="printers"] li').length === 3, 'three rows');
   const saves = () => sent().filter(x => x.type === 'save_settings').length;
   await click(qa('[data-test="printer-edit"]')[1]);

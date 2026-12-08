@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { OuiAppBar, OuiPrinterSelect, OuiStatus, OuiToastHost, type OuiState } from '@orca-plugins/ui-foundation/src/components';
-import { dashboard, files, settings, spool } from '@orca-plugins/ui-foundation/src/icons';
+import { dashboard, files, printer, settings, spool } from '@orca-plugins/ui-foundation/src/icons';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import PageMessages from './components/PageMessages.vue';
 import Dashboard from './components/Dashboard.vue';
 import StockView from './components/StockView.vue';
 import FilesView from './components/FilesView.vue';
+import FleetView from './components/FleetView.vue';
 import SettingsView from './components/SettingsView.vue';
 import { s, start, link, stockVisible, type Link } from './app/store';
 import { installSettings } from './app/settings';
-import { activeId, printerChoices, usePrinter } from './app/printers';
+import { activeId, printerChoices, printers, usePrinter } from './app/printers';
 import { t } from './core/i18n';
 
 const stop = start();
@@ -22,10 +23,13 @@ onBeforeUnmount(stop);
 const STATE: Record<Link, OuiState> = { connecting: 'connecting', connected: 'ok', offline: 'offline', noCertificate: 'warn', noTarget: 'idle' };
 const tabs = computed(() => [
   { value: 'dash', icon: dashboard, label: t('nav.dash') },
+  // The Printers tab, a print-farm view of every saved printer (LAN and cloud alike): only with two or more.
+  ...(printers.value.length > 1 ? [{ value: 'fleet', icon: printer, label: t('nav.fleet') }] : []),
   { value: 'stock', icon: spool, label: t('nav.stock'), count: stockVisible.value ? s.stock!.stock.rows.length : undefined },
   { value: 'files', icon: files, label: t('nav.files') },
   { value: 'settings', icon: settings, label: t('nav.settings') },
 ]);
+watch(() => printers.value.length, n => { if (n < 2 && s.tab === 'fleet') s.tab = 'dash'; });
 </script>
 
 <template>
@@ -44,6 +48,8 @@ const tabs = computed(() => [
   <!-- One main landmark; each view inside it is the tab panel of its tab: page header, the page's messages, content. -->
   <main class="kc-main">
     <div v-show="s.tab === 'dash'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-dash" data-view="dash"><Dashboard /></div>
+    <!-- The Printers tab asks the plugin only while it is open. -->
+    <div v-if="printers.length > 1" v-show="s.tab === 'fleet'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-fleet" data-view="fleet"><FleetView /></div>
     <div v-show="s.tab === 'stock'" class="oui-page" role="tabpanel" aria-labelledby="oui-tab-stock" data-view="stock"><StockView /></div>
     <!-- Files is there while its tab is open: the printer is asked for its files when the tab is opened. -->
     <div v-show="s.tab === 'files'" class="oui-page kc-files" role="tabpanel" aria-labelledby="oui-tab-files" data-view="files"><FilesView v-if="s.tab === 'files'" /></div>

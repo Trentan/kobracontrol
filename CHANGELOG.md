@@ -7,6 +7,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Added
 
 - **The setup guide asks how to reach the printer: the local network (LAN mode) or Anycubic Cloud.** For the cloud it turns Anycubic Cloud on, signs in with Anycubic Slicer Next's sign-in (or a pasted token) and lists your account's printers next to the ones on your network. The guide opens once more for everyone.
+- **A Printers tab shows every saved printer at once.** With two or more saved printers, LAN and Anycubic Cloud alike, a Printers tab lists each one with its state, the file it prints, progress and time left, nozzle and bed temperatures and a picture. A bar counts printers by state, the ones that need a look come first, and from five printers on the cards get smaller. Pause, Resume and Stop work on each card and ask first as on the Dashboard; Open makes a printer the one in use and shows its Dashboard. A LAN printer's picture is one camera frame every few seconds (ffmpeg, two printers at a time). A cloud printer shows its job's picture when Anycubic Cloud has one, and Live opens its camera on the Dashboard. The printers are only asked while the tab is open; LAN printers opened for it are let go when you leave it.
 
 ### Changed
 

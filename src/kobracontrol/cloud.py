@@ -514,13 +514,18 @@ class Account:
         `head_tools_model`, firmware (hass-anycubic_cloud's printer_info endpoint; S1 fixture there)."""
         return _obj(self.call("GET", "/v2/printer/info?id=%d" % int(pid)).get("data"))
 
+    def active_projects(self):
+        """{printer id: its newest job that has not ended}, every printer of the account from one call."""
+        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
+        out = {}
+        for p in data if isinstance(data, list) else []:
+            if isinstance(p, dict) and _int(p.get("print_status")) in ACTIVE:
+                out.setdefault(str(p.get("printer_id")), p)
+        return out
+
     def active_project(self, pid):
         """The newest job on this printer that has not ended, None when there is none."""
-        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
-        for p in data if isinstance(data, list) else []:
-            if isinstance(p, dict) and str(p.get("printer_id")) == str(pid) and _int(p.get("print_status")) in ACTIVE:
-                return p
-        return None
+        return self.active_projects().get(str(pid))
 
     def upload(self, name, source, size, progress=None, cancelled=None):
         """The G-code into the account's cloud storage, unchanged -> its file id. Lock, PUT to the presigned URL,

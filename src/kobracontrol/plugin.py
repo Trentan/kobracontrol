@@ -20,6 +20,7 @@ import bridge
 import certs
 import cloud
 import diagnostics
+import fleet
 import gcode_check
 import guide
 import i18n
@@ -1410,6 +1411,17 @@ def printer_summaries():
     return out
 
 
+_fleet = None   # fleet.Fleet of the running service: the Printers tab
+
+
+def printers_fleet(svc):
+    """The Printers tab's fleet.Fleet, made for this service (a new service gets a new one)."""
+    global _fleet
+    if _fleet is None or _fleet.svc is not svc:
+        _fleet = fleet.Fleet(svc, log)
+    return _fleet
+
+
 def presence_locations():
     """Spooler's map of address -> Spoolman link name (presence "locations"): every saved LAN printer, else the one
     printer in use when it has an address."""
@@ -1697,7 +1709,7 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.22.5"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.23.0"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
@@ -1936,6 +1948,8 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.touch(camera=data.get("camera"), stock=data.get("stock") is True, mse=data.get("mse") is True,
                           page="device" if browser else "tab",
                           hidden=data.get("hidden") is True)
+            elif kind == "fleet":   # the Printers tab: every saved printer at once, asked while it shows
+                self._fleet(svc, data, browser)
             elif kind == "frame_ack":
                 svc.ack_frame()
             elif kind == "video_ack":   # the page took one fragment of the built-in player's stream
@@ -2024,6 +2038,31 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 self._post({"type": "reply", "id": data.get("id"), "result": result})
         except Exception as e:
             self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
+
+    def _fleet(self, svc, data, browser):
+        """The Printers tab's ask: hidden lets go of the LAN printers held for it; action (pause, resume, stop) runs on
+        the saved printer `printer`; otherwise the cards of every saved printer. Answered from a thread of its own."""
+        tab = printers_fleet(svc)
+        rows = printer_summaries()
+        if not browser:
+            for r in rows:   # saved printers were asked about when saved; one refused since is not asked again here
+                grant_on_ui_thread(svc, r["host"])
+
+        def job():
+            try:
+                if data.get("hidden") is True:
+                    tab.let_go()
+                    result = {}
+                elif data.get("action") is not None:
+                    log("fleet: %s on %s" % (data.get("action"), data.get("printer")))
+                    result = tab.act(rows, str(data.get("printer") or ""), data.get("action"))
+                else:
+                    result = {"printers": tab.summary(rows, data.get("camera") is not False)}
+                self._post({"type": "reply", "id": data.get("id"), "result": result})
+            except Exception as e:
+                log("fleet failed: %r" % (e,))
+                self._post({"type": "reply", "id": data.get("id"), "error": str(e)})
+        threading.Thread(target=job, name="kobracontrol-fleet-ask", daemon=True).start()
 
     def _slot_matches(self, svc, kind, data, presets, label, users, own=()):
         """Worker thread (reads files): answer the page with every ready slot's preset match, after a Change."""

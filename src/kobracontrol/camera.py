@@ -64,6 +64,38 @@ def find_ffmpeg(setting=""):
     return next((c for c in candidates if c and os.path.isfile(c) and os.access(c, os.X_OK)), None)
 
 
+SNAPSHOT_S = 8.0   # s one picture may take: ffmpeg is killed after that
+
+
+def snapshot(url, ffmpeg, timeout=SNAPSHOT_S, popen=subprocess.Popen):
+    """One JPEG from the stream (ffmpeg stops after the first frame), or None. Pipes as Camera._session makes them."""
+    cmd = argv(url, ffmpeg)
+    cmd[-1:-1] = ["-frames:v", "1"]
+    out_r, out_w = os.pipe()
+    try:
+        proc = popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=subprocess.DEVNULL)
+    except OSError:
+        os.close(out_r)
+        return None
+    finally:
+        os.close(out_w)
+    killer = threading.Timer(timeout, Camera._kill, (proc,))
+    killer.daemon = True
+    killer.start()
+    data = b""
+    try:
+        for chunk in iter(lambda: os.read(out_r, 65536), b""):
+            data += chunk
+            if len(data) > MAX_FRAME:
+                break
+    finally:
+        killer.cancel()
+        os.close(out_r)
+        Camera._kill(proc)
+    frames = FrameSplitter().feed(data)
+    return frames[0] if frames else None
+
+
 class FrameSplitter:
     """Cuts a byte stream into JPEGs at SOI/EOI markers; bytes before the first SOI are dropped."""
 

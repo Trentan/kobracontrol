@@ -407,4 +407,5 @@ TEXT = {
     "The printers in LAN mode on this network and, when signed in, your Anycubic account's printers are listed. Pick yours, or type its address.": "Die Drucker im LAN-Modus in diesem Netzwerk und, wenn angemeldet, die Drucker Ihres Anycubic-Kontos werden aufgelistet. Wählen Sie Ihren aus oder geben Sie seine Adresse ein.",
     "Token (optional)": "Token (optional)",
     'Anycubic Cloud sent no camera channel for this printer': 'Die Anycubic Cloud hat keinen Kamerakanal für diesen Drucker gesendet',
+    'that printer is not in Settings > Printers': 'dieser Drucker ist nicht unter Einstellungen > Drucker',
 }
