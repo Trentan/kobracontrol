@@ -179,35 +179,45 @@ def new_id(printers):
             return pid
 
 
+def _cloud_id(value):
+    """A cloud printer id as clean_printers keeps it, else ""."""
+    text = str(value or "")
+    return text if text.isdigit() and len(text) <= 20 else ""
+
+
 def adopt_cloud(cfg, found, lan_host=""):
     """The changes that put the signed-in account's printers (found: [{id, name, model}], cmd_cloud_printers) into
     Settings > Printers, each once: one the user removed since is not added again (cloud_known). With no saved printers
-    yet, the printer used until now comes first and stays in use: its name (the Spoolman links), its address (host, else
-    lan_host, the LAN printer the tab found) and the cloud printer chosen before 0.28 (cloud_printer, which moves into
-    it). {} when nothing changes."""
+    yet and a LAN address known (host, else lan_host: the printer the tab found, the preset's or a remembered one), the
+    printer used until now comes first and stays in use, with its name (the Spoolman links), that address and the cloud
+    printer chosen before 0.28 (cloud_printer, which moves into it): with the cloud off it is still reached over the LAN.
+    Without an address, the printer in use is left as it is (the one printer of host, printer_name and cloud_printer).
+    {} when nothing changes, or when the list would not be valid (nothing is ever dropped)."""
     known = list(cfg.get("cloud_known") or ())
-    fresh = [p for p in found if p.get("id") and str(p["id"]).isdigit() and str(p["id"]) not in known]
-    printers, active_id = list(cfg.get("printers") or ()), cfg.get("active_printer") or ""
-    changes = {}
-    if not printers:
-        host, cloud_id = cfg.get("host") or lan_host, cfg.get("cloud_printer") or ""
-        if host or cloud_id or fresh:
-            changes["cloud_printer"] = ""
-        if host or cloud_id:
-            first = {"id": new_id(printers), "name": printer_label(cfg.get("printer_name")), "host": host, "cloud": cloud_id}
-            printers, active_id = [first], first["id"]
-    for p in fresh:
-        pid = str(p["id"])
+    fresh, seen = [], set(known)
+    for p in found:
+        pid = _cloud_id(p.get("id"))
+        if pid and pid not in seen:
+            seen.add(pid)
+            fresh.append((pid, p))
+    saved, active_id = list(cfg.get("printers") or ()), cfg.get("active_printer") or ""
+    printers, changes = list(saved), {}
+    host = cfg.get("host") or lan_host
+    if not printers and host:
+        first = {"id": new_id(printers), "name": printer_label(cfg.get("printer_name")), "host": host,
+                 "cloud": _cloud_id(cfg.get("cloud_printer"))}
+        printers, active_id, changes["cloud_printer"] = [first], first["id"], ""
+    for pid, p in fresh:
         if not any(q["cloud"] == pid for q in printers) and len(printers) < MAX_PRINTERS:
             name = str(p.get("name") or p.get("model") or "").strip() or DEFAULT_PRINTER_NAME
             printers.append({"id": new_id(printers), "name": name, "host": "", "cloud": pid})
     cleaned = clean_printers(printers)
-    if not fresh and cleaned == list(cfg.get("printers") or ()):
+    if cleaned is None or (not fresh and cleaned == saved):
         return {}
-    if not any(p["id"] == active_id for p in cleaned or ()):
+    if active_id and not any(p["id"] == active_id for p in cleaned):
         active_id = cleaned[0]["id"] if cleaned else ""
-    changes.update({"printers": cleaned or [], "active_printer": active_id,
-                    "cloud_known": (known + [str(p["id"]) for p in fresh])[-MAX_KNOWN:]})
+    changes.update({"printers": cleaned, "active_printer": active_id,
+                    "cloud_known": (known + [pid for pid, _ in fresh])[-MAX_KNOWN:]})
     return changes
 
 

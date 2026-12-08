@@ -4,7 +4,7 @@ import { t } from '../core/i18n';
 import type { SavedPrinter } from '../core/printers';
 import { message } from '../core/tracker';
 import { config } from './settings';
-import { hello, s, tracker } from './store';
+import { hello, onPrintersChanged, s, tracker } from './store';
 
 // The saved printers (Settings > Printers) and the one in use. Every change is saved at once; the tab then says hello
 // again, so the dashboard, the camera, the slots and the controls are the new printer's.
@@ -42,6 +42,8 @@ export async function reloadPrinters(): Promise<void> {
   }
   if (activeId.value !== was) void hello();
 }
+
+onPrintersChanged(() => void reloadPrinters());
 
 /** The header's and Settings' "Use": this printer from now on (remembered). */
 export function usePrinter(id: string): void {

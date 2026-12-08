@@ -1422,35 +1422,74 @@ def presence_locations():
     return [{"host": host, "name": settings.printer_label(cfg["printer_name"])}] if host else []
 
 
+def known_lan_host(svc=None, hints=None):
+    """The LAN address of the printer used until now, for settings.adopt_cloud: the one the tab found, else the printer
+    preset's (hints: preset_hints()), else the one remembered for that preset or the only one remembered; "" when none
+    is known (the printer in use is then left as it is)."""
+    svc = svc if svc is not None else _service
+    target = svc.target if svc is not None else None
+    if target is not None and target.host and not cloud.printer_id(target.host):
+        return target.host
+    preset_host, preset_key = (hints or _last_hints)[:2]
+    if target is not None:
+        preset_host, preset_key = target.preset_host or preset_host, target.preset_key or preset_key
+    if preset_host:
+        return host_of(preset_host)
+    addresses = getattr(svc, "addresses", None)
+    records = addresses.records() if addresses is not None else []
+    mine = addresses.get(preset_key) if addresses is not None and preset_key else None
+    return (mine or (records[0] if len(records) == 1 else {})).get("ip", "")
+
+
+def in_use():
+    """The address the tab drives now as Settings choose it (_target): the saved printer's, else Settings' own."""
+    return selected_host() or host_of(get_store().effective().get("host"))
+
+
+def printers_changed(svc, moved):
+    """The saved printers changed off the page (adopt_cloud_printers, the setup guide): the open pages read their
+    config again, so a later save never sends the old list back; when the printer in use moved, the tab and the
+    printer agents follow it (on the UI thread)."""
+    if svc is None:
+        return
+    if moved:
+        svc.set_target(_target(_last_hints), retry=True)
+        on_main("follow-selection", follow_selection, None)
+    try:
+        svc.publish({"type": "printers_changed"})
+    except Exception as e:
+        log("printer list not sent to the page (%s)" % e)
+
+
 def adopt_cloud_printers(found):
     """Any thread (a cloud command): the signed-in account's printers join Settings > Printers, each once (settings.
     adopt_cloud), so the printer select switches between LAN and cloud printers alike. With none saved yet, the printer
-    used until now is kept first and stays in use; when the printer in use changed, the tab follows it. True when the
-    list changed (the page reads its config again)."""
+    used until now is kept first and stays in use. True when the list changed."""
     store, svc = get_store(), _service
-    target = svc.target if svc is not None else None
-    lan = target.host if target is not None and target.host and not cloud.printer_id(target.host) else ""
+    lan = known_lan_host(svc)
     with store.lock:
-        before = store.effective()
+        before, was = store.effective(), in_use()
         changes = settings.adopt_cloud(before, found, lan)
         if not changes:
             return False
         after = store.update(changes)
     log("kobracontrol: %d Anycubic Cloud printer(s) added to Settings > Printers" % (
         len(after["printers"]) - len(before["printers"])))
-    if svc is not None and after["active_printer"] != before["active_printer"]:
-        svc.set_target(_target(_last_hints))
+    printers_changed(svc, in_use() != was)
     return True
 
 
-def migrate_cloud_printer():
+def migrate_cloud_printer(hints=None):
     """Before 0.28 Settings > Anycubic Cloud chose one cloud printer (cloud_printer) apart from Settings > Printers.
-    While the cloud is on and nothing is saved yet, that choice becomes the one saved printer, with the name and address
-    it had: what the tab drives stays the same, and the account's other printers join it once the cloud lists them."""
+    While the cloud is on and nothing is saved yet, that choice becomes the one saved printer, with the name it had and
+    the LAN address of the printer used until now (known_lan_host), so turning the cloud off still reaches that one over
+    the LAN. Without a known address the old choice stays as it is (settings.adopt_cloud)."""
     store = get_store()
     cfg = store.effective()
     if cfg["cloud_enabled"] and cfg["cloud_printer"] and not cfg["printers"]:
-        store.update(settings.adopt_cloud(cfg, []))
+        changes = settings.adopt_cloud(cfg, [], known_lan_host(hints=hints))
+        if changes:
+            store.update(changes)
 
 
 def cloud_hosts():
@@ -1715,7 +1754,7 @@ def _guide_host():
 
 def guide_actions():
     return guide.actions(get_store(), check=_check_rows, account=service(), current=_guide_host,
-                         on_saved=lambda: service().set_target(_target(_last_hints), retry=True),
+                         on_saved=lambda: printers_changed(service(), True),
                          on_cloud=lambda: sync_cloud(service()))
 
 
@@ -1876,8 +1915,9 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 self._requirements(svc, self._post_config(browser), browser=browser)
             elif kind == "hello":
                 sync_language()
-                migrate_cloud_printer()
-                target = _target()
+                hints = ui_preset_hints()
+                migrate_cloud_printer(hints)
+                target = _target(hints)
                 grant_on_ui_thread(svc, target.preset_host)
                 grant_on_ui_thread(svc, target.override)   # the address typed in Settings
                 try:

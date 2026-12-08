@@ -47,6 +47,37 @@ class Adopt(unittest.TestCase):
         added = settings.adopt_cloud(st.effective(), [K2, S1])
         self.assertEqual([p["cloud"] for p in added["printers"]], ["60001"])
 
+    def test_without_a_lan_address_the_printer_in_use_is_left_as_it_is(self):
+        """Review high 1: a printer not located yet (no address) must not hand the tab to a cloud printer and drop the
+        one printer's name; the account's printers are still saved, for the select."""
+        cfg = dict(settings.DEFAULTS, printer_name="Garage")
+        changes = settings.adopt_cloud(cfg, [K2])
+        self.assertEqual([p["cloud"] for p in changes["printers"]], ["52074"])
+        self.assertEqual(changes["active_printer"], "")
+        self.assertNotIn("cloud_printer", changes)
+        st = settings.Store()
+        st.update(dict(printer_name="Garage", **changes))
+        self.assertEqual((settings.active(st.effective()), st.effective()["printer_name"]), (None, "Garage"))
+
+    def test_an_old_cloud_choice_without_a_lan_address_is_not_migrated(self):
+        """Review high 3: with no LAN address the old choice stays cloud_printer, so turning the cloud off still
+        reaches the preset's LAN printer."""
+        cfg = dict(settings.DEFAULTS, cloud_enabled=True, cloud_printer="52074")
+        self.assertEqual(settings.adopt_cloud(cfg, []), {})
+        changes = settings.adopt_cloud(cfg, [K2])
+        self.assertEqual((changes["active_printer"], "cloud_printer" in changes), ("", False))
+
+    def test_an_id_the_list_refuses_never_drops_the_saved_printers(self):
+        """Review high 2: a 21-digit cloud id made clean_printers refuse the list and the saved printers were wiped."""
+        st = settings.Store()
+        st.update({"printers": [{"id": "a", "name": "Shop", "host": "192.0.2.5", "cloud": ""}], "active_printer": "a"})
+        changes = settings.adopt_cloud(st.effective(), [dict(K2, id="1" * 21), K2])
+        self.assertEqual([p["cloud"] for p in changes["printers"]], ["", "52074"])
+        self.assertEqual(changes["cloud_known"], ["52074"])
+        self.assertEqual(settings.adopt_cloud(st.effective(), [dict(K2, id="1" * 21)]), {})
+        with mock.patch.object(settings, "clean_printers", return_value=None):
+            self.assertEqual(settings.adopt_cloud(st.effective(), [S1]), {})
+
     def test_nothing_known_and_nothing_found_changes_nothing(self):
         self.assertEqual(settings.adopt_cloud(dict(settings.DEFAULTS), []), {})
         self.assertEqual(settings.invalid({"cloud_known": ["1", "x"]}), [])
@@ -125,12 +156,48 @@ class Guide(unittest.TestCase):
 class PluginSide(test_wizard.Base):
     def test_an_old_cloud_printer_choice_is_migrated_on_hello(self):
         self.register()
-        plugin.get_store().update({"cloud_enabled": True, "cloud_printer": "52074", "printer_name": "Garage"})
+        plugin.get_store().update({"cloud_enabled": True, "cloud_printer": "52074", "printer_name": "Garage",
+                                   "host": "192.0.2.5"})
         plugin.migrate_cloud_printer()
         cfg = plugin.get_store().effective()
         self.assertEqual([(p["name"], p["cloud"]) for p in cfg["printers"]], [("Garage", "52074")])
         self.assertEqual((cfg["cloud_printer"], plugin.get_store().raw()["cloud_printer"]), ("52074", ""))
         self.assertEqual(plugin.selected_host(), "cloud:52074")
+
+    def test_the_migrated_printer_keeps_the_preset_lan_address_for_the_cloud_off(self):
+        """Review high 3: the old choice gets the preset's LAN address, so with the cloud off it is reached over the LAN."""
+        self.register()
+        plugin.get_store().update({"cloud_enabled": True, "cloud_printer": "52074", "printer_name": "Garage"})
+        plugin.migrate_cloud_printer(("192.0.2.7", "Kobra X", ""))
+        self.assertEqual([(p["host"], p["cloud"]) for p in plugin.get_store().effective()["printers"]], [("192.0.2.7", "52074")])
+        self.assertEqual(plugin.selected_host(), "cloud:52074")
+        plugin.get_store().update({"cloud_enabled": False})
+        self.assertEqual(plugin.selected_host(), "192.0.2.7")
+
+    def test_without_a_known_address_the_old_choice_still_falls_back_to_the_preset(self):
+        self.register()
+        plugin.get_store().update({"cloud_enabled": True, "cloud_printer": "52074"})
+        with mock.patch.object(plugin, "_last_hints", ("", "", "")), mock.patch.object(plugin, "_service", None):
+            plugin.migrate_cloud_printer(("", "", ""))
+        self.assertEqual(plugin.get_store().effective()["printers"], [])
+        plugin.get_store().update({"cloud_enabled": False})
+        self.assertEqual(plugin.selected_host(), "")   # the preset's own printer, as before 0.28
+
+    def test_adopting_tells_the_pages_and_moves_the_agents_when_the_printer_in_use_moved(self):
+        """Review mediums: the open page reads the list again (a stale save would delete the adopted printers) and
+        the printer agents follow a new printer in use."""
+        self.register()
+        svc = mock.Mock(target=None, addresses=None)
+        plugin.get_store().update({"cloud_enabled": True, "host": "192.0.2.5"})
+        with mock.patch.object(plugin, "_service", svc), mock.patch.object(plugin, "on_main") as main:
+            self.assertTrue(plugin.adopt_cloud_printers([K2]))
+        svc.publish.assert_called_with({"type": "printers_changed"})
+        main.assert_not_called()   # still the same printer (now saved, first)
+        plugin.get_store().update({"printers": [], "active_printer": "", "host": "", "cloud_known": []})
+        moved = guide.actions(plugin.get_store(), search=lambda: [], on_saved=lambda: plugin.printers_changed(svc, True))
+        with mock.patch.object(plugin, "on_main") as main:
+            moved["use_printer"]({"item": {"id": "cloud:52074", "label": "Shop K2"}})
+        self.assertEqual(main.call_args.args[:2], ("follow-selection", plugin.follow_selection))
 
     def test_a_cloud_choice_while_the_cloud_is_off_is_left_alone(self):
         self.register()
@@ -142,11 +209,13 @@ class PluginSide(test_wizard.Base):
         self.register()
         plugin.get_store().update({"cloud_enabled": True})
         with mock.patch.object(plugin, "_service", None):
+            plugin.get_store().update({"host": "192.0.2.5"})
             self.assertTrue(plugin.adopt_cloud_printers([K2, S1]))
             self.assertFalse(plugin.adopt_cloud_printers([K2, S1]))
             rows = plugin.printer_summaries()
         self.assertEqual([(r["name"], r["host"], r["active"], r["connected"]) for r in rows],
-                         [("Shop K2", "cloud:52074", True, False), ("Anycubic Kobra S1", "cloud:60001", False, False)])
+                         [("Anycubic Kobra X", "192.0.2.5", True, False), ("Shop K2", "cloud:52074", False, False),
+                          ("Anycubic Kobra S1", "cloud:60001", False, False)])
 
 
 if __name__ == "__main__":
