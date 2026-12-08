@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-08
+
 ### Fixed
 
 - **Kobra Control no longer fights Anycubic Slicer Next or the phone app over the cloud session.** With another Anycubic app signed in to the same account, each sign-in ends the other's session. Kobra Control used to renew its session every time, which logged the other app out again and again. It now renews at most 3 times an hour. After that it stops, and Settings > Anycubic Cloud says the sign-in expired until you sign in again.
