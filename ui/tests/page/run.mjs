@@ -2797,6 +2797,8 @@ test('printers tab: every saved printer with state, file, temperatures and pictu
   eq(q('img', a)?.alt, 'Camera picture of Bench Kobra', 'the picture, named');
   assert(q('[data-test="fleet-active"]', a) && !q('[data-test="fleet-active"]', b), 'In use on the printer in use');
   eq(text(q('[data-test="fleet-state"]', b)), 'Offline', 'an offline printer says so');
+  assert(text(b).includes('timed out'), 'and why: ' + text(b));
+  assert(!text(a).includes('Error'), 'no error on a printer that is fine');
   assert(text(b).includes('No camera picture') && !q('img', b), 'no picture said in its place');
   assert(text(c).includes('Anycubic Cloud') && q('[data-test="fleet-live"]', c) && !q('[data-test="fleet-live"]', a), 'a cloud card: its address and Live');
   const asked = sent().filter(m => m.type === 'fleet').length;

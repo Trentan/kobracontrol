@@ -93,6 +93,19 @@ class Basics(unittest.TestCase):
         self.assertEqual(password, base64.b64encode(b"E" * 256).decode())
         self.assertEqual(username, "user|pcf|a@b.c|" + md5((client_id + password + client_id).encode()).hexdigest())
 
+    def test_each_printer_has_its_own_mqtt_client_id(self):
+        # one client id for every printer of the account: the broker dropped one session each time another connected
+        account = cloud.Account(os.path.join(tempfile.mkdtemp(), "cloud.json"), http=FakeApi())
+        self.addCleanup(shutil.rmtree, os.path.dirname(account.store.path))
+        account.sign_in(ACCESS)
+        with mock.patch.object(cloud, "rsa_encrypt", lambda m: b"E" * 256):
+            (a, ida), (_, idb), (_, ida2) = (account.mqtt_credentials({"id": i, "key": "k"}) for i in (1, 2, 1))
+        self.assertNotEqual(ida, idb, "two printers, two sessions")
+        self.assertEqual(ida, ida2, "the same printer keeps its id across reconnects")
+        self.assertRegex(ida, r"^pcf_[0-9a-f]{32}$", "the shape Anycubic Slicer Next's id has")
+        md5 = __import__("hashlib").md5
+        self.assertEqual(a.username.rsplit("|", 1)[1], md5((ida + a.password + ida).encode()).hexdigest(), "signed with that id")
+
     def test_broker_key_parses(self):
         n, e = cloud.rsa_public_key(cloud.BROKER_KEY)
         self.assertEqual((n.bit_length(), e), (2048, 65537))
@@ -210,6 +223,63 @@ class AccountTests(unittest.TestCase):
             t.join(5)
         self.assertEqual(out, [1] * 5)
         self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1, "one renewal for all")
+
+    def test_renewals_stop_when_another_app_keeps_taking_the_session(self):
+        # Anycubic Slicer Next or the phone app signed in to the same account: each sign-in rotates the other's session.
+        # Renewing every time would log that app out again and again; after RENEW_LIMIT tries in RENEW_WINDOW, stop.
+        now = [1000.0]
+        self.account.clock = lambda: now[0]
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "Login information has expired."}
+        logins = lambda: self.api.paths().count("/v3/public/loginWithAccessToken")  # noqa: E731
+        before = logins()
+        for _ in range(cloud.RENEW_LIMIT + 3):
+            with self.assertRaises(cloud.CloudError):
+                self.account.printers()
+            now[0] += 60
+        self.assertEqual(logins() - before, cloud.RENEW_LIMIT, "no more renewals than the cap")
+        self.assertTrue(self.account.expired, "the page says the session ended")
+        with self.assertRaises(cloud.CloudError) as e:
+            self.account.printers()
+        self.assertIn("ended this session", str(e.exception))
+        self.account.sign_in(ACCESS)   # the user signs in again: renewals start over
+        self.assertFalse(self.account.expired)
+        with self.assertRaises(cloud.CloudError):
+            self.account.printers()
+        self.assertEqual(logins() - before, cloud.RENEW_LIMIT + 2, "the sign-in and one renewal")
+
+    def test_renewals_that_never_reached_the_cloud_are_not_counted(self):
+        self.account.clock = lambda: 1000.0
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "expired"}
+        http = self.account.http
+        def offline(method, host, path, *a, **k):
+            if path.endswith("/v3/public/loginWithAccessToken"):
+                raise cloud.CloudError("Anycubic Cloud not reachable (timed out)", code="unreachable")
+            return http(method, host, path, *a, **k)
+        self.account.http = offline
+        for _ in range(cloud.RENEW_LIMIT + 2):
+            with self.assertRaises(cloud.CloudError):
+                self.account.printers()
+        self.account.http = http
+        logins = self.api.paths().count("/v3/public/loginWithAccessToken")
+        with self.assertRaises(cloud.CloudError):
+            self.account.printers()
+        self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1, "Anycubic back: renewed")
+
+    def test_renewals_spread_over_time_are_not_capped(self):
+        now = [1000.0]
+        self.account.clock = lambda: now[0]
+        state = {"rotated": False}
+        def printers(body):
+            if state["rotated"]:
+                state["rotated"] = False
+                return {"code": 10001, "msg": "expired"}
+            return {"code": 1, "data": self.api.printers}
+        self.api.answers["/work/printer/getPrinters"] = printers
+        for _ in range(cloud.RENEW_LIMIT * 2):
+            state["rotated"] = True
+            self.assertEqual(len(self.account.printers()), 1)
+            now[0] += cloud.RENEW_WINDOW / cloud.RENEW_LIMIT + 1
+        self.assertFalse(self.account.expired)
 
     def test_refused_sign_in(self):
         self.api.answers["/v3/public/loginWithAccessToken"] = {"code": 0, "msg": "token invalid"}
@@ -445,6 +515,27 @@ class CloudOpen(unittest.TestCase):
         self.assertTrue(inner.closed)
         self.assertIsNone(conn.printer)
 
+    def test_mqtt_refusals_share_the_renewal_cap(self):
+        # the broker refusing the session (CONNACK 4/5) renewed it each time, outside Account.call's single flight and
+        # without any limit: with another app signed in that is the same tug-of-war
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        api = FakeApi()
+        account = cloud.Account(os.path.join(tmp, "cloud.json"), http=api)
+        account.sign_in(ACCESS)
+        account.clock = lambda: 1000.0
+        conn = cloud.CloudConnection("cloud:52074", account, lambda m: None, tls=lambda: None)
+
+        class Refused(self.Inner):
+            def connect(self):
+                raise kobra.KobraError("not authorized", code=5)
+        with mock.patch.object(cloud.kobra, "Printer", lambda *a, **k: Refused()), \
+                mock.patch.object(cloud, "rsa_encrypt", lambda m: b"E" * 256):
+            for _ in range(cloud.RENEW_LIMIT + 3):
+                self.assertFalse(conn._open())
+        self.assertEqual(api.paths().count("/v3/public/loginWithAccessToken"), 1 + cloud.RENEW_LIMIT)
+        self.assertTrue(account.expired)
+
     def test_a_good_first_poll_connects(self):
         conn, inner, opened = self.open_with(lambda inner: None)
         self.assertTrue(opened)
@@ -462,7 +553,7 @@ class CloudConnectionTests(unittest.TestCase):
         self.addCleanup(self.fake.stop)
         self.fake.mode_id, self.fake.device_id = "20021", PRINTER["key"]
         self.fake.username, self.fake.password = "user|pcf|someone@example.com|x", "pw"
-        patcher = mock.patch.object(cloud, "mqtt_login", lambda token, email: ("pcf_x", self.fake.username, self.fake.password))
+        patcher = mock.patch.object(cloud, "mqtt_login", lambda token, email, key="": ("pcf_x", self.fake.username, self.fake.password))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.api = FakeApi()
@@ -721,6 +812,38 @@ class CloudConnectionTests(unittest.TestCase):
         self.fake.connack_code = 5
         self.conn.printer.close()
         wait(lambda: len([c for c in self.api.calls if c["path"] == "/v3/public/loginWithAccessToken"]) > logins)
+
+    def test_a_transient_rest_failure_keeps_mqtt(self):
+        # one REST poll that timed out or got a 5xx page closed the healthy MQTT session; the next poll reads again
+        inner, http = self.conn.printer.inner, self.account.http
+        def flaky(method, host, path, headers, body=None, timeout=30, **kw):
+            if path.endswith("/work/printer/getPrinters"):
+                raise cloud.CloudError("Anycubic Cloud not reachable (timed out)", code="unreachable")
+            return http(method, host, path, headers, body, timeout, **kw)
+        for bad in (flaky, lambda *a, **k: (502, b"<html>Bad Gateway</html>")):
+            self.account.http = bad
+            self.conn.poll_now()
+            self.assertTrue(self.conn.connected, "MQTT stays up")
+            self.assertIs(self.conn.printer.inner, inner, "the same session")
+        self.account.http = http
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "expired"}
+        self.api.answers["/v3/public/loginWithAccessToken"] = {"code": 0, "msg": "token invalid"}
+        self.conn.poll_now()   # a session the cloud ended for good does end it
+        wait(lambda: inner.connected is False)
+        self.assertTrue(self.account.expired)
+
+    def test_signing_out_or_turning_the_cloud_off_stops_its_connections(self):
+        conn = self.conn
+        self.svc.cmd_cloud_sign_out()
+        self.assertNotIn("cloud:52074", self.svc.connections)
+        wait(lambda: conn._stop.is_set() and not conn.connected)
+        self.account.sign_in(ACCESS)
+        self.svc.set_target(service.Target("cloud:52074"), retry=True)
+        again = self.svc.connections["cloud:52074"]
+        wait(lambda: again.connected)
+        self.svc.stop_cloud()   # plugin.sync_cloud when Settings turn Anycubic Cloud off
+        self.assertNotIn("cloud:52074", self.svc.connections)
+        wait(lambda: again._stop.is_set() and not again.connected)
 
     def test_offline_printer_is_an_error(self):
         self.api.printers[0]["device_status"] = 2

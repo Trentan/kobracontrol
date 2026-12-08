@@ -1389,7 +1389,16 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def cmd_cloud_sign_out(self):
         self._account().sign_out()
+        self.stop_cloud()
         return {}
+
+    def stop_cloud(self):
+        """Signed out, or Anycubic Cloud turned off (plugin.sync_cloud): the cloud printers' sessions (MQTT and the REST
+        poll) end now instead of running on. Whoever asks for one again starts a new one, or is told the cloud is off."""
+        with self.lock:
+            gone = [self.connections.pop(h) for h in list(self.connections) if cloud.printer_id(h)]
+        for conn in gone:
+            _background(conn.stop, "cloud-stop")
 
     def cmd_cloud_printers(self):
         out = []
