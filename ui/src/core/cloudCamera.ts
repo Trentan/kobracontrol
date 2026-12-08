@@ -27,6 +27,15 @@ export const onLinux = (): boolean => /Linux/.test(navigator.userAgent) && !/And
 
 /** The SDK, fetched in parts and run once under the nonce of the page's own scripts. */
 const loaded = (): IAgoraRTC | undefined => window.AgoraRTC;   // a call: not narrowed away by the check before the run
+// One load at a time, shared by every start: a Stop then Start during the download waits for it instead of asking the
+// plugin again (one cloud_camera_sdk at a time: a second one is refused as busy). Forgotten when it fails.
+let sdkLoad: Promise<IAgoraRTC> | null = null;
+function sharedSdk(part: (n: number) => Promise<{ text: string; parts: number }>): Promise<IAgoraRTC> {
+  sdkLoad ??= loadSdk(part).catch(e => { sdkLoad = null; throw e; });
+  return sdkLoad;
+}
+// The ticket asked last: a new start waits for one still on its way (one cloud_camera at a time), then asks its own.
+let ticketing: Promise<unknown> = Promise.resolve();
 async function loadSdk(part: (n: number) => Promise<{ text: string; parts: number }>): Promise<IAgoraRTC> {
   if (loaded()) return loaded()!;
   let code = '', parts = 1;
@@ -54,22 +63,31 @@ export class CloudCamera {
   private client: IAgoraRTCClient | null = null;
   private timer = 0;
   private run = 0;   // the current start; a stop or a newer start makes an older one's callbacks do nothing
+  private published = false;   // the printer published its picture in this run: reports before that are an old session's
   constructor(private video: () => HTMLVideoElement | null, private api: CloudCameraApi,
               private onState: (s: CloudCamState, e?: CloudCamError, detail?: string) => void) {}
 
   async start(): Promise<void> {
     const run = ++this.run;
-    await this.leave();
     const can = webrtcSupport();
     if (onLinux()) return this.onState('error', 'linux');
     if (!can.rtc || !can.secure || !can.subtle) return this.onState('error', 'unsupported');
-    this.onState('loading');
+    this.onState('loading');   // at once: a second press finds it starting
+    this.published = false;
+    await this.leave();
     let rtc: IAgoraRTC, t: Ticket;
-    try { rtc = await loadSdk(this.api.sdk); } catch { return this.fail(run, 'sdk'); }
+    try { rtc = await sharedSdk(this.api.sdk); } catch { return this.fail(run, 'sdk'); }
     if (run !== this.run) return;
-    try { t = await this.api.ticket(); } catch (e) { return this.fail(run, 'ticket', e instanceof Error ? e.message : String(e)); }
+    try {
+      const asked = ticketing.catch(() => undefined).then(() => this.api.ticket());
+      ticketing = asked;
+      t = await asked;
+    } catch (e) { return this.fail(run, 'ticket', e instanceof Error ? e.message : String(e)); }
     if (run !== this.run) return;
     if (t.kind !== 'agora') return this.fail(run, t.kind === 'kvs' ? 'kvs' : 'none');
+    const { mode, key, salt } = t.encryption;
+    // a channel that says it is encrypted but lacks its key or salt would join and never show a picture
+    if (mode && (!key || !salt)) return this.fail(run, 'join', 'encryption ' + mode + ' without its key or salt');
     const client = rtc.createClient({ mode: 'live', codec: 'h264', role: 'host' });   // as Anycubic's app; never publishes
     this.client = client;
     this.timer = window.setTimeout(() => this.fail(run, 'timeout'), NO_VIDEO_MS);
@@ -77,6 +95,7 @@ export class CloudCamera {
       if (kind !== 'video' || run !== this.run) return;
       // the printer's picture only: another viewer of the account that publishes is not the camera
       if (t.kind === 'agora' && t.printer_uid != null && String(user.uid) !== String(t.printer_uid)) return;
+      this.published = true;
       try {
         await client.subscribe(user, 'video');
         const track = user.videoTrack?.getMediaStreamTrack();
@@ -96,8 +115,7 @@ export class CloudCamera {
       if (cur === 'DISCONNECTED') this.fail(run, reason === 'TOKEN_EXPIRE' ? 'expired' : 'network');
     });
     try {
-      const { mode, key, salt } = t.encryption;
-      if (mode && key && salt) client.setEncryptionConfig(mode as EncryptionMode, key, b64bytes(salt));
+      if (mode) client.setEncryptionConfig(mode as EncryptionMode, key, b64bytes(salt));
       await client.join(t.appid, t.channel, t.token, t.uid as number | null);
     } catch { this.fail(run, 'join'); }
   }
@@ -111,7 +129,7 @@ export class CloudCamera {
 
   /** The printer's video/report (the plugin passes it on in the status): act only while this page watches. */
   report(r: VideoReport): void {
-    if (!this.client) return;
+    if (!this.client || !this.published) return;   // a report left from the session before this start
     if ((r.action === 'stopCapture' || r.state === 'pushStopped') && r.code !== 200) this.fail(this.run, 'left');
     else if (r.action === 'startCapture' && ['pushFailed', 'initFailed', 'connectError'].includes(r.state)) this.fail(this.run, 'network');
   }

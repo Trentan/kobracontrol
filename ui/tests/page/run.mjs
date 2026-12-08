@@ -2885,6 +2885,9 @@ test('anycubic cloud camera: Turn on loads the SDK in parts, joins with the tick
   eq(cmds('cloud_camera_sdk').length, 2, 'the SDK is loaded once');
   await reply(last('cmd', 'cloud_camera'), ${JSON.stringify(TICKET)});
   await until(() => __agora.calls.filter(c => c[0] === 'join').length === 2, 'joined again');
+  await post({type: 'status', data: VIEW({transport: 'cloud', cloud_video: {n: 3, action: 'stopCapture', state: 'pushStopped', code: null}})});
+  await sleep(200);
+  assert(!q('.cam-empty[data-reason="left"]'), 'a report left from the session before this start does not end it');
   __agora.client.handlers['connection-state-change']('DISCONNECTED', 'CONNECTED', 'TOKEN_EXPIRE');
   await until(() => text(q('.cam-empty')).includes('session expired'), 'token expiry says start again: ' + text(q('.cam-card')));
   await click(byTest('cam-retry'));
@@ -2924,6 +2927,24 @@ test('anycubic cloud camera: why it cannot play, plainly (no camera, camera type
   await until(() => q('.cam-empty[data-reason="ticket"]'), 'ticket refused');
   assert(text(q('.cam-empty')).includes('Bench Kobra is offline on Anycubic Cloud') && byTest('cam-retry'), 'the reason and Turn on: ' + text(q('.cam-empty')));
   eq(cmds('cloud_camera_sdk'), [], 'an SDK already there is not asked for again');
+`);
+test('anycubic cloud camera: Stop then Start during the SDK download waits for it; a channel without its key fails plainly', `
+  await ready(VIEW({transport: 'cloud'}));
+  Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Macintosh)'});
+  const sdk = ${JSON.stringify(FAKE_AGORA)};
+  await click(byTest('camera'));
+  await until(() => last('cmd', 'cloud_camera_sdk'), 'SDK asked for');
+  await click(byTest('camera'));   // Turn off while the SDK is on its way
+  await until(() => q('.cam-card .oui-camera[data-state="off"]'), 'off');
+  await click(byTest('camera'));   // and on again
+  await sleep(200);
+  eq(cmds('cloud_camera_sdk').length, 1, 'the download on its way is waited for, never asked twice (busy)');
+  await reply(last('cmd', 'cloud_camera_sdk'), {text: sdk, parts: 1});
+  await until(() => last('cmd', 'cloud_camera'), 'ticket asked for');
+  eq(cmds('cloud_camera').length, 1, 'one ticket, for the start that is current');
+  await reply(last('cmd', 'cloud_camera'), ${JSON.stringify({...TICKET, encryption: {mode: 'aes-256-gcm2', key: 'k3y', salt: ''}})});
+  await until(() => q('.cam-empty[data-reason="join"]'), 'no salt: fails at once, not after the 30 s wait');
+  eq(__agora.calls.filter(c => c[0] === 'join'), [], 'never joined without encryption');
 `);
 const AGORA_SDK = await readFile(new URL('../../../src/kobracontrol/ui/agora-rtc.min.js', import.meta.url), 'utf8');
 test('anycubic cloud camera: the shipped Agora SDK runs in the page from its parts, under the CSP, without reaching the network', `
