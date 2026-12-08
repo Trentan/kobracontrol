@@ -78,6 +78,15 @@ class Adopt(unittest.TestCase):
         with mock.patch.object(settings, "clean_printers", return_value=None):
             self.assertEqual(settings.adopt_cloud(st.effective(), [S1]), {})
 
+    def test_a_printer_left_out_for_want_of_room_is_offered_again(self):
+        """Review low 10: only the ids actually saved count as offered."""
+        full = [{"id": "p%d" % i, "name": "P%d" % i, "host": "192.0.2.%d" % i, "cloud": ""} for i in range(settings.MAX_PRINTERS)]
+        cfg = dict(settings.DEFAULTS, printers=full, active_printer="p0")
+        self.assertEqual(settings.adopt_cloud(cfg, [K2]), {})
+        cfg["printers"] = full[:-1]
+        changes = settings.adopt_cloud(cfg, [K2, S1])
+        self.assertEqual((changes["cloud_known"], changes["printers"][-1]["cloud"]), (["52074"], "52074"))
+
     def test_nothing_known_and_nothing_found_changes_nothing(self):
         self.assertEqual(settings.adopt_cloud(dict(settings.DEFAULTS), []), {})
         self.assertEqual(settings.invalid({"cloud_known": ["1", "x"]}), [])
@@ -198,6 +207,12 @@ class PluginSide(test_wizard.Base):
         with mock.patch.object(plugin, "on_main") as main:
             moved["use_printer"]({"item": {"id": "cloud:52074", "label": "Shop K2"}})
         self.assertEqual(main.call_args.args[:2], ("follow-selection", plugin.follow_selection))
+
+    def test_the_preset_address_wins_over_the_one_found_on_the_network(self):
+        """Review low 12: the address the user set is saved, not a DHCP lease the search found."""
+        svc = mock.Mock(target=mock.Mock(host="192.0.2.99", preset_host="", preset_key=""), addresses=None)
+        self.assertEqual(plugin.known_lan_host(svc, ("192.0.2.7", "Kobra X", "")), "192.0.2.7")
+        self.assertEqual(plugin.known_lan_host(svc, ("", "Kobra X", "")), "192.0.2.99")
 
     def test_a_cloud_choice_while_the_cloud_is_off_is_left_alone(self):
         self.register()

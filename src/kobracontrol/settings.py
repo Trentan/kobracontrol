@@ -50,7 +50,7 @@ DEFAULTS = {
 PER_PRINTER = {"host": "host", "printer_name": "name", "cloud_printer": "cloud"}   # setting -> printer entry field
 MAX_PRINTERS = 16
 MAX_ORIGINS = 4
-MAX_KNOWN = 64
+MAX_KNOWN = 256   # cloud printer ids remembered as offered; an account past this re-offers its oldest removed ones
 PORT_RANGE = (1024, 65535)
 REFRESH_RANGE = (10, 300)
 
@@ -212,6 +212,8 @@ def adopt_cloud(cfg, found, lan_host=""):
             name = str(p.get("name") or p.get("model") or "").strip() or DEFAULT_PRINTER_NAME
             printers.append({"id": new_id(printers), "name": name, "host": "", "cloud": pid})
     cleaned = clean_printers(printers)
+    listed = {p["cloud"] for p in cleaned or ()}   # one left out for want of room is offered again once there is some
+    fresh = [(pid, p) for pid, p in fresh if pid in listed]
     if cleaned is None or (not fresh and cleaned == saved):
         return {}
     if active_id and not any(p["id"] == active_id for p in cleaned):
