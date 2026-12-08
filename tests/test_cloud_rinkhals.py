@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -106,9 +107,22 @@ class CloudWithRinkhals(unittest.TestCase):
         self.start()
         wait(lambda: self.conn.view().get("rinkhals_host"))
         self.moon.stop()
-        self.conn.poll_now()
         wait(lambda: "rinkhals_host" not in self.conn.view())
         self.assertFalse(service.status_data(self.conn.view())[0]["can"]["move"])
+
+    def test_a_failed_move_ends_the_side_session_at_once(self):
+        self.start()
+        wait(lambda: self.conn.view().get("rinkhals_host"))
+        self.moon.stop()
+        self.assertIn("error", self.run_cmd("move", axis="x", distance=10))
+        self.assertNotIn("rinkhals_host", self.conn.view())
+
+    def test_commands_never_wait_on_rinkhals(self):
+        self.start(saved=[{"id": "a1", "name": "S1", "host": "127.0.0.1", "cloud": "52074"}], port=closed_port())
+        threads, tick = [], self.conn._side_tick
+        self.conn._side_tick = lambda: threads.append(threading.get_ident()) or tick()
+        self.conn.poll_now()   # what pause, print and the ACE orders call on the command's thread
+        self.assertNotIn(threading.get_ident(), threads)
 
     def test_heating_flags_stay_off(self):
         self.assertFalse(rinkhals.HEAT_ENABLED or cloud.PRINT_SETTINGS_ENABLED or cloud.DRYING_ENABLED)

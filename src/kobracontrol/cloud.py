@@ -926,8 +926,7 @@ class CloudPrinter:
         return bool(values) and self._settings(**values)
 
     def set_fan(self, pct):
-        side = self._live_side()
-        return side.set_fan(pct) if side else self._settings(fan_speed_pct=int(pct))
+        return self._via_side("set_fan", pct) if self._live_side() else self._settings(fan_speed_pct=int(pct))
 
     def set_printing_fan(self, taskid, pct):
         return True
@@ -941,17 +940,24 @@ class CloudPrinter:
         side = getattr(self.conn, "side", None)
         return side if isinstance(side, rinkhals.MoonrakerPrinter) and side.connected else None
 
-    def _side(self):
+    def _via_side(self, name, *args):
+        """kobra.Printer command `name` through Rinkhals; an unreachable Moonraker ends the side session now, so the
+        next status shows the cloud-only controls again."""
         side = self._live_side()
         if side is None:
             raise CloudError(tr(NOT_ON_CLOUD))
-        return side
+        try:
+            return getattr(side, name)(*args)
+        except kobra.KobraError as e:
+            if e.code in ("unreachable", "denied"):
+                side.close()
+            raise
 
     def move_axis(self, axis, move_type, distance=0):
-        return self._side().move_axis(axis, move_type, distance)
+        return self._via_side("move_axis", axis, move_type, distance)
 
     def disable_steppers(self):
-        return self._side().disable_steppers()
+        return self._via_side("disable_steppers")
 
     def start_camera(self):
         return None   # Rinkhals' MJPEG stream runs by itself; the cloud camera is the page's (cloud_camera.py)
@@ -994,28 +1000,44 @@ class CloudConnection(connection.Connection):
             view.update(rinkhals_host=side.host, camera_url=rinkhals.CAMERA % rinkhals._bracket(side.host))
         return view
 
+    def stop(self):
+        self.side = None
+        super().stop()
+
     def _side_tick(self):
-        """Keep the Rinkhals session at the printer's LAN address: polled while it answers, dropped when it stops or
-        the address changes, looked for again at most every connection.LAN_RECHECK s."""
+        """The connection loop only (never a command's poll_now): keep the Rinkhals session at the printer's LAN
+        address, polled while it answers, dropped when it stops or the address changes, looked for again at most every
+        connection.LAN_RECHECK s."""
         host = self.lan_for() if self.lan_for else ""
         side = self.side
         if side is not None and side.host == host and side.connected:
-            side.request("info", "query")   # an unreachable Moonraker turns `connected` off
+            try:
+                side.request("info", "query")   # an unreachable Moonraker turns `connected` off
+            except Exception as e:   # an odd answer must not end the cloud session
+                self.log("kobracontrol: %s: unexpected answer from Rinkhals (%s: %s)" % (self.host, type(e).__name__, e))
+                side.close()
             if side.connected:
                 return
         if side is not None:
             self.side = None
-            self.log("kobracontrol: %s: Rinkhals at %s stopped answering; moves, the fan and the camera are off over "
-                     "Anycubic Cloud" % (self.host, side.host))
+            self._notify()
+            self.log("kobracontrol: %s: %s; moves, the fan and the camera are off over Anycubic Cloud" % (
+                self.host, "Rinkhals at %s stopped answering" % side.host if side.host == host
+                else "the LAN address changed from %s" % side.host))
         if not host or time.monotonic() < self._side_at:
             return
         self._side_at = time.monotonic() + connection.LAN_RECHECK
+        if rinkhals.probe(host, self.rinkhals_port) is None:   # PROBE_TIMEOUT: a printer away from home costs little
+            return
         side = rinkhals.MoonrakerPrinter(host, self.rinkhals_port)
         try:
             side.connect()
-        except (kobra.KobraError, OSError):
+        except Exception:
+            return
+        if self._stop.is_set():
             return
         self.side = side
+        self._notify()
         self.log("kobracontrol: %s: Rinkhals answers at %s; moves, the fan and the camera go through it, the rest "
                  "through Anycubic Cloud" % (self.host, host))
 
@@ -1080,9 +1102,11 @@ class CloudConnection(connection.Connection):
 
     def poll_now(self):
         self._rest_at = 0.0
-        self._poll()
+        self._poll(side=False)
 
-    def _poll(self, initial=False):
+    def _poll(self, initial=False, side=True):
+        if side and not initial:   # Rinkhals: every loop poll (POLL_EVERY), on the loop thread only, never delaying a command
+            self._side_tick()
         if time.monotonic() < self._rest_at:
             return
         self._rest_at = time.monotonic() + REST_EVERY
@@ -1103,7 +1127,6 @@ class CloudConnection(connection.Connection):
             boxes = None
         if boxes:
             self.state.apply("multiColorBox/report", boxes)
-        self._side_tick()
         self._notify()
 
     def _note_certificate(self, fingerprint):
