@@ -117,6 +117,7 @@ class Fleet:
         self._cloud_reading = False
         self._cloud_read = threading.Event()
         self._thumbs = {}        # cloud printer id -> {"key": (host, path), "rev", "image", "fetching"}
+        self._found = {}         # saved printer id -> the address it was found at while in use (never saved)
 
     @staticmethod
     def _keep(conn):   # our listener: the connection stays while it is there
@@ -156,11 +157,17 @@ class Fleet:
         return cards
 
     def _located(self, row):
-        """A saved LAN printer without an address is the tab's printer, at the address it was found at, while in use."""
+        """A saved LAN printer without an address is the tab's printer, at the address it was found at, while in use;
+        after another is picked it keeps that address until OrcaSlicer closes. ponytail: in memory only (a DHCP lease
+        moves between runs); a lease that moves during a run shows whichever printer now answers there."""
+        if row["host"]:
+            return row
         target = self.svc.target
-        if not row["host"] and row["active"] and target is not None and target.host and not cloud.printer_id(target.host):
-            return {**row, "host": target.host}
-        return row
+        with self.lock:
+            if row["active"] and target is not None and target.host and not cloud.printer_id(target.host):
+                self._found[row["id"]] = target.host
+            host = self._found.get(row["id"])
+        return {**row, "host": host} if host else row
 
     def _cloud_card(self, row, pid, state, camera_on):
         if state is None:
