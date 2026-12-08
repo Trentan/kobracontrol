@@ -7,6 +7,7 @@ import { dashboard, refresh, settings, play, shieldCheck, upload } from '@orca-p
 import { s, openSettings, tracker, hello, link, printerName, run, statusAge, busy, unconfirmedWhy, STALE_STATUS_S } from '../app/store';
 import { t, fmt } from '../core/i18n';
 import KcAlert from './KcAlert.vue';
+import { current } from '../app/printers';
 
 // What the whole page has to say, once, under the page header of the open tab: why the printer's controls are off.
 // Controls that are off for one of these reasons point at it (#kc-why, or #kc-busy for what a connected printer refuses
@@ -109,7 +110,7 @@ const needsLan = computed(() => s.status?.transport === 'rinkhals' && !!s.status
         {{ offlineWhy }}
         <span v-if="retryIn" data-test="retry-in">{{ t('target.retryIn', { n: retryIn }) }}</span>
         <template #actions>
-          <Button v-if="s.tab !== 'settings'" size="small" severity="secondary" text :label="t('banner.connSettings')" @click="openSettings('conn-h')" />
+          <Button v-if="s.tab !== 'settings'" size="small" severity="secondary" text :label="t('banner.connSettings')" @click="openSettings(current?.cloud ? 'cloud-h' : 'conn-h')" />
           <Button size="small" severity="secondary" :label="t('target.tryNow')" @click="hello(true)"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
         </template>
       </KcAlert>

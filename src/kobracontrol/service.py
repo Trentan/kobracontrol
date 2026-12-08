@@ -1358,7 +1358,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def cmd_cloud_state(self):
         account = self.cloud
-        return {"enabled": account is not None, "signed_in": bool(account and account.signed_in),
+        expired = bool(account and getattr(account, "expired", False))   # signed in, but the cloud ended the session for good
+        return {"enabled": account is not None, "signed_in": bool(account and account.signed_in) and not expired, "expired": expired,
                 "email": account.email if account else "", "slicer_log": any(os.path.isdir(d) for d in cloud.slicer_dirs())}
 
     def cmd_cloud_find(self):

@@ -1158,7 +1158,7 @@ class ServiceCloud(unittest.TestCase):
             with self.assertRaises(kobra.KobraError):
                 cmd()
         with mock.patch.object(cloud, "slicer_dirs", return_value=[]):
-            self.assertEqual(svc.cmd_cloud_state(), {"enabled": False, "signed_in": False, "email": "",
+            self.assertEqual(svc.cmd_cloud_state(), {"enabled": False, "signed_in": False, "expired": False, "email": "",
                                                      "slicer_log": False})
 
     def test_find_sign_in_from_the_slicer_logs(self):
@@ -1179,7 +1179,7 @@ class ServiceCloud(unittest.TestCase):
         self.assertEqual(svc.cmd_cloud_sign_out(), {})
         self.assertTrue(svc.cloud.signed_out)
         with mock.patch.object(cloud, "slicer_dirs", return_value=[_tmpdir(self)]):
-            self.assertEqual(svc.cmd_cloud_state(), {"enabled": True, "signed_in": True, "email": "a@b.c",
+            self.assertEqual(svc.cmd_cloud_state(), {"enabled": True, "signed_in": True, "expired": False, "email": "a@b.c",
                                                      "slicer_log": True})
 
     def test_cloud_printer_list_names_models_and_flags(self):

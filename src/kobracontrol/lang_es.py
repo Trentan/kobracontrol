@@ -321,6 +321,7 @@ TEXT = {
     'Anycubic Cloud gave no upload address': 'Anycubic Cloud no dio ninguna dirección de subida',
     'Anycubic Cloud is off: turn it on under Settings > Anycubic Cloud': 'Anycubic Cloud está desactivado: actívelo en Ajustes > Anycubic Cloud',
     'Anycubic Cloud not reachable (%s)': 'Anycubic Cloud no es accesible (%s)',
+    'Anycubic Cloud ended this session (the account signed in somewhere else) and Kobra Control could not renew it. Sign in again under Settings > Anycubic Cloud.': 'Anycubic Cloud cerró esta sesión (la cuenta inició sesión en otro lugar) y Kobra Control no pudo renovarla. Vuelve a iniciar sesión en Ajustes > Anycubic Cloud.',
     'Anycubic Cloud refused it (code %s): %s': 'Anycubic Cloud lo rechazó (código %s): %s',
     'Anycubic Cloud returned no file id for the upload': 'Anycubic Cloud no devolvió ningún id de archivo para la subida',
     "No Anycubic sign-in was found in Anycubic Slicer Next's logs. Sign in to Anycubic Slicer Next (or open it once while signed in), then try again, or paste a token.": 'No se encontró ningún inicio de sesión de Anycubic en los registros de Anycubic Slicer Next. Inicie sesión en Anycubic Slicer Next (o ábralo una vez con la sesión iniciada) y vuelva a intentarlo, o pegue un token.',

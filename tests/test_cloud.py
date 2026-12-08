@@ -165,6 +165,52 @@ class AccountTests(unittest.TestCase):
         with self.assertRaises(cloud.CloudError):
             self.account.printers()
 
+    def test_a_rotated_session_is_renewed_once_and_the_call_retried(self):
+        # code 10001: the workbench token was replaced by a sign-in elsewhere; the stored sign-in makes a new one
+        state = {"rotated": True}
+        def printers(body):
+            if state["rotated"]:
+                state["rotated"] = False
+                return {"code": 10001, "msg": "Login information has expired. Please login again."}
+            return {"code": 1, "data": self.api.printers}
+        self.api.answers["/work/printer/getPrinters"] = printers
+        logins = self.api.paths().count("/v3/public/loginWithAccessToken")
+        self.assertEqual(len(self.account.printers()), 1)
+        self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1)
+        self.assertFalse(self.account.expired)
+
+    def test_a_session_that_cannot_be_renewed_says_so(self):
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "Login information has expired."}
+        self.api.answers["/v3/public/loginWithAccessToken"] = {"code": 0, "msg": "token invalid"}
+        with self.assertRaises(cloud.CloudError) as e:
+            self.account.printers()
+        self.assertEqual(e.exception.code, 10001)
+        self.assertTrue(self.account.expired, "the page shows the sign-in as expired, not as signed in")
+        self.assertEqual(self.api.paths().count("/work/printer/getPrinters"), 1, "no retry without a new session")
+        self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), 2, "signed in, one renewal tried")
+
+    def test_threads_hit_by_one_rotation_renew_it_once(self):
+        lock = threading.Lock()
+        seen = {"old": 0}
+        def guarded(method, host, path, headers, body=None, timeout=30, **kw):
+            if path.endswith("/work/printer/getPrinters") and headers.get("XX-Token") == WORKBENCH:
+                with lock:
+                    seen["old"] += 1
+                time.sleep(0.05)
+                return 200, json.dumps({"code": 10001, "msg": "expired"}).encode()
+            return self.api(method, host, path, headers, body, timeout, **kw)
+        self.api.answers["/v3/public/loginWithAccessToken"] = {"code": 1, "data": {"token": "NEW-WORKBENCH", "user": {}}}
+        self.account.http = guarded
+        logins = self.api.paths().count("/v3/public/loginWithAccessToken")
+        out = []
+        threads = [threading.Thread(target=lambda: out.append(len(self.account.printers()))) for _ in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(out, [1] * 5)
+        self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1, "one renewal for all")
+
     def test_refused_sign_in(self):
         self.api.answers["/v3/public/loginWithAccessToken"] = {"code": 0, "msg": "token invalid"}
         with self.assertRaises(cloud.CloudError) as e:

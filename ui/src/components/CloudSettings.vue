@@ -15,24 +15,33 @@ import { t } from '../core/i18n';
 // account (sign-in, printers) is only asked for once the plugin has it on. A pasted token is sent once and never kept.
 // The account's printers are saved printers (Settings > Printers): the plugin adds each one once when it lists them,
 // and the printer select at the top switches between them and the LAN ones alike.
-interface CloudState { enabled: boolean; signed_in: boolean; email: string; slicer_log: boolean }
+// expired: the cloud ended the session and the stored sign-in could not renew it (signed_in is then false)
+interface CloudState { enabled: boolean; signed_in: boolean; expired?: boolean; email: string; slicer_log: boolean }
 interface CloudPrinter { id: string; name: string; model: string; online: boolean; printing: boolean }
 
 const enabled = computed(() => config.value?.settings.cloud_enabled === true);
 const state = ref<CloudState | null>(null);
 const printers = ref<CloudPrinter[] | null>(null);
+const failed = ref(false);   // the last read of the printers failed (the toast says why): not "Loading" forever
 const token = ref('');
 const on = computed(() => form.cloud && enabled.value);
 const chip = computed(() => (!enabled.value ? 'idle' : state.value?.signed_in ? 'ok' : 'warn'));
-const chipText = computed(() => t(!enabled.value ? 'cloud.chip.off' : state.value?.signed_in ? 'cloud.chip.on' : 'cloud.chip.signedOut'));
+const chipText = computed(() => t(!enabled.value ? 'cloud.chip.off' : state.value?.signed_in ? 'cloud.chip.on'
+  : state.value?.expired ? 'cloud.chip.expired' : 'cloud.chip.signedOut'));
 /** The saved printer of an account printer; none when the user removed it from Settings > Printers. */
 const savedOf = (id: string) => saved.value.find(p => p.cloud === id);
 
 async function loadPrinters(): Promise<void> {
+  failed.value = false;
   const r = await run({ key: 'cloud-printers', label: t('cloud.act.printers'), cmd: 'cloud_printers', timeoutMs: 30000 });
-  if (!r.ok) return;
+  failed.value = !r.ok;
+  if (!r.ok) { void refreshState(); return; }   // a session that could not be renewed shows as expired
   printers.value = Array.isArray(r.result) ? r.result : [];
   await reloadPrinters();   // the plugin saved the account's new printers while listing them
+}
+async function refreshState(): Promise<void> {
+  const r = await run({ key: 'cloud-state', label: t('cloud.title'), cmd: 'cloud_state', quiet: true });
+  if (r.ok && enabled.value && r.result) state.value = r.result;
 }
 async function loadState(): Promise<void> {
   const r = await run({ key: 'cloud-state', label: t('cloud.title'), cmd: 'cloud_state', quiet: true });
@@ -43,7 +52,7 @@ async function loadState(): Promise<void> {
 watch(enabled, now => { state.value = null; printers.value = null; if (now) void loadState(); }, { immediate: true });
 
 function signedIn(email: string): void {
-  state.value = { ...(state.value as CloudState), signed_in: true, email };
+  state.value = { ...(state.value as CloudState), signed_in: true, expired: false, email };
   tracker.notify('success', t('cloud.signedInOk', { email }));
   void loadPrinters();
 }
@@ -111,7 +120,7 @@ function add(p: CloudPrinter): void {
       <OuiFormRow v-if="state?.signed_in" :label="t('cloud.printers')" stacked>
         <div class="oui-stack cs-grow">
           <div class="cs-row">
-            <span class="oui-meta cs-grow" role="status">{{ printers === null ? t('cloud.loading') : !printers.length ? t('cloud.none') : '' }}</span>
+            <span class="oui-meta cs-grow" role="status">{{ printers === null ? t(failed ? 'cloud.failed' : 'cloud.loading') : !printers.length ? t('cloud.none') : '' }}</span>
             <Button size="small" severity="secondary" text :label="t('cloud.refresh')" :loading="tracker.isBusy('cloud-printers')" data-test="cloud-refresh" @click="loadPrinters">
               <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
           </div>
