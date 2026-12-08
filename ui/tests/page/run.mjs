@@ -280,6 +280,35 @@ test('heating asks first; blank never sends 0; limits come from config; Off need
   eq(cmds('set_temp').length, 3, 'no command from blank or invalid fields');
 `);
 
+test('S1 Max chamber: a heater row like the nozzle and bed, asks first, limit 65 from the model; none without a chamber', `
+  await ready(VIEW());
+  assert(!q('[data-heater-row="chamber"]'), 'Kobra X: no chamber row');
+  await post({type: 'status', data: VIEW({model: 'Kobra S1 Max', chamber_temp: 31.5, chamber_target: 0, limits: {nozzle_max: 350, bed_max: 120, chamber_max: 65}})});
+  await until(() => q('[data-heater-row="chamber"]'), 'the chamber row once the printer reports one');
+  assert(text(q('[data-heater-row="chamber"] .kc-heat-read')).includes('31.5'), 'reads the chamber: ' + text(q('[data-heater-row="chamber"] .kc-heat-read')));
+  await type(q('#temp-chamber'), '70');
+  assert(q('[data-set="chamber"]').disabled && text(q('#temp-why-chamber')).includes('65'), 'over 65 refused, saying the limit');
+  await type(q('#temp-chamber'), '50');
+  await click(q('[data-set="chamber"]'));
+  assert(dialogOpen() && dialogText().includes('50'), 'asks first: ' + dialogText());
+  await yes();
+  eq(cmds('set_temp').map(m => m.args), [{chamber: 50}], 'confirmed chamber target');
+  await reply(last('cmd', 'set_temp'), true);
+  await post({type: 'status', data: VIEW({model: 'Kobra S1 Max', chamber_temp: 31.5, chamber_target: 50, limits: {nozzle_max: 350, bed_max: 120, chamber_max: 65}, can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: false, print: false}})});
+  await until(() => q('#temp-chamber').disabled, 'heating not allowed: the chamber field is off too');
+`);
+
+test('S1 Max chamber: its readings draw a small chart like the nozzle and bed', `
+  const S1 = extra => VIEW({model: 'Kobra S1 Max', chamber_temp: 30, chamber_target: 45, limits: {nozzle_max: 350, bed_max: 120, chamber_max: 65}, ...extra});
+  const realNow = Date.now; let shift = 0; Date.now = () => realNow() + shift;
+  try {
+    await ready(S1());
+    for (const c of [32, 34]) { shift += 31000; await post({type: 'status', data: S1({chamber_temp: c})}); }
+    await until(() => q('[data-heater-row="nozzle"] .kc-heat-spark:not([aria-hidden])'), 'the nozzle chart (control)');
+    assert(q('[data-heater-row="chamber"] .kc-heat-spark:not([aria-hidden])'), 'the chamber chart');
+  } finally { Date.now = realNow; }
+`);
+
 test('heat is refused by the page when the printer does not allow it', `
   await ready(VIEW({nozzle_target: 200, can: {pause: false, resume: false, stop: false, move: false, heat: false, feed: false, print: false}}));
   assert(q('#temp-nozzle').disabled && q('[data-off="nozzle"]').disabled, 'heating off');

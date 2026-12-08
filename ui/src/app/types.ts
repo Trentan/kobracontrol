@@ -75,7 +75,7 @@ export interface Requirement { id: RequirementId; state: 'ok' | 'missing' | 'unk
 /** Another installed Kobra Control copy (src/kobracontrol/copies.py): its folder, and its version ("" when unknown). */
 export interface OtherCopy { path: string; version: string }
 export interface Certificate { found: boolean; source?: string }
-export interface Limits { nozzle_max: number; bed_max: number }
+export interface Limits { nozzle_max: number; bed_max: number; /** 0 or absent: no chamber heater */ chamber_max?: number }
 export interface Config {
   settings: Record<string, any>; certificate: Certificate; spooler: { installed?: boolean; url?: string; dismissed?: boolean };
   version: string; limits: Limits; located?: Located | null; agent_id?: string; bridge?: BridgeState;

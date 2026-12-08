@@ -342,7 +342,18 @@ Observed on firmware 2.0.2.8:
 - Jog: `axis` 1 = X, 2 = Y, 3 = Z; `move_type` 1 = plus, 0 = minus.
 - Heating when idle: `tempature/set` with `type` 2 and `target_nozzle_temp` / `target_hotbed_temp`.
 - Chamber (S1 Max): the `temp` object also carries `curr_chamber_temp` and `target_chamber_temp` (field names from the
-  anycubic-cloud-api tests; a Kobra S1 sends zeroes). The plugin shows them read only; no chamber set command is confirmed.
+  anycubic-cloud-api tests; a Kobra S1 sends zeroes).
+- Setting the chamber target (S1 Max, UNTESTED on a printer). Source: Anycubic Slicer Next 2.0.0.7 (macOS), its device
+  page (the Vue app zipped inside `Contents/Frameworks/libWorkbench.dylib`): `mqtt_set_tempature` / `http_set_tempature`
+  in `js/app.js` and `buildSeparateTemperaturePlans` / `buildChangedPrintUpdateSettings` in the control save-plan chunk.
+  - Idle: its own `tempature/set`, never merged with the nozzle or bed:
+    `{"type": 0, "target_hotbed_temp": 0, "target_nozzle_temp": 0, "target_chamber_temp": N}` (cloud order 1216).
+  - Printing: `print/update` with `{"taskid": ..., "settings": {"target_chamber_temp": N}}` (cloud order 6).
+  - Limits: the app's built-in machine table gives machine_type 20029 (Kobra S1 Max) `chamber_temp_limit` [0, 65];
+    no other model in that table has one. The app shows the chamber control once a printer reports a chamber limit or
+    `curr_chamber_temp` / `target_chamber_temp`; Kobra Control shows it for model 20029 once `curr_chamber_temp` arrives.
+  - Gating as for the nozzle and bed: over Anycubic Cloud it is off with them (`PRINT_SETTINGS_ENABLED`); through
+    Rinkhals it is refused (no chamber G-code is known).
 
 ## Camera
 

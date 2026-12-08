@@ -185,7 +185,7 @@ class Connect(Base):
 
     def test_connect_command(self):
         reply = self.run_cmd("connect")
-        self.assertEqual(reply["result"]["limits"], {"nozzle_max": 320, "bed_max": 120})
+        self.assertEqual(reply["result"]["limits"], {"nozzle_max": 320, "bed_max": 120, "chamber_max": 0})
         self.assertEqual(reply["result"]["firmware"], "2.1.0")
 
     def test_status_while_leased(self):
@@ -313,6 +313,10 @@ class IdleCommands(Base):
         self.assertEqual(self.run_cmd("set_temp", nozzle=999, bed=-5)["result"], {"nozzle": 320, "bed": 0})
         msg = wait(lambda: self.sent("tempature", "set"))[0]
         self.assertEqual(msg["data"], {"type": 2, "target_nozzle_temp": 320, "target_hotbed_temp": 0})
+
+    def test_set_temp_chamber_refused_without_a_chamber_heater(self):
+        self.assertIn("no chamber heater", self.run_cmd("set_temp", chamber=40)["error"])
+        self.assertFalse(self.sent("tempature", "set"))
 
     def test_move_and_home(self):
         self.fake.reply("axis", "move", {})
@@ -1429,7 +1433,7 @@ class PausedTemperature(Base):
 
 class NothingSent(Base):
     def test_set_temp_reports_failure_when_nothing_was_sent(self):   # L1
-        self.conn.printer.set_idle_temperature = lambda nozzle=None, bed=None: False
+        self.conn.printer.set_idle_temperature = lambda nozzle=None, bed=None, chamber=None: False
         self.assertIn("nothing was sent", self.run_cmd("set_temp", nozzle=200)["error"])
 
 

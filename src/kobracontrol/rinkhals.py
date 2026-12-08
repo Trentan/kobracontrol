@@ -301,16 +301,18 @@ class MoonrakerPrinter:
         return {**self._post("/printer/print/start", {"filename": str(payload.get("filename") or "")}, timeout),
                 "action": "start"}
 
-    def set_idle_temperature(self, nozzle=None, bed=None):
+    def set_idle_temperature(self, nozzle=None, bed=None, chamber=None):
         if not HEAT_ENABLED:
             raise kobra.KobraError(tr(HEAT_OFF))
+        if chamber is not None:   # no chamber G-code is known for Rinkhals: never guessed
+            raise kobra.KobraError(tr(NOT_ON_RINKHALS))
         for code, value in (("M104", nozzle), ("M140", bed)):
             if value is not None:
                 self.gcode("%s S%d" % (code, round(value)))
         return nozzle is not None or bed is not None
 
-    def set_printing_temperature(self, taskid, nozzle=None, bed=None):
-        return self.set_idle_temperature(nozzle, bed)
+    def set_printing_temperature(self, taskid, nozzle=None, bed=None, chamber=None):
+        return self.set_idle_temperature(nozzle, bed, chamber)
 
     def set_fan(self, pct):
         self.gcode("M106 S%d" % round(pct * 255 / 100))

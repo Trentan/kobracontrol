@@ -385,6 +385,19 @@ class Review(unittest.TestCase):
         with self.assertRaises(kobra.KobraError):
             self.fleet.act(listed, "b", "pause")
 
+    # 6b: a printer without an address keeps the one it was found at while in use, after another is picked
+    def test_a_printer_without_an_address_keeps_where_it_was_found(self):
+        self.svc.target = types.SimpleNamespace(host="192.0.2.5", ffmpeg_path="")
+        self.fleet.summary(rows(("a", "Shop", "", True), ("b", "Garage", "192.0.2.6", False)), camera_on=False)
+        self.svc.target = types.SimpleNamespace(host="192.0.2.6", ffmpeg_path="")
+        listed = rows(("a", "Shop", "", False), ("b", "Garage", "192.0.2.6", True))
+        cards = self.fleet.summary(listed, camera_on=False)
+        self.assertEqual((cards[0]["online"], cards[0]["host"]), (True, "192.0.2.5"))
+        self.fleet.act(listed, "a", "pause")
+        self.assertEqual(self.svc.calls[-1], ("192.0.2.5", "pause"))
+        self.assertEqual(fleet.Fleet(self.svc).summary(listed, camera_on=False)[0]["error"], fleet.tr(fleet.NO_ADDRESS),
+                         "a new Fleet (a restart) knows nothing: an address found on the network is never kept")
+
     # 7 (medium): a picture is sent once per change, not on every ask
     def test_a_picture_is_sent_only_when_the_page_does_not_have_it(self):
         self.fleet.summary(self.rows)

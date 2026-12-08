@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import { OuiIcon, OuiSpark, type OuiTone } from '@orca-plugins/ui-foundation/src/components';
-import { bed, nozzle } from '@orca-plugins/ui-foundation/src/icons';
+import { bed, nozzle, thermometer } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker, printerName, reported, stale, whyText } from '../app/store';
 import { ask } from '../core/dialog';
 import { t, fmt, locale } from '../core/i18n';
@@ -20,11 +20,13 @@ const dot = computed(() => acceptDot(locale.value));
 // This is the plugin's own row, drawn on OuiSetpoint's columns so it lines up with the OuiControlRow lines beside it.
 // The shared OuiSetpoint can carry these rules since foundation 5.0.6 (validate, draft, invalid, off-always). The move
 // was left out on purpose: the heater scenarios would have had to change with it, and they are the safety tests.
-const props = defineProps<{ id: 'nozzle' | 'bed'; /** Heating is off: the page's reason, or the printer's. */ off: boolean; whyId?: string }>();
-const name = computed(() => t(props.id === 'bed' ? 'temps.bed' : 'temps.nozzle'));
-const temp = computed(() => (props.id === 'bed' ? s.status?.bed_temp : s.status?.nozzle_temp));
-const target = computed(() => (props.id === 'bed' ? s.status?.bed_target : s.status?.nozzle_target));
-const max = computed(() => (props.id === 'bed' ? s.limits.bed_max : s.limits.nozzle_max));
+// The chamber (S1 Max) uses the same rules; its limit is the model's chamber_max (Anycubic Slicer Next's 65 °C).
+const props = defineProps<{ id: 'nozzle' | 'bed' | 'chamber'; /** Heating is off: the page's reason, or the printer's. */ off: boolean; whyId?: string }>();
+const name = computed(() => t(`temps.${props.id}`));
+const temp = computed(() => s.status?.[`${props.id}_temp`] ?? undefined);
+const target = computed(() => s.status?.[`${props.id}_target`] ?? undefined);
+const max = computed(() => s.limits[`${props.id}_max`] ?? 0);
+const icon = { nozzle, bed, chamber: thermometer }[props.id];
 const key = 'temp:' + props.id;
 
 // InputNumber commits its model on blur; the typed value is tracked on every input so the buttons react at once.
@@ -66,7 +68,7 @@ async function setTemp() {
 <template>
   <div class="oui-setpoint kc-heat" :data-heater-row="id">
     <div class="kc-heat-row">
-      <span class="kc-heat-label"><OuiIcon :icon="id === 'bed' ? bed : nozzle" :size="14" tile :tone="tone" /><span class="oui-strong">{{ name }}</span></span>
+      <span class="kc-heat-label"><OuiIcon :icon="icon" :size="14" tile :tone="tone" /><span class="oui-strong">{{ name }}</span></span>
       <span class="kc-heat-read oui-num" :data-tone="tone">
         <strong>{{ reading }}<span class="kc-heat-unit">°C</span></strong>
         <span v-if="invalid" :id="'temp-why-' + id" class="kc-err" role="status">{{ t('temps.invalid', { min: 0, max }) }}</span>

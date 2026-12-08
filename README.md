@@ -65,7 +65,7 @@ The printer says which model it is when Kobra Control logs in, and Kobra Control
 | Kobra 3 V2 | 20027 | Experimental | 300 / 110 °C |
 | Kobra 3 Max | 20026 | Experimental | 300 / 90 °C |
 | Kobra S1, Kobra S1 Combo | 20025 | Experimental | 320 / 120 °C |
-| Kobra S1 Max | 20029 | Experimental | 350 / 120 °C |
+| Kobra S1 Max | 20029 | Experimental | 350 / 120 °C (chamber 65 °C, experimental) |
 | Kobra 4 | 20028 | Experimental | 300 / 100 °C |
 
 The Kobra 3 and Kobra S1 families let only one app at a time connect over the LAN. If Anycubic Slicer Next, Home Assistant or Kobralink is connected, Kobra Control says so and waits for you to press **Retry** instead of trying again and again. A printer that reports a model code not in this list connects read-only: you see its status and files, but heating, moving, filament and printing stay off until its model is added. The Kobra 2 series has no LAN mode on stock firmware: it works through Anycubic Cloud (below).
@@ -193,7 +193,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 
-Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for the cloud printer you chose. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
+Print files and commands go to the printer, spool links and filament use go to Spoolman, and nothing goes anywhere else, unless you turn on Anycubic Cloud: then they go to Anycubic for your cloud printers. There is no telemetry and no analytics. The plugin writes files only in its own storage folder (settings, the print ledger, the printers it found) and reads Spooler's stock list when Spooler is installed.
 
 ### Network and certificate
 
