@@ -417,4 +417,16 @@ TEXT = {
     'Anycubic Cloud sent no camera channel for this printer': 'Die Anycubic Cloud hat keinen Kamerakanal für diesen Drucker gesendet',
     'that printer is not in Settings > Printers': 'dieser Drucker ist nicht unter Einstellungen > Drucker',
     'no address saved for this printer: Kobra Control finds it on the network while it is the printer in use': 'für diesen Drucker ist keine Adresse gespeichert: Kobra Control findet ihn im Netzwerk, solange er der verwendete Drucker ist',
+    # the G-code console (gconsole.py, service.cmd_console)
+    'the script is empty; nothing was sent': 'das Skript ist leer; nichts wurde gesendet',
+    'the console sends at most %d lines at once; nothing was sent': 'die Konsole sendet höchstens %d Zeilen auf einmal; nichts wurde gesendet',
+    'line %d is too long (at most %d characters); nothing was sent': 'Zeile %d ist zu lang (höchstens %d Zeichen); nichts wurde gesendet',
+    "line %d has a character the console doesn't send (letters, digits and plain punctuation only); nothing was sent": 'Zeile %d enthält ein Zeichen, das die Konsole nicht sendet (nur Buchstaben, Ziffern und einfache Satzzeichen); nichts wurde gesendet',
+    "line %d heats the printer: the console never sends heating commands; set temperatures with the Dashboard's controls. Nothing was sent": 'Zeile %d heizt den Drucker: Die Konsole sendet nie Heizbefehle; stellen Sie Temperaturen mit den Reglern in der Übersicht ein. Nichts wurde gesendet',
+    "line %d runs %s: the console sends only moves, the fan, motors off and status commands, as what a macro or another command does can't be checked here. Nothing was sent": 'Zeile %d führt %s aus: Die Konsole sendet nur Bewegungen, den Lüfter, Motoren aus und Statusbefehle, da sich hier nicht prüfen lässt, was ein Makro oder ein anderer Befehl tut. Nichts wurde gesendet',
+    'the G-code console is off: turn it on under Settings > General > G-code console': 'die G-Code-Konsole ist aus: Schalten Sie sie unter Einstellungen > Allgemein > G-Code-Konsole ein',
+    "the G-code console works only with a printer reached through Rinkhals on your network: Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent": 'die G-Code-Konsole funktioniert nur mit einem Drucker, der über Rinkhals in Ihrem Netzwerk erreicht wird: Der LAN-Modus von Anycubic und Anycubic Cloud nehmen keinen G-Code an; nichts wurde gesendet',
+    'the G-code console is off while the printer prints or is paused; nothing was sent': 'die G-Code-Konsole ist aus, solange der Drucker druckt oder pausiert ist; nichts wurde gesendet',
+    'the G-code console': 'die G-Code-Konsole',
+    "the printer didn't answer in time; the command may still be running": 'der Drucker hat nicht rechtzeitig geantwortet; der Befehl läuft möglicherweise noch',
 }

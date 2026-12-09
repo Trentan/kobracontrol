@@ -42,6 +42,10 @@ NEEDS_LAN = lazy("print start needs LAN mode on the printer (Settings > Network 
 NOT_ON_RINKHALS = lazy("this is not available through Rinkhals; nothing was sent")
 HEAT_OFF = lazy("through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer; "
                 "nothing was sent")
+STORE_COUNT = 100       # G-code store lines read after a console script
+CONSOLE_TIMEOUT = 90    # s: a console script may home (G28), which the plugin's own homing allows 90 s
+CONSOLE_BUSY = lazy("the G-code console is off while the printer prints or is paused; nothing was sent")
+CONSOLE_NO_ANSWER = lazy("the printer didn't answer in time; the command may still be running")
 HEAT_ENABLED = False   # M104/M140 and start_drying are not confirmed on a real printer yet: off until they are
 
 
@@ -283,6 +287,43 @@ class MoonrakerPrinter:
 
     def gcode(self, script, timeout=TIMEOUT):
         return self._post("/printer/gcode/script", {"script": script}, timeout)
+
+    def _store(self, count):
+        """Klipper's newest G-code lines (Moonraker /server/gcode_store): [{"message", "time", "type"}], None unreadable."""
+        try:
+            entries = _dict(self._call("GET", "/server/gcode_store", {"count": count})).get("gcode_store")
+        except kobra.KobraError as e:
+            if e.code in ("unreachable", "denied"):
+                raise
+            return None
+        return [x for x in entries if isinstance(x, dict) and isinstance(x.get("message"), str)
+                and _num(x.get("time")) is not None] if isinstance(entries, list) else None
+
+    def console(self, script, timeout=CONSOLE_TIMEOUT):
+        """The G-code console (gconsole.py checked script): {"lines": the response lines Klipper logged after it was sent,
+        "error": what went wrong after the send}. The printer's own print state is asked first, so a print started on
+        its screen since the last poll gets nothing. The printer's clock dates the lines, so the newest line before the
+        send is the mark, not this computer's time; with no mark, no line can be told to be this script's."""
+        state = _dict(_dict(_dict(self._call("GET", "/printer/objects/query", {"print_stats": "state"})).get("status"))
+                      .get("print_stats")).get("state")
+        if state in ("printing", "paused"):
+            raise kobra.KobraError(tr(CONSOLE_BUSY))
+        mark = self._store(1)
+        before = max((_num(x["time"]) for x in mark or ()), default=float("-inf"))
+        error = ""
+        try:
+            self.gcode(script, timeout)
+        except kobra.KobraError as e:   # sent, or maybe sent: said in the log, never as an offline printer
+            error = tr(CONSOLE_NO_ANSWER) if e.code == "unreachable" else str(e)
+        try:
+            after = self._store(STORE_COUNT) if mark is not None else None
+        except kobra.KobraError:
+            after = None
+        lines = [line for x in after or () if x.get("type") == "response" and _num(x["time"]) > before
+                 for line in x["message"].splitlines() if line.strip()]
+        if error:   # Klipper logs its error as a "!! ..." response too: said once
+            lines = [line for line in lines if not line.startswith("!!")]
+        return {"lines": lines[-STORE_COUNT:], "error": error}
 
     def pause_print(self, taskid="-1"):
         return self._post("/printer/print/pause")

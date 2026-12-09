@@ -3338,7 +3338,7 @@ test('pt-BR: the first-run states are translated', `
 
 test('the page never shows U1 wording', `
   await ready(PRINTING());
-  const bad = /\\bU1\\b|toolhead|Snapmaker|Moonraker|Klipper|extended firmware|purifier|g-code console/i;   // the Console widget is the page log, not a G-code console
+  const bad = /\\bU1\\b|toolhead|Snapmaker|Moonraker|Klipper|extended firmware|purifier/i;   // the U1 terms; the G-code console (Rinkhals, opt-in in Settings) may be named
   for (const name of ['dash', 'stock', 'files', 'settings']) {
     await tab(name);
     const shown = qa('[role=tabpanel]').filter(m => m.offsetParent).map(text).join(' ');
@@ -3807,6 +3807,34 @@ test('dashboard: the default layout has the camera at the top right and no log; 
   assert(cell('console') && cell('console').contains(byTest('console')), 'added, the log sits in a dashboard cell');
   eq(text(q('#console-h')), 'Activity', 'and is called what it is');
 ` + CONSOLE_CHECK);
+
+test('G-code console: off by default; on, it sends through Rinkhals while idle and logs the answer', DASH_JS + `
+  await READY(WITH_LOG);
+  assert(byTest('console-log') && !byTest('gconsole'), 'no console input while the setting is off');
+  await post(CONFIG({settings: {...SETTINGS, dashboard: WITH_LOG, console_enabled: true}}));
+  await until(() => byTest('gconsole-why'), 'turned on over the LAN mode, it says it needs Rinkhals');
+  assert(!byTest('gconsole-input'), 'and offers no input');
+  await post({type: 'status', data: VIEW({transport: 'rinkhals', can: {...VIEW().can, console: true}})});
+  await until(() => byTest('gconsole-input'), 'through Rinkhals: the input');
+  await type(byTest('gconsole-input'), 'M114');
+  await click(byTest('gconsole-send'));
+  await until(() => last('cmd', 'console'), 'sent');
+  eq(last('cmd', 'console').args, {script: 'M114'}, 'the typed line');
+  await reply(last('cmd', 'console'), {lines: ['X:0.000 Y:0.000'], error: ''});
+  await until(() => text(byTest('console-log')).includes('X:0.000 Y:0.000'), 'the answer in the log: ' + text(byTest('console-log')));
+  assert(text(byTest('console-log')).includes('$ M114'), 'and what was typed');
+  eq(byTest('gconsole-input').value, '', 'the input is cleared');
+  await type(byTest('gconsole-input'), 'M104 S200');
+  await click(byTest('gconsole-send'));
+  await until(() => last('cmd', 'console') && last('cmd', 'console').args.script === 'M104 S200', 'the second line sent');
+  await fail(last('cmd', 'console'), 'line 1 heats the printer');
+  await until(() => text(byTest('console-log')).includes('heats the printer'), 'a refusal stays in the log');
+  assert(q('.kc-log-line.err', byTest('console-log')), 'marked as an error');
+  eq(byTest('gconsole-input').value, 'M104 S200', 'a refused line stays to be fixed');
+  await post({type: 'status', data: VIEW({transport: 'rinkhals', state: 'printing', can: {...VIEW().can, console: false}})});
+  await until(() => byTest('gconsole-input').disabled && byTest('gconsole-send').disabled, 'off while printing');
+  assert(text(byTest('gconsole-why')).includes('idle'), 'and says why');
+`);
 
 test('dashboard: drag a widget with the pointer; the others make room; Escape puts it back', DASH_JS + `
   await READY();

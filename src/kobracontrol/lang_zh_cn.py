@@ -417,4 +417,16 @@ TEXT = {
     'Anycubic Cloud sent no camera channel for this printer': 'Anycubic Cloud 未发送此打印机的摄像头频道',
     'that printer is not in Settings > Printers': '该打印机不在“设置 > 打印机”中',
     'no address saved for this printer: Kobra Control finds it on the network while it is the printer in use': '此打印机没有保存的地址：当它是正在使用的打印机时，Kobra Control 会在网络中找到它',
+    # the G-code console (gconsole.py, service.cmd_console)
+    'the script is empty; nothing was sent': '脚本为空；未发送任何内容',
+    'the console sends at most %d lines at once; nothing was sent': '控制台一次最多发送 %d 行；未发送任何内容',
+    'line %d is too long (at most %d characters); nothing was sent': '第 %d 行太长（最多 %d 个字符）；未发送任何内容',
+    "line %d has a character the console doesn't send (letters, digits and plain punctuation only); nothing was sent": '第 %d 行包含控制台不发送的字符（仅限字母、数字和普通标点）；未发送任何内容',
+    "line %d heats the printer: the console never sends heating commands; set temperatures with the Dashboard's controls. Nothing was sent": '第 %d 行会加热打印机：控制台从不发送加热命令；请用仪表盘的控件设置温度。未发送任何内容',
+    "line %d runs %s: the console sends only moves, the fan, motors off and status commands, as what a macro or another command does can't be checked here. Nothing was sent": '第 %d 行运行 %s：控制台只发送移动、风扇、关闭电机和状态命令，因为这里无法检查宏或其他命令会做什么。未发送任何内容',
+    'the G-code console is off: turn it on under Settings > General > G-code console': 'G-code 控制台已关闭：请在 设置 > 常规 > G-code 控制台 中打开',
+    "the G-code console works only with a printer reached through Rinkhals on your network: Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent": 'G-code 控制台只适用于通过您网络中的 Rinkhals 连接的打印机：Anycubic 的 LAN 模式和 Anycubic Cloud 不接受 G-code；未发送任何内容',
+    'the G-code console is off while the printer prints or is paused; nothing was sent': '打印机正在打印或已暂停时，G-code 控制台不可用；未发送任何内容',
+    'the G-code console': 'G-code 控制台',
+    "the printer didn't answer in time; the command may still be running": '打印机没有及时回复；该命令可能仍在执行',
 }

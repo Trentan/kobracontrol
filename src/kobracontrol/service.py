@@ -33,6 +33,7 @@ import checkup
 import cloud
 import rinkhals
 import diagnostics
+import gconsole
 import holder
 import certs
 import connection
@@ -62,7 +63,7 @@ URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
 BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
            "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
-           "open_diagnostics")
+           "open_diagnostics", "console")   # console: a G28 runs up to 90 s
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
@@ -71,6 +72,10 @@ DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind", "remember_tag"
 BUSY = lazy("%s is already running; try again when it ends")
 STALE = lazy("the selected printer changed; nothing was sent to it")
 NO_PRINTER = lazy("no printer selected: choose an Anycubic printer preset (Kobra X, Kobra 3 or Kobra S1 family) with its IP address")
+CONSOLE_OFF = lazy("the G-code console is off: turn it on under Settings > General > G-code console")
+CONSOLE_RINKHALS = lazy("the G-code console works only with a printer reached through Rinkhals on your network: "
+                        "Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent")
+CONSOLE_BUSY = rinkhals.CONSOLE_BUSY
 UNKNOWN_MODEL = lazy("Kobra Control does not know this printer model yet (model code %s), so it only shows its status and "
                      "files: %s is turned off. Please report the model code so it can be added.")
 NOTHING_LOADED = lazy("no filament is loaded in the print head, so there is nothing to unload")
@@ -106,8 +111,9 @@ class Target:
 
     def __init__(self, host, name=settings.DEFAULT_PRINTER_NAME, spoolman_url="", spoolman_auto=True,
                  spoolman_report_usage=True, ffmpeg_path="", camera_enabled=True, preset_host="", preset_key="",
-                 preset_agent="", saved=(), spoolman_tag_field=""):
+                 preset_agent="", saved=(), spoolman_tag_field="", console_enabled=False):
         self.host, self.override, self.name = host, host, name or settings.DEFAULT_PRINTER_NAME
+        self.console_enabled = console_enabled   # the G-code console (gconsole.py): Settings, off by default
         self.spoolman_tag_field = spoolman_tag_field   # a spool extra field holding a slot's tag; "" = off
         self.own_spoolman_url, self.spoolman_auto = spoolman_url, spoolman_auto
         self.own_report_usage, self.ffmpeg_path, self.camera_enabled = spoolman_report_usage, ffmpeg_path, camera_enabled
@@ -188,7 +194,8 @@ def can_flags(view):
     return {"pause": running_print, "resume": paused, "stop": running or paused, "move": moves,
             "heat": (idle and not remote or running or paused) and not ro and "heat" not in off,
             "feed": (idle or paused) and not ro, "dry": (idle or running or paused) and not ro and "dry" not in off,
-            "print": idle and not ro and not rinkhals.needs_lan(view)}
+            "print": idle and not ro and not rinkhals.needs_lan(view),
+            "console": idle and not ro and view.get("transport") == "rinkhals"}   # gconsole.py: Rinkhals only
 
 
 def status_data(view, units_before=(), bindings=None, pending_load=-1):
@@ -1142,6 +1149,27 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
     def cmd_motors_off(self):
         self._allowed("move", tr("turning the motors off"))
         return self._sent(self._printer().disable_steppers())
+
+    def _console_allowed(self, data):
+        """The G-code console's gates past the script's own (gconsole.check): on in Settings, Rinkhals, idle."""
+        if not getattr(self._ctx()[2], "console_enabled", False):   # the job's own target: a printer call has none
+            raise kobra.KobraError(tr(CONSOLE_OFF))
+        if not data["connected"]:
+            raise kobra.KobraError(self._conn().error or tr("the printer is not connected"))
+        if data.get("transport") != "rinkhals":
+            raise kobra.KobraError(tr(CONSOLE_RINKHALS))
+        if data["state"] in ("printing", "paused") or data.get("preparing"):
+            raise kobra.KobraError(tr(CONSOLE_BUSY))
+        if not data["can"]["console"]:
+            if read_only(data):
+                raise kobra.KobraError(tr(UNKNOWN_MODEL) % (data["mode_id"], tr("the G-code console")))
+            raise kobra.KobraError(tr("%s is not possible while the printer is %s") % (tr("the G-code console"), tr(data["state"])))
+
+    def cmd_console(self, script):
+        """Settings > General > G-code console: {"lines": the printer's answer, "error": what it refused}."""
+        self._console_allowed(self._data())
+        lines = gconsole.check(script)
+        return self._printer().console("\n".join(lines))
 
     def _running_objects(self):
         """(view, object names of the running file), asked of the printer now (file/fileDetails, read-only)."""
