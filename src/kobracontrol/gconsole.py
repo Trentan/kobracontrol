@@ -8,11 +8,12 @@ reason, whatever the heating flags say: the console is not a way around them. A 
 too, as what it runs (heating included) can't be checked from here.
 
 Strict form, so no parser (Klipper's or Anycubic's GoKlipper) can read a second command out of a line: an optional `N`
-line number, one command, then for a G/M code only parameter words whose letter is not G, M, N or T, each a letter and maybe a
-number, ending at a space, a `*` or the end of the line (so `G1 PAUSE` or `X-1E5` is not read as parameters), an optional `*` checksum, an optional `;` comment. The extended commands take no parameters. Heating is also
-looked for in the whole line with its spacing removed, comment included, so a parser that reads past `;` or `#` still
-finds nothing to heat with. Left out on purpose: G4 (a long dwell stalls every later command), M220/M221 (they carry
-into the next print), M117/M118 (free text), and the probe and macros.
+line number, one command, then for a G/M code only parameter words whose letter is not G, M, N or T, each a letter and
+maybe a number, ending at a space, a `*` or the end of the line (so `G1 PAUSE` or `X-1E5` is not read as parameters),
+an optional `*` checksum, an optional `;` comment. The extended commands take no parameters. Heating is also looked
+for in the whole line with its spacing removed, comment included, so a parser that reads past `;` or `#` still finds
+nothing to heat with. Left out on purpose: G4 (a long dwell stalls every later command), M220/M221 (they carry into
+the next print), M117/M118 (free text), and the probe and macros.
 """
 
 import re
