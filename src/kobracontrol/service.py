@@ -1672,8 +1672,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 if gen is not None and gen != self.generation:
                     raise kobra.KobraError(tr(STALE))
                 now = self.target
-                if now is not None and _own_url(now) != _own_url(target):   # Settings changed the Spoolman address
-                    target = now   # meanwhile: that server's list, never the old one's ids under the new server
+                if gen is not None and now is not None and _own_url(now) != _own_url(target):   # the tab's read:
+                    target = now   # Settings changed its Spoolman address meanwhile; that server's list, never old ids
                     continue
                 self.spools = spools
                 if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes

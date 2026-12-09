@@ -910,10 +910,6 @@ class CloudPrinter:
             self._uploads[filename] = (file_id, time.monotonic())
         return {"state": "done", "code": 200}
 
-    def forget_upload(self, filename):
-        """A print picked in Files (not the pending one): the listed file of that name, never a temporary upload."""
-        self._uploads.pop(filename, None)
-
     def _upload(self, filename):
         """The id of `filename` sent in this session and not printed yet, None when there is none or it is older than
         UPLOAD_TTL (a pending print waits less; a file stored since under that name is the newer one then)."""
@@ -980,8 +976,8 @@ class CloudPrinter:
             self.conn.poll_now()
             return {"state": "done", "code": 200, "action": "start"}
         name = payload.get("filename")
-        upload = self._upload(name)
-        file_id = upload or self._files.get(name)   # the file just sent wins over a listed namesake
+        upload = None if payload.get(kobra.LISTED) else self._upload(name)   # picked in Files: the listed file, never a
+        file_id = upload or self._files.get(name)   # temporary upload; else the file just sent wins over a namesake
         if not file_id:
             raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % name)
         self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))

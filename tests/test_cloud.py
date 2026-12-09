@@ -882,6 +882,7 @@ class CloudConnectionTests(unittest.TestCase):
         self.run_cmd("files")
         self.assertEqual(self.run_cmd("file_print", name="plate.gcode")["result"], {"started": "plate.gcode"})
         self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+        self.assertTrue(self.conn.printer.uploaded("plate.gcode"))   # a print picked in Files changes no upload
 
     def test_a_kept_upload_is_a_listed_file_and_deleting_it_forgets_it(self):
         """Review r3 (Gemini): Send / Upload only (kept) stayed a pending upload, so after Files deleted it a print of
