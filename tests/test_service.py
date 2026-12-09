@@ -512,6 +512,13 @@ class SpoolCache(Base):
         self.assertEqual(self.run_cmd("spools_cache")["result"]["spools"][0]["id"], 7)
         self.assertEqual(CountingSpoolman.calls, [])
 
+    def test_a_bind_does_not_fail_when_the_list_cant_be_kept(self):
+        """Review r2 (Gemini): _remember_spools ("never raises") let an OSError from spools.json through, so a bind
+        Spoolman had already taken was reported as failed."""
+        with mock.patch.object(service.peers, "write_json", side_effect=PermissionError("in use")):
+            self.assertEqual(self.run_cmd("spools")["result"]["spools"][0]["id"], 7)
+            self.assertEqual(self.run_cmd("bind", slot=0, spool_id=7)["result"]["bindings"], {"0": 7})
+
     def test_cache_of_another_spoolman_is_not_shown(self):
         self.run_cmd("spools")
         with self.svc.lock:

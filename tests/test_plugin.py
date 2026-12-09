@@ -1845,6 +1845,18 @@ class Language(Base):
         plugin.sync_language()
         self.assertEqual(i18n.language(), "es")
 
+    def test_back_to_auto_leaves_the_choice_also_when_orcaslicer_is_not_asked(self):
+        """Review r2 (Gemini): Settings back to "auto" from the Device tab (OrcaSlicer's language not read there) kept
+        the plugin's texts in the language just turned off."""
+        self.enterContext(mock.patch.object(plugin, "_host_lang", None))   # the tab never opened: never read
+        plugin.get_store().update({"ui_language": "de"})
+        self.addCleanup(plugin.get_store().update, {"ui_language": "auto"})
+        plugin.sync_language(False)
+        self.assertEqual(i18n.language(), "de")
+        plugin.get_store().update({"ui_language": "auto"})
+        plugin.sync_language(False)
+        self.assertEqual(i18n.language(), "en")
+
     def test_unknown_language_reads_english(self):
         self.host_language("ja_JP")
         plugin.sync_language()

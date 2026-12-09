@@ -356,9 +356,10 @@ def sync_language(ui=True):
     """The plugin's own texts (i18n.py) follow the page: the language chosen in Settings, else OrcaSlicer's. Called
     from plugin callbacks, where OrcaSlicer answers; while its language can't be read, the last one stays."""
     try:
-        choice, host = get_store().effective()["ui_language"], _host_language(ui)
-        if choice in i18n.LANGUAGES or host:
-            i18n.set_language(i18n.resolve(choice, host))
+        # "auto" with OrcaSlicer's language not read now: the one read last (none yet: English), never a choice the
+        # user has just turned off
+        choice, host = get_store().effective()["ui_language"], _host_language(ui) or _host_lang
+        i18n.set_language(i18n.resolve(choice, host))
     except Exception as e:
         log("language not read (%s)" % e)
 
@@ -1871,6 +1872,7 @@ class SetUpKobraControl(orca.script.ScriptPluginCapabilityBase):
         return "Set up Kobra Control"
 
     def execute(self):
+        sync_language()   # Plugins > Run: OrcaSlicer's language can be read here, also before the tab was ever opened
         opened = open_guide()
         return orca.ExecutionResult.success(tr("The setup guide is open.") if opened else tr("The setup guide is already open."))
 

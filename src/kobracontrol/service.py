@@ -1596,7 +1596,10 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             same = self._spool_cache is not None and self._spool_cache["url"] == url and self._spool_cache["spools"] == spools
             self._spool_cache, self._spool_cache_read = {"url": url, "spools": spools}, True
         if not same and self.spools_path:
-            peers.write_json(self.spools_path, {"v": 1, "url": url, "spools": spools})
+            try:
+                peers.write_json(self.spools_path, {"v": 1, "url": url, "spools": spools})
+            except OSError as e:   # a bind or unbind already reached Spoolman: it must not fail for the cache
+                self.log("kobracontrol: Spoolman list not kept for next time (%s)" % e)
 
     def _cached_spools(self, url):
         """The remembered list for this Spoolman address (the file is read once), or None. Caller holds self.lock."""
