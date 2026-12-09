@@ -486,6 +486,7 @@ export const de: Record<MessageKey, string> = {
   'lang.de': "Deutsch",
   'lang.zh-CN': "简体中文",
   'lang.pl': "Polski",
+  'lang.ru': "Русский",
   'lang.help': "Automatisch folgt der Sprache von OrcaSlicer, sonst der des Systems. Ihre Wahl wird nur in OrcaSlicer gespeichert.",
   'about.text': "Kobra Control {version} · Unabhängiges Projekt, nicht von Anycubic.",
   'reason.connecting': "Verbindung zum Drucker wird hergestellt",

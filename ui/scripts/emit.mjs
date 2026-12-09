@@ -2,15 +2,24 @@
 // page from a stale or hand-edited one. Usage: node scripts/emit.mjs (after vite build).
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 
-const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
+const built = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
 for (const marker of ['__BOOT__']) {
-  if (html.split(marker).length !== 2) throw new Error(`built page must contain ${marker} exactly once`);
+  if (built.split(marker).length !== 2) throw new Error(`built page must contain ${marker} exactly once`);
 }
 // "@import" alone also matches PrimeVue 5's CSS sanitizer regex; only a real @import url(...)/"..." counts.
-if (/<script[^>]+src=|<link[^>]+href="http|@import\s*(?:url\(|['"])|url\(http/i.test(html)) throw new Error('built page references an external resource');
-if (/\bnew Function\b|\beval\(/.test(html)) throw new Error('built page uses eval / new Function');
+if (/<script[^>]+src=|<link[^>]+href="http|@import\s*(?:url\(|['"])|url\(http/i.test(built)) throw new Error('built page references an external resource');
+if (/\bnew Function\b|\beval\(/.test(built)) throw new Error('built page uses eval / new Function');
+// The page's one module script ships deflated and base64-encoded in #kobra-js, run by scripts/page-loader.js: Cyrillic
+// and the other translations took the plain page over scripts/build.py PAGE_MAX (WebView2's limit on Windows).
+const modules = [...built.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)];
+if (modules.length !== 1 || !built.includes('</body>')) throw new Error('built page must have one module script and a </body>');
+const [found] = modules;
+const packed = deflateRawSync(Buffer.from(found[1], 'utf8'), { level: 9 }).toString('base64');
+const loader = (await readFile(new URL('./page-loader.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const html = (built.slice(0, found.index) + `<script type="text/plain" id="kobra-js">${packed}</script>` + built.slice(found.index + found[0].length))
+  .replace('</body>', () => `<script type="module">\n${loader}</script>\n</body>`);
 const out = new URL('../../src/kobracontrol/ui/app.html', import.meta.url);
 await writeFile(out, html);
 const sha256 = createHash('sha256').update(html).digest('hex');

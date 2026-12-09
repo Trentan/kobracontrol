@@ -203,7 +203,7 @@ class NeedsSetup(Base):
 class Guide(Base):
     def test_the_guide_is_valid_in_every_language(self):
         self.register()
-        for lang in ("en", "pt-BR", "es", "de", "zh-CN", "pl"):
+        for lang in ("en", "pt-BR", "es", "de", "zh-CN", "pl", "ru"):
             i18n.set_language(lang)
             spec = plugin.guide_spec()
             clean = wizard.validate(spec, plugin.guide_actions())

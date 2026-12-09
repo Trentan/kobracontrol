@@ -37,4 +37,12 @@ export const PRIME_LOCALE: Record<Exclude<Locale, 'en' | 'pt-BR'>, PrimeLabels> 
     aria: { close: 'Zamknij', previous: 'Poprzedni', next: 'Następny', firstPageLabel: 'Pierwsza strona', lastPageLabel: 'Ostatnia strona',
       nextPageLabel: 'Następna strona', prevPageLabel: 'Poprzednia strona', selectRow: 'Zaznacz wiersz', unselectRow: 'Odznacz wiersz' },
   },
+  ru: {
+    accept: 'Подтвердить', reject: 'Назад', choose: 'Выбрать', upload: 'Отправить', cancel: 'Отмена',
+    emptyMessage: 'Нет элементов', emptyFilterMessage: 'Нет результатов по этим фильтрам',
+    emptySearchMessage: 'Ничего не найдено', searchMessage: 'Найдено результатов: {0}',
+    selectionMessage: 'Выбрано элементов: {0}', emptySelectionMessage: 'Ничего не выбрано',
+    aria: { close: 'Закрыть', previous: 'Назад', next: 'Далее', firstPageLabel: 'Первая страница', lastPageLabel: 'Последняя страница',
+      nextPageLabel: 'Следующая страница', prevPageLabel: 'Предыдущая страница', selectRow: 'Выбрать строку', unselectRow: 'Снять выбор строки' },
+  },
 };

@@ -44,7 +44,7 @@ The printer's files with time, layers and filament, a warning when a slot holds 
 
 LAN mode talks only to your printer and your Spoolman server. Anycubic Cloud is off until you sign in under Settings; it uses Anycubic's unofficial app interface (see the README for the risk). No telemetry. Use it on a network you trust.
 
-Independent project, not made or supported by Anycubic. English, Português, Español, Deutsch, 简体中文, Polski.
+Independent project, not made or supported by Anycubic. English, Português, Español, Deutsch, 简体中文, Polski, Русский.
 
 ## More plugins by bloodf
 

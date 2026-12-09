@@ -517,6 +517,7 @@ export const pl: Record<PolishKey, string> = {
   'lang.de': 'Deutsch',
   'lang.zh-CN': '简体中文',
   'lang.pl': 'Polski',
+  'lang.ru': 'Русский',
   'lang.help': 'Tryb automatyczny używa języka OrcaSlicer, a potem języka systemu. Twój wybór jest zapisywany tylko w OrcaSlicer.',
   'about.text': 'Kobra Control {version} · Niezależny projekt, niestworzony przez Anycubic.',
   'reason.connecting': 'Łączenie z drukarką',

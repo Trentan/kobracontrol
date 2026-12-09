@@ -8,8 +8,9 @@ import { es } from '../../src/core/locales/es.ts';
 import { de } from '../../src/core/locales/de.ts';
 import { zhCN } from '../../src/core/locales/zh-CN.ts';
 import { pl } from '../../src/core/locales/pl.ts';
+import { ru } from '../../src/core/locales/ru.ts';
 
-const dicts = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl } as Record<string, Record<MessageKey, string>>;
+const dicts = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru } as Record<string, Record<MessageKey, string>>;
 const fmtFor = (l: string) => makeFmt(() => l, (k, p) => interpolate(dicts[l][k], p));
 const nbsp = (s: string) => s.replace(/[  ]/g, ' ');
 
@@ -21,6 +22,7 @@ test('decimal and grouping separators follow the language', () => {
   assert.equal(fmtFor('zh-CN').number(1234.5, 1), '1,234.5');
   assert.equal(nbsp(fmtFor('pl').number(21.5, 1)), '21,5');
   assert.equal(nbsp(fmtFor('pl').number(12345.5, 1)), '12 345,5');
+  assert.equal(nbsp(fmtFor('ru').number(12345.5, 1)), '12 345,5');
   assert.equal(nbsp(fmtFor('de').grams(1234.4)), '1.234 g');
   assert.equal(nbsp(fmtFor('es').bytes(2_500_000)), '2,5 MB');
 });
@@ -79,6 +81,19 @@ test('Polish plurals: one, few and many forms by Intl.PluralRules(\'pl\')', () =
   assert.equal(pluralKey(en as Record<string, string>, 'en', 'videos.count', 5), 'videos.count_other');
   assert.equal(pluralKey(de as Record<string, string>, 'de', 'videos.count', 1), 'videos.count_one');
   assert.equal(pluralKey(en as Record<string, string>, 'pt-BR', 'videos.count', 0), 'videos.count_other', 'Portuguese 0 is "one" by CLDR, but "_one" says 1');
+});
+
+test('Russian plurals: one, few and many forms by Intl.PluralRules(\'ru\')', () => {
+  const dict = ru as Record<string, string>;
+  const say = (base: string, n: number) => interpolate(dict[pluralKey(dict, 'ru', base, n)], { n });
+  assert.equal(say('stock.groupCount', 1), '1 катушка');
+  assert.equal(say('stock.groupCount', 2), '2 катушки');
+  assert.equal(say('stock.groupCount', 5), '5 катушек');
+  assert.equal(say('stock.groupCount', 11), '11 катушек');
+  assert.equal(say('stock.groupCount', 21), '21 катушка');
+  assert.equal(say('stock.groupCount', 22), '22 катушки');
+  assert.equal(say('stock.groupCount', 0), '0 катушек');
+  assert.equal(say('files.items', 21), '21 файл');
 });
 
 test('edges: unknown and odd values, sizes at each unit, ages across the minute and hour', () => {

@@ -135,7 +135,7 @@ class StockTextTranslated(unittest.TestCase):
     def test_every_state_and_reason_text_follows_the_language(self):
         english = self.texts()
         self.assertTrue(all(english))
-        for lang in ("pt-BR", "es", "de", "zh-CN", "pl"):
+        for lang in ("pt-BR", "es", "de", "zh-CN", "pl", "ru"):
             self.i18n.set_language(lang)
             with self.subTest(lang=lang):
                 self.assertEqual([t for t, en in zip(self.texts(), english) if t == en], [])
