@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "kobracontrol" / "ui"
-MAX_BUILT_BYTES = 1_082_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04) + 291 kB for the Agora Web SDK of the cloud camera (agora-rtc.min.js, 2026-12-07); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
+MAX_BUILT_BYTES = 1_086_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04) + 291 kB for the Agora Web SDK of the cloud camera (agora-rtc.min.js, 2026-12-07) + 4 kB G-code console and browser sign-in to Anycubic Cloud (2026-12-09); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
 
 
 class UiAssets(unittest.TestCase):

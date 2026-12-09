@@ -153,12 +153,12 @@ class Guide(unittest.TestCase):
         cfg = self.store.effective()   # a LAN printer joins the saved ones once there are any
         self.assertEqual((cfg["host"], cfg["cloud_printer"], len(cfg["printers"])), ("192.0.2.10", "", 2))
 
-    def test_no_sign_in_found_asks_for_a_token(self):
+    def test_no_sign_in_found_offers_the_browser_sign_in(self):
         self.account.token = ""
         self.store.update({"cloud_enabled": True})
         out = self.actions["sign_in"]({"values": {"token": ""}})
         self.assertFalse(out["ok"])
-        self.assertIn("No Anycubic sign-in", out["text"])
+        self.assertIn("https://login", out["text"])
         self.assertTrue(self.actions["sign_in"]({"values": {"token": "eyJ.x.y"}})["ok"])
         self.assertTrue(self.account.signed_in)
 

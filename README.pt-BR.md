@@ -72,7 +72,7 @@ As famílias Kobra 3 e Kobra S1 aceitam só um app por vez pela rede local. Se o
 
 ### Anycubic Cloud (opcional, experimental)
 
-Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impressora que você mantém na nuvem da Anycubic em vez do modo LAN. Vem **desligada**: ligue em **Ajustes > Anycubic Cloud**, aperte **Usar meu login do Anycubic Slicer Next** (ou cole um token) e escolha a impressora. O Kobra Control nunca pede sua senha.
+Para impressoras sem modo LAN (Kobra 2, Kobra 2 Pro, Plus e Max) ou uma impressora que você mantém na nuvem da Anycubic em vez do modo LAN. Vem **desligada**: ligue em **Ajustes > Anycubic Cloud**, aperte **Entrar na Anycubic** (o Kobra Control abre a página da Anycubic no navegador; o OrcaSlicer pode perguntar antes, e se o navegador não abrir você pode copiar o endereço), faça login lá, copie o endereço em que o navegador parou (uma página que não abre, começando com `https://login/?code=`) de volta no Kobra Control (o endereço inteiro ou só o código) e escolha a impressora. Não precisa do Anycubic Slicer Next. O Kobra Control nunca vê sua senha. O login vale até a data que os Ajustes mostram (a Anycubic define); o Kobra Control pede um novo login nas últimas duas semanas. Com o Anycubic Slicer Next instalado, **Outras formas de entrar > Usar meu login do Anycubic Slicer Next** continua funcionando.
 
 | Pela nuvem | |
 |---|---|
@@ -189,6 +189,7 @@ O passo a passo completo e uma tabela de solução de problemas estão em [docs/
 | Execução: `ffmpeg`, só para a câmera da aba | Transformar a transmissão da impressora em imagens. O OrcaSlicer mostra o comando e pergunta. |
 | Rede: `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` e os hosts de envio da Anycubic no S3, só com a Anycubic Cloud ligada | Login, lista de impressoras, status, envios e ordens de impressão pela nuvem (opcional). |
 | Rede, a partir da página: os servidores da Agora (`*.agora.io`, `*.sd-rtn.com`), só com uma câmera da nuvem ligada | A imagem da câmera pela nuvem, com o canal e o token que a Anycubic Cloud fornece. |
+| Seu navegador: a página de login da Anycubic (`uc.makeronline.com`), só quando você aperta **Entrar na Anycubic** | Você faz login lá; o Kobra Control recebe só o endereço em que o navegador parou e troca o código de uso único dele com a Anycubic Cloud pelo login. |
 | Leitura: a pasta de logs do Anycubic Slicer Next, só quando você aperta **Usar meu login do Anycubic Slicer Next** | O token de login que ele deixou ali. O OrcaSlicer pergunta antes. |
 | Threads | O trabalho de rede fora da thread principal do OrcaSlicer. |
 

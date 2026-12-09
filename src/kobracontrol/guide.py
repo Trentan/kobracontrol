@@ -36,12 +36,12 @@ def spec():
                      "options": [{"value": LAN, "label": tr("Local network (LAN mode)")},
                                  {"value": CLOUD, "label": "Anycubic Cloud"}]}]},
         {"id": "account", "kind": "form", "title": tr("Anycubic account"), "load": "account_values", "save": "sign_in",
-         "body": tr("Anycubic Cloud only: Kobra Control signs in with the account Anycubic Slicer Next uses on this "
-                    "computer. Leave the token empty and press Next for that, or paste a token. Over the local "
-                    "network, press Next."),
-         "fields": [{"key": "token", "kind": "text", "label": tr("Token (optional)"), "placeholder": "eyJ…",
-                     "help": tr("In Anycubic Slicer Next's folders, find id_token= in its newest files and copy the "
-                                "long text after it.")}]},
+         "body": tr("Anycubic Cloud only: press Next to get the address of Anycubic's sign-in page. Sign in there in "
+                    "your browser, then paste the address the browser ends on here. Over the local network, press "
+                    "Next."),
+         "fields": [{"key": "token", "kind": "text", "label": tr("Address after signing in"),
+                     "placeholder": "https://login/?code=…",
+                     "help": tr("The whole address or just its code works, and so does a token (starts with eyJ).")}]},
         {"id": "find", "kind": "scan", "title": tr("Find your printer"),
          "body": tr("The printers in LAN mode on this network and, when signed in, your Anycubic account's printers "
                     "are listed. Pick yours, or type its address."),
@@ -132,17 +132,36 @@ def actions(store, search=None, check=None, on_saved=None, account=None, current
         return _ok(values={"token": ""})
 
     def sign_in(args):
+        """The pasted address (or token) signs in. Left empty: Anycubic Slicer Next's sign-in when its folders are
+        here, else (or when none is found there) the browser sign-in's page, to open and come back from."""
         if not on_the_cloud():
             return _ok()
         token = str(_values(args).get("token") or "").strip()
         try:
             if token:
                 account.cmd_cloud_sign_in(token)
-            elif not account.cmd_cloud_state()["signed_in"]:
-                account.cmd_cloud_find()
-        except Exception as e:   # the service's own words: what to do next (paste a token, allow reading the logs)
+                return _ok()
+            state = account.cmd_cloud_state()
+            if state["signed_in"]:
+                return _ok()
+            if state.get("slicer_log"):
+                try:
+                    account.cmd_cloud_find()
+                    return _ok()
+                except Exception:   # nothing usable there: the browser sign-in below
+                    pass
+        except Exception as e:   # the service's own words: what to do next
             return _fail(str(e))
-        return _ok()
+        url = state.get("login_url", "")
+        opener = getattr(account, "cmd_cloud_open_sign_in", None)
+        if opener:
+            try:
+                url = opener().get("url") or url
+            except Exception:   # the address below still works by hand
+                pass
+        return _fail(tr("Anycubic's sign-in page is open in your browser (if not, open %s ). Sign in there. The browser "
+                        "then shows a page that can't open (its address starts with https://login/?code=): copy that "
+                        "whole address, paste it here and press Next.") % url)
 
     def cloud_items():
         if not on_the_cloud() or not account.cmd_cloud_state()["signed_in"]:

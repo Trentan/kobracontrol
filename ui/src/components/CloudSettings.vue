@@ -3,20 +3,25 @@ import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { OuiDisclosure, OuiFormRow, OuiFormSection, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDetails, OuiDisclosure, OuiFormRow, OuiFormSection, OuiIcon, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { external, plus, refresh, user } from '@orca-plugins/ui-foundation/src/icons';
 import { run, tracker } from '../app/store';
 import { config, form } from '../app/settings';
 import { activeId, current, printers as saved, reloadPrinters, savePrinters, usePrinter } from '../app/printers';
 import { addPrinter } from '../core/printers';
-import { t } from '../core/i18n';
+import { fmt, t } from '../core/i18n';
 
 // Anycubic Cloud (src/kobracontrol/cloud.py): off by default. The switch is saved like every other setting; the
-// account (sign-in, printers) is only asked for once the plugin has it on. A pasted token is sent once and never kept.
+// account (sign-in, printers) is only asked for once the plugin has it on. Sign-in needs no other slicer: the plugin
+// opens Anycubic's page in the system browser (cloud_open_sign_in; OrcaSlicer would load a link inside this page, where
+// the sign-in's last address can't be seen), and the address it ends on is pasted here. What is pasted (that address or a
+// token) is sent once and never kept or shown again.
 // The account's printers are saved printers (Settings > Printers): the plugin adds each one once when it lists them,
 // and the printer select at the top switches between them and the LAN ones alike.
 // expired: the cloud ended the session and the stored sign-in could not renew it (signed_in is then false)
-interface CloudState { enabled: boolean; signed_in: boolean; expired?: boolean; email: string; slicer_log: boolean }
+// expires: when the stored sign-in ends (epoch s, 0 unknown); nothing can extend it, the user signs in again
+interface CloudState { enabled: boolean; signed_in: boolean; expired?: boolean; email: string; slicer_log: boolean;
+  login_url?: string; expires?: number }
 interface CloudPrinter { id: string; name: string; model: string; online: boolean; printing: boolean }
 
 const enabled = computed(() => config.value?.settings.cloud_enabled === true);
@@ -25,6 +30,10 @@ const printers = ref<CloudPrinter[] | null>(null);
 const failed = ref(false);   // the last read of the printers failed (the toast says why): not "Loading" forever
 const token = ref('');
 const on = computed(() => form.cloud && enabled.value);
+const SOON = 14 * 86400;   // s before the sign-in ends when the page asks for a new one
+const ended = computed(() => !!state.value?.expires && state.value.expires <= Date.now() / 1000);
+const endsSoon = computed(() => !!state.value?.signed_in && !!state.value.expires && state.value.expires - Date.now() / 1000 < SOON);
+const loginUrl = computed(() => (state.value?.login_url?.startsWith('https://uc.makeronline.com/') ? state.value.login_url : ''));
 const chip = computed(() => (!enabled.value ? 'idle' : state.value?.signed_in ? 'ok' : 'warn'));
 const chipText = computed(() => t(!enabled.value ? 'cloud.chip.off' : state.value?.signed_in ? 'cloud.chip.on'
   : state.value?.expired ? 'cloud.chip.expired' : 'cloud.chip.signedOut'));
@@ -54,11 +63,17 @@ watch(enabled, now => { state.value = null; printers.value = null; if (now) void
 function signedIn(email: string): void {
   state.value = { ...(state.value as CloudState), signed_in: true, expired: false, email };
   tracker.notify('success', t('cloud.signedInOk', { email }));
+  void refreshState();   // the new end of the sign-in, and a new sign-in page for next time
   void loadPrinters();
 }
 async function find(): Promise<void> {
   const r = await run({ key: 'cloud-sign-in', label: t('cloud.act.signIn'), cmd: 'cloud_find', timeoutMs: 60000 });
   if (r.ok) signedIn(r.result?.email ?? '');
+}
+const browserFailed = ref(false);   // OrcaSlicer did not start the browser: the address is offered to copy
+async function openSignIn(): Promise<void> {
+  const r = await run({ key: 'cloud-open', label: t('cloud.browser'), cmd: 'cloud_open_sign_in', timeoutMs: 15000 });
+  browserFailed.value = !r.ok || r.result?.opened !== true;
 }
 async function signIn(): Promise<void> {
   const value = token.value.trim();
@@ -98,21 +113,28 @@ function add(p: CloudPrinter): void {
       <OuiFormRow v-else-if="state.signed_in" :label="t('cloud.account')">
         <span role="status" data-test="cloud-email">{{ t('cloud.signedIn', { email: state.email }) }}</span>
         <Button size="small" severity="secondary" :label="t('cloud.signOut')" :loading="tracker.isBusy('cloud-sign-out')" data-test="cloud-sign-out" @click="signOut" />
+        <p v-if="state.expires" class="oui-meta cs-full" :class="{ 'cs-warn': endsSoon }" data-test="cloud-expires">
+          {{ t(ended ? 'cloud.ended' : endsSoon ? 'cloud.endsSoon' : 'cloud.until', { date: fmt.date(state.expires) }) }}</p>
       </OuiFormRow>
-      <OuiFormRow v-else :label="t('cloud.account')" stacked>
+      <OuiFormRow v-if="state && (!state.signed_in || endsSoon)" :label="state?.signed_in ? t('cloud.again') : t('cloud.account')" stacked>
         <div class="oui-stack cs-grow" data-test="cloud-sign-in">
           <div>
-            <Button :label="t('cloud.find')" :disabled="!state.slicer_log" :loading="tracker.isBusy('cloud-sign-in')" aria-describedby="c-cloud-find-hint"
-                    data-test="cloud-find" @click="find"><template #icon><OuiIcon :icon="user" :size="14" /></template></Button>
-            <p id="c-cloud-find-hint" class="oui-meta cs-hint">{{ state.slicer_log ? t('cloud.findHint') : t('cloud.noSlicer') }}</p>
+            <Button :label="t('cloud.browser')" :loading="tracker.isBusy('cloud-open')" aria-describedby="c-cloud-browser-hint" data-test="cloud-browser"
+                    @click="openSignIn"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
+            <p id="c-cloud-browser-hint" class="oui-meta cs-hint">{{ t('cloud.browserHint') }}</p>
+            <OuiDetails v-if="loginUrl" :key="String(browserFailed)" :open="browserFailed" :label="t(browserFailed ? 'cloud.noBrowser' : 'cloud.copyLink')" :text="loginUrl"
+                        :copy-label="t('cloud.copy')" :copied-label="t('cloud.copied')" data-test="cloud-link" />
           </div>
-          <OuiDisclosure :title="t('cloud.paste')" data-test="cloud-paste">
-            <form class="cs-row" @submit.prevent="signIn">
-              <InputText v-model="token" type="password" autocomplete="off" spellcheck="false" class="oui-mono cs-grow" :aria-label="t('cloud.token')"
-                         aria-describedby="c-cloud-token-hint" data-test="cloud-token" />
-              <Button type="submit" size="small" :label="t('cloud.signIn')" :disabled="!token.trim()" :loading="tracker.isBusy('cloud-sign-in')" data-test="cloud-token-sign-in" />
-            </form>
-            <p id="c-cloud-token-hint" class="oui-meta">{{ t('cloud.tokenHint') }}</p>
+          <form class="cs-row" @submit.prevent="signIn">
+            <InputText v-model="token" type="password" autocomplete="off" spellcheck="false" class="oui-mono cs-grow" :aria-label="t('cloud.address')"
+                       placeholder="https://login/?code=…" aria-describedby="c-cloud-token-hint" data-test="cloud-token" />
+            <Button type="submit" size="small" :label="t('cloud.signIn')" :disabled="!token.trim()" :loading="tracker.isBusy('cloud-sign-in')" data-test="cloud-token-sign-in" />
+          </form>
+          <p id="c-cloud-token-hint" class="oui-meta">{{ t('cloud.tokenHint') }}</p>
+          <OuiDisclosure v-if="state?.slicer_log" :title="t('cloud.other')" data-test="cloud-other">
+            <Button severity="secondary" size="small" :label="t('cloud.find')" :loading="tracker.isBusy('cloud-sign-in')" aria-describedby="c-cloud-find-hint"
+                    data-test="cloud-find" @click="find"><template #icon><OuiIcon :icon="user" :size="14" /></template></Button>
+            <p id="c-cloud-find-hint" class="oui-meta cs-hint">{{ t('cloud.findHint') }}</p>
           </OuiDisclosure>
         </div>
       </OuiFormRow>
@@ -147,6 +169,8 @@ function add(p: CloudPrinter): void {
 .cs-grow { flex: 1 1 12rem; min-width: 0; }
 .cs-row { display: flex; flex-wrap: wrap; gap: var(--oui-s2); align-items: center; }
 .cs-hint { margin-top: var(--oui-s1); }
+.cs-full { flex-basis: 100%; margin: 0; }
+.cs-warn { color: var(--oui-warning); }
 .cs-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--oui-border); border-radius: var(--oui-radius); }
 .cs-printer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2) var(--oui-s3); padding: var(--oui-s2) var(--oui-s3); min-height: 44px; }
 .cs-printer + .cs-printer { border-top: 1px solid var(--oui-border); }

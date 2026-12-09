@@ -1136,7 +1136,10 @@ class ServiceSpoolman(unittest.TestCase):
 class FakeAccount:
     def __init__(self, signed_in=True, printers=None, error=None):
         self.signed_in, self.email, self._printers, self.error = signed_in, "a@b.c", printers or [], error
-        self.tokens, self.signed_out = [], False
+        self.tokens, self.signed_out, self.expires = [], False, 0
+
+    def login_url(self):
+        return "https://uc.makeronline.com/login/oauth/authorize?state=s"
 
     def printers(self):
         if self.error:
@@ -1159,7 +1162,7 @@ class ServiceCloud(unittest.TestCase):
                 cmd()
         with mock.patch.object(cloud, "slicer_dirs", return_value=[]):
             self.assertEqual(svc.cmd_cloud_state(), {"enabled": False, "signed_in": False, "expired": False, "email": "",
-                                                     "slicer_log": False})
+                                                     "slicer_log": False, "login_url": "", "expires": 0})
 
     def test_find_sign_in_from_the_slicer_logs(self):
         svc, _, _ = bare_service(self)
@@ -1180,7 +1183,8 @@ class ServiceCloud(unittest.TestCase):
         self.assertTrue(svc.cloud.signed_out)
         with mock.patch.object(cloud, "slicer_dirs", return_value=[_tmpdir(self)]):
             self.assertEqual(svc.cmd_cloud_state(), {"enabled": True, "signed_in": True, "expired": False, "email": "a@b.c",
-                                                     "slicer_log": True})
+                                                     "slicer_log": True, "login_url": "https://uc.makeronline.com/login/oauth/authorize?state=s",
+                                                     "expires": 0})
 
     def test_cloud_printer_list_names_models_and_flags(self):
         svc, _, _ = bare_service(self)
