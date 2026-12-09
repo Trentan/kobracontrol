@@ -128,6 +128,26 @@ class Console(unittest.TestCase):
             self.assertEqual(self.ok("console", script="M114")["result"], {"lines": [], "error": ""})
         self.assertEqual(self.fake.scripts(), ["M114"])
 
+    def test_with_heating_off_only_the_printers_load_macro_can_heat(self):
+        """Owner decision 2026-12-09: with rinkhals.HEAT_ENABLED off, Load / Unload may heat the nozzle (the printer's own
+        MMU_LOAD / MMU_UNLOAD heat as needed) and nothing else may: every other control and every heating console
+        line sends nothing that heats, and no drying starts."""
+        self.assertFalse(rinkhals.HEAT_ENABLED)
+        for script in ("M104 S200", "M109 S200", "M140 S60", "M190 S60", "M141 S40", "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200",
+                       "G1 X1 ; M104 S200", "PREHEAT", "MMU_LOAD GATE=0", "MMU_HEAT"):
+            self.assertIn("error", self.run_cmd("console", script=script), script)
+        for cmd, args in (("set_temp", {"nozzle": 200}), ("set_temp", {"bed": 60}), ("set_temp", {"chamber": 40}),
+                          ("dry_start", {"aces": [0], "temp": 50, "minutes": 60})):
+            self.assertIn("error", self.run_cmd(cmd, **args), (cmd, args))
+        for cmd, args in (("set_fan", {"pct": 50}), ("set_light", {"on": True}), ("move", {"axis": "x", "distance": 1}),
+                          ("home", {"axes": "xy"}), ("motors_off", {}), ("dry_stop", {"aces": [0]}),
+                          ("console", {"script": "M114"}), ("slot_feed", {"slot": 0}), ("slot_retract", {"slot": -1})):
+            self.ok(cmd, **args)
+        sent = [line for script in self.fake.scripts() for line in script.splitlines()]
+        heats = [line for line in sent if gconsole._HEAT.search(line.upper().replace(" ", "")) or line.startswith("MMU_")]
+        self.assertEqual(heats, ["MMU_LOAD GATE=0", "MMU_UNLOAD GATE=1"])   # Load / Unload only: the accepted exception
+        self.assertEqual(self.fake.calls("POST", "/server/filament_hub/start_drying"), [])
+
     def test_can_console_only_through_rinkhals(self):
         self.assertTrue(self.svc._data(self.conn)["can"]["console"])
         view = {"transport": "lan", "connected": True, "state": "idle", "mode_id": "20025"}

@@ -47,6 +47,10 @@ CONSOLE_TIMEOUT = 90    # s: a console script may home (G28), which the plugin's
 CONSOLE_BUSY = lazy("the G-code console is off while the printer prints or is paused; nothing was sent")
 CONSOLE_NO_ANSWER = lazy("the printer didn't answer in time; the command may still be running")
 HEAT_ENABLED = False   # M104/M140 and start_drying are not confirmed on a real printer yet: off until they are
+# Accepted exception (owner, 2026-12-09): with HEAT_ENABLED off, the ACE Load / Unload (feed_filament: the printer's own
+# MMU_LOAD / MMU_UNLOAD macros) may still heat the nozzle, as those macros do by themselves. Nothing else heats while it
+# is off: temperatures and drying are refused here, and the G-code console never sends heating (gconsole._HEAT).
+# tests/test_gconsole.py test_with_heating_off_only_the_printers_load_macro_can_heat holds this.
 
 
 def _int(v):
