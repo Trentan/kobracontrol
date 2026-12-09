@@ -45,6 +45,10 @@ CHANGED = lazy("The spool's used weight changed in Spoolman since this use was s
                "it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.")
 BUSY = lazy("Another OrcaSlicer window is working on this filament use; nothing was sent.")
 RETRY_WAIT = 30.0   # s another window's Try again may take (a Spoolman read and write)
+# s after a call that may have landed before Try again sends it again: Spoolman may still apply a request whose answer
+# was lost (a timeout), and with no idempotency key a resend before then could book it twice.
+SETTLE = 120.0
+TOO_SOON = lazy("Spoolman may still be recording the earlier attempt. Wait two minutes, then try again; nothing was sent.")
 ACTIVE = ("printing", "paused")
 CLOUD_PREFIX = "cloud:"         # cloud.HOST_PREFIX (not imported: cloud.py pulls in the connection stack)
 COMPLETE = "finished"
@@ -784,7 +788,8 @@ class UsageMixin:
         (a lock file), on the entry as the ledger file holds it now, and the spool's used weight is read first. With a
         mark (the used weight read before the earlier call), a rise of the booking's grams since means that call
         landed: nothing is sent; no rise, it is sent; any other change (another use, a weigh-in) is left to the user.
-        The new mark is saved before the new call, so a lost answer is checked the same way next time. ValueError
+        The new mark is saved before the new call, so a lost answer is checked the same way next time; a call that may
+        have landed is sent again only SETTLE s after it was made (Spoolman may still apply it). ValueError
         says why nothing was booked."""
         with self._one_at_a_time():
             return self._retry(str(id))
@@ -818,7 +823,10 @@ class UsageMixin:
             return self._settled(entry, found=True)
         if abs(rise) > LANDED:
             raise ValueError(tr(CHANGED))
-        self.ledger.replace(entry_id, used_before=now, maybe_applied=True)   # the mark first, then the call
+        last = entry.get("tried_at") or entry.get("at") or 0
+        if entry.get("maybe_applied", True) and 0 <= time.time() - last < SETTLE:   # the earlier call may still land
+            raise ValueError(tr(TOO_SOON))
+        self.ledger.replace(entry_id, used_before=now, maybe_applied=True, tried_at=time.time())   # the mark, then the call
         try:
             client.use_weight(sid, grams)
         except (sm.SpoolmanError, OSError, ValueError) as e:
