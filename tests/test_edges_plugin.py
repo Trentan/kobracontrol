@@ -445,7 +445,9 @@ class Text(unittest.TestCase):
     def test_every_language_has_every_text(self):
         for lang, words in projectsync.TEXT.items():
             self.assertEqual(set(words), set(projectsync.TEXT["en"]), lang)
-            self.assertIn("{value}", words["add_slots"])
+            forms = words["add_slots"]   # plural forms since ui-foundation 5.25.0 (Chinese has one)
+            for form in forms.values() if isinstance(forms, dict) else (forms,):
+                self.assertIn("{value}", form, lang)
 
     def test_preset_label(self):
         self.assertEqual(projectsync.preset_label("Spooler/_local/spooler/PLA Red @Snapmaker U1"), "PLA Red")
@@ -459,7 +461,7 @@ class Text(unittest.TestCase):
         self.assertEqual(projectsync.summary([], []), {"severity": "ok", "text": projectsync.TEXT["en"]["same"]})
         warn = projectsync.summary([[1, "A"]], [["add_slots", 2], ["add_slots", 2], ["colour_by_hand", None]])
         self.assertEqual(warn["severity"], "warn")
-        self.assertEqual(warn["text"].count("Add 2 filament slot(s)"), 1)
+        self.assertEqual(warn["text"].count("Add 2 filament slots"), 1)
         err = projectsync.summary([[1, "A"]], [["slot_failed", 3], ["slot_failed", 1], ["slot_failed", 3]], "de")
         self.assertEqual(err["severity"], "error")
         self.assertTrue(err["text"].endswith("Nicht geändert: Filament 3, 1."))
