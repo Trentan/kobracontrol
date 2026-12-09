@@ -8,6 +8,7 @@ lives in Spoolman and every client sees it.
 
 import json
 import re
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,11 +27,15 @@ TAG_MAX = 64
 
 
 class SpoolmanError(RuntimeError):
-    """kind: "unreachable", "not_found", "rejected", "answer" or "setup"; user_reason() turns it into page text."""
+    """kind: "unreachable", "not_found", "rejected", "answer" or "setup"; user_reason() turns it into page text.
+    maybe_applied: a write that failed this way may still have been applied (a timeout or dropped connection after
+    sending, a server error), as Spooler's rfid.maybe_applied; a refusal (4xx), a refused connection or an unknown host
+    means it certainly wasn't."""
 
-    def __init__(self, text, kind="setup"):
+    def __init__(self, text, kind="setup", maybe_applied=False):
         super().__init__(text)
         self.kind = kind
+        self.maybe_applied = maybe_applied
 
 
 REASONS = {
@@ -115,10 +120,11 @@ class Spoolman:
         except urllib.error.HTTPError as e:
             e.close()
             raise SpoolmanError(tr("Spoolman said HTTP %d") % e.code,
-                                "not_found" if e.code == 404 else "rejected") from None
+                                "not_found" if e.code == 404 else "rejected", e.code >= 500) from None
         except (OSError, ValueError) as e:
-            raise SpoolmanError(tr("can't reach Spoolman at %s (%s)") % (self.url, getattr(e, "reason", e)),
-                                "unreachable") from None
+            reason = getattr(e, "reason", e)
+            raise SpoolmanError(tr("can't reach Spoolman at %s (%s)") % (self.url, reason), "unreachable",
+                                not isinstance(reason, (ConnectionRefusedError, socket.gaierror, ValueError))) from None
         if len(raw) > MAX_BODY:
             raise SpoolmanError(tr("Spoolman's answer is too large"), "answer")
         try:
@@ -133,6 +139,13 @@ class Spoolman:
 
     def set_location(self, spool_id, location):
         return self.call("PATCH", "/v1/spool/%d" % int(spool_id), body={"location": location[:LOCATION_MAX]})
+
+    def used_weight(self, spool_id):
+        """The spool's used weight in grams, as Spoolman keeps it (PUT /use adds to it)."""
+        value = (self.call("GET", "/v1/spool/%d" % int(spool_id)) or {}).get("used_weight")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise SpoolmanError(tr(REASONS["answer"]), "answer")
+        return float(value)
 
     def use_weight(self, spool_id, grams):
         return self.call("PUT", "/v1/spool/%d/use" % int(spool_id), body={"use_weight": round(float(grams), 2)})

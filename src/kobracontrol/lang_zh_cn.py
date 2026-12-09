@@ -429,4 +429,9 @@ TEXT = {
     'the G-code console is off while the printer prints or is paused; nothing was sent': '打印机正在打印或已暂停时，G-code 控制台不可用；未发送任何内容',
     'the G-code console': 'G-code 控制台',
     "the printer didn't answer in time; the command may still be running": '打印机没有及时回复；该命令可能仍在执行',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Kobra Control 无法判断此次用量是否已记入 Spoolman，因此不会再次发送。请在 Spoolman 中核对该料卷，然后标记为已核对。',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'Spoolman 可能未记录：%s。Kobra Control 在重试前会先核对 Spoolman，因此“重试”不会重复记账。',
+    'Nothing was sent: %s': '未发送任何内容：%s',
+    '%s g on %s were already in Spoolman; nothing was sent again.': '%s 的 %s g 已在 Spoolman 中；未再次发送。',
 }

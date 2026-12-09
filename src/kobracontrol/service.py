@@ -61,7 +61,7 @@ RELAY_RETRY_S = (60.0, 3600.0)   # a stream the built-in player refused goes to 
 STATUS_EVERY = 1.0
 URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
-BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
+BOUNDED = ("stock", "usage", "usage_ack", "usage_retry", "find_certificate", "home", "search_printer", "device", "cloud_state",
            "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
            "open_diagnostics", "console")   # console: a G28 runs up to 90 s
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the

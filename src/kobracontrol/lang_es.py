@@ -429,4 +429,9 @@ TEXT = {
     'the G-code console is off while the printer prints or is paused; nothing was sent': 'la consola de G-code está desactivada mientras la impresora imprime o está en pausa; no se envió nada',
     'the G-code console': 'la consola de G-code',
     "the printer didn't answer in time; the command may still be running": 'la impresora no respondió a tiempo; puede que el comando aún se esté ejecutando',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Kobra Control no puede saber si este consumo llegó a Spoolman, así que no lo envía de nuevo. Revise la bobina en Spoolman y luego márquelo como revisado.',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'Puede que Spoolman no lo haya registrado: %s. Kobra Control revisa Spoolman antes de reintentar, así que Reintentar no puede registrarlo dos veces.',
+    'Nothing was sent: %s': 'No se envió nada: %s',
+    '%s g on %s were already in Spoolman; nothing was sent again.': '%s g de %s ya estaban en Spoolman; no se envió nada de nuevo.',
 }
