@@ -174,7 +174,7 @@ class LedgerStore:
         if bad:
             notes.append(tr("%d unreadable job(s) in %s were skipped") % (bad, self.path))
         if bad_entries:
-            notes.append((tr("%d unreadable unconfirmed entry in %s were skipped; check Spoolman for prints that finished "
+            notes.append((tr("%d unreadable unconfirmed entry in %s was skipped; check Spoolman for prints that finished "
                              "meanwhile") if bad_entries == 1 else
                           tr("%d unreadable unconfirmed entries in %s were skipped; check Spoolman for prints that finished "
                              "meanwhile")) % (bad_entries, self.path))
@@ -822,7 +822,7 @@ class UsageMixin:
         except (sm.SpoolmanError, OSError, ValueError) as e:
             raise ValueError(tr(NOT_SENT) % sm.user_reason(e)) from None
         rise = now - entry["used_before"]
-        if abs(rise - grams) <= LANDED:
+        if rise > 0 and abs(rise - grams) <= LANDED:   # a booking of LANDED g or less: nothing risen is not "landed"
             return self._settled(entry, found=True)
         if abs(rise) > LANDED:
             raise ValueError(tr(CHANGED))

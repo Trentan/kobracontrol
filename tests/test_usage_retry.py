@@ -93,6 +93,14 @@ class Retry(RetryCase):
             host.cmd_usage_retry(entry["id"])   # gone: a second press sends nothing
         self.assertEqual(self.uses7(), [(7, 2.0)])
 
+    def test_a_tiny_booking_that_did_not_land_is_sent(self):
+        """Review r2 (Gemini): a booking of 0.05 g or less counted as landed when nothing had risen at all."""
+        host, entry = self.failed()
+        host.ledger.unconfirmed[0] = {**host.ledger.unconfirmed[0], "grams": 0.04}
+        result = host.cmd_usage_retry(entry["id"])
+        self.assertEqual(self.uses7(), [(7, 0.04)])
+        self.assertFalse(result["acknowledged"][-1].get("found"))
+
     def test_no_mark_after_a_refusal_no_retry(self):
         """Refused with no mark (the read before failed too): a use added by hand since couldn't be seen."""
         host, entry = self.failed(refused=True)
