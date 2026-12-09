@@ -8,8 +8,8 @@ reason, whatever the heating flags say: the console is not a way around them. A 
 too, as what it runs (heating included) can't be checked from here.
 
 Strict form, so no parser (Klipper's or Anycubic's GoKlipper) can read a second command out of a line: an optional `N`
-line number, one command, then for a G/M code only parameter words whose letter is not G, M, N or T (a number after
-each), an optional `*` checksum, an optional `;` comment. The extended commands take no parameters. Heating is also
+line number, one command, then for a G/M code only parameter words whose letter is not G, M, N or T, each a letter and maybe a
+number, ending at a space, a `*` or the end of the line (so `G1 PAUSE` or `X-1E5` is not read as parameters), an optional `*` checksum, an optional `;` comment. The extended commands take no parameters. Heating is also
 looked for in the whole line with its spacing removed, comment included, so a parser that reads past `;` or `#` still
 finds nothing to heat with. Left out on purpose: G4 (a long dwell stalls every later command), M220/M221 (they carry
 into the next print), M117/M118 (free text), and the probe and macros.
@@ -29,7 +29,7 @@ CODES = frozenset((
 EXTENDED = frozenset(("GET_POSITION", "QUERY_ENDSTOPS", "STATUS", "HELP"))
 ALLOWED = CODES | EXTENDED
 _NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)"
-_LINE = re.compile(r"(?:N\d+\s*)?(?P<cmd>[GM]\d+|[A-Z][A-Z_]*)(?P<args>(?:\s*[A-FH-LO-SU-Z]%s?)*)\s*(?:\*\d+)?\s*" % _NUMBER)
+_LINE = re.compile(r"(?:N\d+\s*)?(?P<cmd>[GM]\d+|[A-Z][A-Z_]*)(?P<args>(?:\s*[A-FH-LO-SU-Z](?:%s)?(?=[\s*]|$))*)\s*(?:\*\d+)?\s*" % _NUMBER)
 # Heating, spacing removed: Marlin/Klipper nozzle, bed and chamber targets and waits (M104 M109 M140 M190 M141 M191),
 # PID tuning (M303), RepRapFirmware's M568 and wait-for-temperatures M116, Klipper's heater commands and heat macros.
 _HEAT = re.compile(r"M0*(?:10[49]|14[01]|19[01]|303|568|116)(?!\d)|HEAT|TEMPERATURE|PID_CALIBRATE")

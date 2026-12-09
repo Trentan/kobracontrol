@@ -42,7 +42,8 @@ class Check(unittest.TestCase):
                        "SET_PIN PIN=x VALUE=1", "G29", "G28\nCLEAN_NOZZLE", "T0", "QUERY_PROBE",
                        "G4 P999999999", "M220 S10", "M221 S9999", "M117 hi", "M118 // action:cancel",
                        "G1 SAVE_CONFIG", "G28 FIRMWARE_RESTART", "G1_SAVE_CONFIG", "G0 G28", "G90G91", "1G1", "$G1",
-                       "G1 X10 M84", "G1 X10 T1", "G1 X10 N5", "STATUS X1", "HELP ME", "G1 X1 # SAVE_CONFIG"):
+                       "G1 X10 M84", "G1 X10 T1", "G1 X10 N5", "STATUS X1", "HELP ME", "G1 X1 # SAVE_CONFIG",
+                       "G1 PAUSE", "G1PAUSE", "G1 SAVE", "G1 LOAD", "G1 CLEAR", "G1 BED", "G28 HELP", "G1 X-1e5", "G1 X10Y5"):
             self.refused(script, "only")
 
     def test_size_and_characters(self):
