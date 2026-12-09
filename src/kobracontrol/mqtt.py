@@ -132,7 +132,7 @@ class Client:
         self._state = threading.Lock()
         self._closing = self._open = False
         self._acks, self._next_id = {}, 0
-        self._last_in = self._last_out = 0.0
+        self._last_in = self._last_out = self._last_ping = 0.0
         self._empty_reads = 0
         self.peer_cert = None             # the server's certificate (DER) of a TLS session, else None
 
@@ -186,7 +186,7 @@ class Client:
         # Short read timeout from now on: the reader holds the I/O lock across recv, and a TLS record that
         # stalls half-way would otherwise block every publish for the full timeout (KX-Bridge uses 0.2 s).
         sock.settimeout(POLL)
-        self._last_in = self._last_out = time.monotonic()
+        self._last_in = self._last_out = self._last_ping = time.monotonic()
         self._open = True
         self._thread = threading.Thread(target=self._run, name="kobracontrol-mqtt", daemon=True)
         self._thread.start()
@@ -325,7 +325,10 @@ class Client:
         now = time.monotonic()
         if now - self._last_in > self.keepalive * 1.5:
             raise MqttError(tr("keepalive timeout: the printer stopped answering"))
-        if now - self._last_out >= self.keepalive / 2:
+        # Also when nothing comes in: publishes to a printer that is off reset _last_out but get no answer, and without
+        # a ping the broker's silence would end a healthy session at the timeout above (u1control#234's fix)
+        if now - min(self._last_out, self._last_in) >= self.keepalive / 2 and now - self._last_ping >= self.keepalive / 2:
+            self._last_ping = now
             self._send(packet(PINGREQ << 4, b""))
 
     def _recv(self):

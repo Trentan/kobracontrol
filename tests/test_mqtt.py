@@ -421,5 +421,22 @@ class TlsTests(unittest.TestCase):
             c.connect()
 
 
+
+class KeepaliveWhilePublishing(unittest.TestCase):
+    def test_pings_while_publishing_into_silence(self):
+        """u1control#234 (same code here): publishes kept _last_out fresh, so no ping went while nothing came in, and
+        a session to a broker that only answers pings ended at the keepalive timeout every 90 s."""
+        c = mqtt.Client("h", 1, "id", keepalive=60)
+        sent = []
+        c._send = sent.append
+        now = 1000.0
+        c._last_in, c._last_out, c._last_ping = now - 31, now - 1, now - 31   # a publish a second ago, silence since
+        with mock.patch.object(mqtt.time, "monotonic", return_value=now):
+            c._keepalive()
+            self.assertEqual(len(sent), 1, "a ping despite the recent publish")
+            c._keepalive()
+            self.assertEqual(len(sent), 1, "not one ping per loop turn")
+
+
 if __name__ == "__main__":
     unittest.main()
