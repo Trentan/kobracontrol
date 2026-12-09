@@ -740,6 +740,9 @@ class UsageMixin:
                 unlinked.append("S%d" % (slot + 1))
                 continue
             if not self.ledger.begin_use(job, slot, grams):
+                if not self.ledger.save_error:   # saved, but another window removed or took the job: it books it
+                    self.log("kobracontrol: %s is booked by another OrcaSlicer window" % job.path)
+                    return
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
                 self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
                 return
