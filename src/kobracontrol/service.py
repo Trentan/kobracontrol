@@ -63,7 +63,7 @@ URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
 BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
            "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
-           "open_diagnostics")
+           "open_diagnostics", "console")   # console: a G28 runs up to 90 s
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
 BOUNDED += ("spools",)
@@ -75,7 +75,7 @@ NO_PRINTER = lazy("no printer selected: choose an Anycubic printer preset (Kobra
 CONSOLE_OFF = lazy("the G-code console is off: turn it on under Settings > General > G-code console")
 CONSOLE_RINKHALS = lazy("the G-code console works only with a printer reached through Rinkhals on your network: "
                         "Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent")
-CONSOLE_BUSY = lazy("the G-code console is off while the printer prints or is paused; nothing was sent")
+CONSOLE_BUSY = rinkhals.CONSOLE_BUSY
 UNKNOWN_MODEL = lazy("Kobra Control does not know this printer model yet (model code %s), so it only shows its status and "
                      "files: %s is turned off. Please report the model code so it can be added.")
 NOTHING_LOADED = lazy("no filament is loaded in the print head, so there is nothing to unload")
@@ -1152,9 +1152,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def _console_allowed(self, data):
         """The G-code console's gates past the script's own (gconsole.check): on in Settings, Rinkhals, idle."""
-        with self.lock:
-            on = bool(self.target and self.target.console_enabled)
-        if not on:
+        if not getattr(self._ctx()[2], "console_enabled", False):   # the job's own target: a printer call has none
             raise kobra.KobraError(tr(CONSOLE_OFF))
         if not data["connected"]:
             raise kobra.KobraError(self._conn().error or tr("the printer is not connected"))

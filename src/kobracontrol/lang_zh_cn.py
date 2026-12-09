@@ -428,4 +428,5 @@ TEXT = {
     "the G-code console works only with a printer reached through Rinkhals on your network: Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent": 'G-code 控制台只适用于通过您网络中的 Rinkhals 连接的打印机：Anycubic 的 LAN 模式和 Anycubic Cloud 不接受 G-code；未发送任何内容',
     'the G-code console is off while the printer prints or is paused; nothing was sent': '打印机正在打印或已暂停时，G-code 控制台不可用；未发送任何内容',
     'the G-code console': 'G-code 控制台',
+    "the printer didn't answer in time; the command may still be running": '打印机没有及时回复；该命令可能仍在执行',
 }

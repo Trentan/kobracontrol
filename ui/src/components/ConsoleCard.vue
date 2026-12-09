@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import { OuiPanel, OuiWidgetMaximize } from '@orca-plugins/ui-foundation/src/components';
 import { terminal } from '@orca-plugins/ui-foundation/src/icons';
-import { activity, note, printerName, s, targetKnown, tracker } from '../app/store';
+import { activity, controlsOff, note, printerName, s, targetKnown, tracker } from '../app/store';
 import { config } from '../app/settings';
 import { t } from '../core/i18n';
 
@@ -19,8 +19,11 @@ watch(() => lines.value.at(-1)?.id, () => nextTick(() => { if (box.value) box.va
 // goes to a printer reached through Rinkhals while it is idle, and what it answered joins the log. Errors stay in the log,
 // not in a notification.
 const consoleOn = computed(() => !!config.value?.settings.console_enabled);
-const rinkhals = computed(() => s.status?.transport === 'rinkhals' && !!s.status?.connected);
-const canSend = computed(() => !!s.status?.can.console);
+const rinkhals = computed(() => s.status?.transport === 'rinkhals');
+const canSend = computed(() => !controlsOff.value && !!s.status?.can.console);
+// Why the input is off: the link's reason (offline, connecting), else the printer's state.
+const why = computed(() => controlsOff.value || t('gconsole.busy'));
+const whyId = useId();
 const script = ref('');
 async function send(): Promise<void> {
   const text = script.value.trim();
@@ -52,10 +55,10 @@ async function send(): Promise<void> {
       <p v-if="!rinkhals" class="oui-meta" data-test="gconsole-why">{{ t('gconsole.noRinkhals') }}</p>
       <template v-else>
         <InputText v-model="script" class="oui-mono kc-gc-input" :aria-label="t('gconsole.label')" :placeholder="t('gconsole.placeholder')"
-                   :disabled="!canSend" :aria-describedby="canSend ? undefined : 'kc-gc-why'" maxlength="200"
+                   :disabled="!canSend" :aria-describedby="canSend ? undefined : whyId" maxlength="200"
                    autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" data-test="gconsole-input" />
         <Button type="submit" size="small" :label="t('gconsole.send')" :disabled="!canSend || !script.trim()" :loading="tracker.isBusy('gconsole')" data-test="gconsole-send" />
-        <span v-if="!canSend" id="kc-gc-why" class="oui-meta" data-test="gconsole-why">{{ t('gconsole.busy') }}</span>
+        <span v-if="!canSend" :id="whyId" class="oui-meta" data-test="gconsole-why">{{ why }}</span>
       </template>
     </form>
   </OuiPanel>

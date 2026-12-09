@@ -5,11 +5,14 @@ doesn't know. Everything talks to FakeMoonraker on 127.0.0.1: no printer. Run fr
 import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "tests")]
 
 import gconsole  # noqa: E402
+import kobra  # noqa: E402
+import rinkhals  # noqa: E402
 import service  # noqa: E402
 import test_rinkhals  # noqa: E402 (not its classes: unittest would run them here too)
 
@@ -21,23 +24,25 @@ class Check(unittest.TestCase):
         self.assertIn(word, str(e.exception), script)
 
     def test_plain_commands_go_as_typed(self):
-        self.assertEqual(gconsole.check("G28\n  g1 x10 f3000  ; over\n\nM106 S128\nGET_POSITION\nm114"),
-                         ["G28", "g1 x10 f3000", "M106 S128", "GET_POSITION", "m114"])
+        self.assertEqual(gconsole.check("G28\n  g1 x10 f3000  ; over\n\nM106 S128\nGET_POSITION\nm114\nN3 G01 X1*42\nG28 X Y"),
+                         ["G28", "g1 x10 f3000", "M106 S128", "GET_POSITION", "m114", "N3 G01 X1*42", "G28 X Y"])
 
     def test_heating_is_refused_however_it_is_written(self):
         for script in ("M104 S200", "m109 s200", "M140S60", "M190 S60", "M141 S40", "M191 S40", "  M 104 S200",
-                       "N10 M104 S200*33", "M1 0 4 S200", "M104\tS200", "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200",
+                       "N10 M104 S200*33", "M1 0 4 S200", "M104\tS200", "M0104 S200", "M104.0 S200",
+                       "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200",
                        "set_heater_temperature heater=heater_bed target=60", "TEMPERATURE_WAIT SENSOR=extruder MINIMUM=200",
                        "PID_CALIBRATE HEATER=extruder TARGET=200", "M303 E0 S200 C8", "M568 P0 S200", "M116",
-                       "G28\nM104 S200", "G28 M104 S200", "M117 hi\nM140 S60", "SET_HEATER_TEMPERATURE\rHEATER=extruder"):
+                       "PREHEAT", "HEAT_SOAK", "G28\nM104 S200", "G28 M104 S200", "G1M104", "G1 X1 ; M104 S200",
+                       "M400 ; x\nM104 S200", "M114\rM140 S60", "SET_HEATER_TEMPERATURE\rHEATER=extruder"):
             self.refused(script, "heat")
 
-    def test_a_comment_does_not_hide_heating_from_a_parser_that_keeps_it(self):
-        self.refused("G4 P1 #\nM104 S200", "heat")
-
-    def test_macros_and_unknown_commands_are_refused(self):
+    def test_only_allowed_commands_in_their_strict_form(self):
         for script in ("PRINT_START", "LOAD_FILAMENT", "MMU_LOAD GATE=0", "SAVE_CONFIG", "FIRMWARE_RESTART", "M112",
-                       "SET_PIN PIN=x VALUE=1", "G29", "G28\nCLEAN_NOZZLE", "T0"):
+                       "SET_PIN PIN=x VALUE=1", "G29", "G28\nCLEAN_NOZZLE", "T0", "QUERY_PROBE",
+                       "G4 P999999999", "M220 S10", "M221 S9999", "M117 hi", "M118 // action:cancel",
+                       "G1 SAVE_CONFIG", "G28 FIRMWARE_RESTART", "G1_SAVE_CONFIG", "G0 G28", "G90G91", "1G1", "$G1",
+                       "G1 X10 M84", "G1 X10 T1", "G1 X10 N5", "STATUS X1", "HELP ME", "G1 X1 # SAVE_CONFIG"):
             self.refused(script, "only")
 
     def test_size_and_characters(self):
@@ -88,6 +93,39 @@ class Console(unittest.TestCase):
             self.assertIn("prints or is paused", self.run_cmd("console", script="M114")["error"])
             self.assertFalse(self.svc._data(self.conn)["can"]["console"])
         self.assertEqual(self.fake.scripts(), [])
+
+    def test_a_print_started_since_the_last_poll_gets_nothing(self):
+        self.fake.status["print_stats"] = {"state": "printing", "filename": "cube.gcode"}   # not polled yet
+        self.assertIn("prints or is paused", self.run_cmd("console", script="M114")["error"])
+        self.assertEqual(self.fake.scripts(), [])
+
+    def test_multi_line_answers_are_split_and_an_error_said_once(self):
+        self.fake.respond = {"HELP": ["// G28: home\n// M114: position"]}
+        self.assertEqual(self.ok("console", script="HELP")["result"]["lines"], ["// G28: home", "// M114: position"])
+        self.fake.fail_script, self.fake.respond = "Must home axis first", {}
+        self.fake.gcode_store.append({"message": "!! Must home axis first", "time": 99.0, "type": "response"})
+        result = self.ok("console", script="G1 X10")["result"]
+        self.assertEqual(result["lines"], [])
+        self.assertIn("Must home axis first", result["error"])
+
+    def test_no_answer_in_time_is_not_an_offline_printer(self):
+        with mock.patch.object(rinkhals.MoonrakerPrinter, "gcode", side_effect=kobra.KobraError("timed out", code="unreachable")):
+            result = self.ok("console", script="G28")["result"]
+        self.assertIn("may still be running", result["error"])
+        self.assertTrue(self.conn.connected)
+
+    def test_an_unreadable_store_after_the_send_shows_no_lines(self):
+        real = rinkhals.MoonrakerPrinter._store
+        calls = []
+
+        def store(printer, count):
+            calls.append(count)
+            if len(calls) > 1:
+                raise kobra.KobraError("gone", code="unreachable")
+            return real(printer, count)
+        with mock.patch.object(rinkhals.MoonrakerPrinter, "_store", store):
+            self.assertEqual(self.ok("console", script="M114")["result"], {"lines": [], "error": ""})
+        self.assertEqual(self.fake.scripts(), ["M114"])
 
     def test_can_console_only_through_rinkhals(self):
         self.assertTrue(self.svc._data(self.conn)["can"]["console"])

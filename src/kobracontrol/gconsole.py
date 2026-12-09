@@ -2,15 +2,18 @@
 
 Only Rinkhals' Moonraker takes raw G-code (POST /printer/gcode/script); Anycubic's LAN mode and Anycubic Cloud have no
 G-code channel (docs/protocol.md; KX-Bridge and Kobralink map a handful of Moonraker scripts to their own commands and
-drop the rest), so the service offers the console through Rinkhals only. There, a line goes only when its command is
-on ALLOWED: moves, the fan, motors off and status reads. Heating is refused with its own reason, whatever the heating
-flags say: the console is not a way around them. A macro or any other command is refused too, as what it runs (heating
-included) can't be checked from here.
+drop the rest), so the service offers the console through Rinkhals only. There, a line goes only when it is one of
+ALLOWED, written in a strict form: moves, the part fan, motors off and status reads. Heating is refused with its own
+reason, whatever the heating flags say: the console is not a way around them. A macro or any other command is refused
+too, as what it runs (heating included) can't be checked from here.
 
-A line's command is found the way Klipper finds it (klippy/gcode.py _process_commands: upper case, `;` comment cut,
-split on `([A-Z_]+|[A-Z*/])`, an `N` line number skipped), so case, spacing, line numbers and checksums can't change
-which command runs. Anycubic's GoKlipper may parse differently, so heating is also looked for in the whole line with
-its spacing removed, past a `#` too: a heating code anywhere in a line refuses the script."""
+Strict form, so no parser (Klipper's or Anycubic's GoKlipper) can read a second command out of a line: an optional `N`
+line number, one command, then for a G/M code only parameter words whose letter is not G, M, N or T (a number after
+each), an optional `*` checksum, an optional `;` comment. The extended commands take no parameters. Heating is also
+looked for in the whole line with its spacing removed, comment included, so a parser that reads past `;` or `#` still
+finds nothing to heat with. Left out on purpose: G4 (a long dwell stalls every later command), M220/M221 (they carry
+into the next print), M117/M118 (free text), and the probe and macros.
+"""
 
 import re
 
@@ -18,16 +21,18 @@ from i18n import lazy, tr
 
 MAX_LINES = 20
 MAX_LINE = 200
-ALLOWED = frozenset((
-    "G0", "G1", "G4", "G28", "G90", "G91", "G92", "M82", "M83", "M18", "M84",   # moves, waits, positions, motors off
-    "M106", "M107", "M220", "M221",                                            # part fan, speed and flow factors
-    "M105", "M114", "M115", "M117", "M118", "M400",                            # reports, messages, wait for moves
-    "GET_POSITION", "QUERY_ENDSTOPS", "QUERY_PROBE", "STATUS", "HELP",
+CODES = frozenset((
+    "G0", "G1", "G28", "G90", "G91", "G92", "M82", "M83", "M18", "M84",   # moves, positions, extruder mode, motors off
+    "M106", "M107",                                                         # the part fan
+    "M105", "M114", "M115", "M400",                                         # reports, wait for moves
 ))
-_ARGS = re.compile(r"([A-Z_]+|[A-Z*/])")   # Klipper's args_r
+EXTENDED = frozenset(("GET_POSITION", "QUERY_ENDSTOPS", "STATUS", "HELP"))
+ALLOWED = CODES | EXTENDED
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)"
+_LINE = re.compile(r"(?:N\d+\s*)?(?P<cmd>[GM]\d+|[A-Z][A-Z_]*)(?P<args>(?:\s*[A-FH-LO-SU-Z]%s?)*)\s*(?:\*\d+)?\s*" % _NUMBER)
 # Heating, spacing removed: Marlin/Klipper nozzle, bed and chamber targets and waits (M104 M109 M140 M190 M141 M191),
-# PID tuning (M303), RepRapFirmware's M568 and wait-for-temperatures M116, and Klipper's heater commands.
-_HEAT = re.compile(r"M(?:10[49]|14[01]|19[01]|303|568|116)(?!\d)|HEATER|TEMPERATURE|PID_CALIBRATE")
+# PID tuning (M303), RepRapFirmware's M568 and wait-for-temperatures M116, Klipper's heater commands and heat macros.
+_HEAT = re.compile(r"M0*(?:10[49]|14[01]|19[01]|303|568|116)(?!\d)|HEAT|TEMPERATURE|PID_CALIBRATE")
 _PRINTABLE = re.compile(r"[\x20-\x7e\t]*")
 
 EMPTY = lazy("the script is empty; nothing was sent")
@@ -41,15 +46,18 @@ NOT_ALLOWED = lazy("line %d runs %s: the console sends only moves, the fan, moto
                    "a macro or another command does can't be checked here. Nothing was sent")
 
 
-def command(line):
-    """The command Klipper runs for one line ("" for none): klippy/gcode.py _process_commands."""
-    text = line.strip().split(";", 1)[0].upper()
-    parts = _ARGS.split(text)
-    if len(parts) >= 3 and parts[1] != "N":
-        return parts[1] + parts[2].strip()
-    if len(parts) >= 5 and parts[1] == "N":
-        return parts[3] + parts[4].strip()
-    return ""
+def _command(text):
+    """(command, it is written in the strict form) for one line without its comment, upper case."""
+    m = _LINE.fullmatch(text)
+    if not m:
+        word = re.match(r"(?:N\d+\s*)?([A-Z0-9_.]+)", text)
+        return (word.group(1) if word else text), False
+    cmd = m.group("cmd")
+    if cmd[0] in "GM" and cmd[1:].isdigit():
+        cmd = cmd[0] + str(int(cmd[1:]))   # G01 is G1, as Klipper reads it
+    elif m.group("args").strip():
+        return cmd, False                  # an extended command takes no parameters here
+    return cmd, True
 
 
 def check(script):
@@ -65,11 +73,12 @@ def check(script):
             raise ValueError(tr(BAD_CHAR) % n)
         if _HEAT.search(re.sub(r"\s+", "", raw.upper())):
             raise ValueError(tr(HEATING) % n)
-        text, cmd = raw.split(";", 1)[0].strip(), command(raw)
+        text = raw.split(";", 1)[0].strip()
         if not text:
             continue
-        if cmd not in ALLOWED:
-            raise ValueError(tr(NOT_ALLOWED) % (n, cmd or text))
+        cmd, strict = _command(text.upper())
+        if not strict or cmd not in ALLOWED:
+            raise ValueError(tr(NOT_ALLOWED) % (n, cmd))
         out.append(text)
     if not out:
         raise ValueError(tr(EMPTY))

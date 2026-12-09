@@ -428,4 +428,5 @@ TEXT = {
     "the G-code console works only with a printer reached through Rinkhals on your network: Anycubic's LAN mode and Anycubic Cloud take no G-code; nothing was sent": 'o console de G-code só funciona com uma impressora acessada pelo Rinkhals na sua rede: o modo LAN da Anycubic e a Anycubic Cloud não aceitam G-code; nada foi enviado',
     'the G-code console is off while the printer prints or is paused; nothing was sent': 'o console de G-code fica desligado enquanto a impressora imprime ou está pausada; nada foi enviado',
     'the G-code console': 'o console de G-code',
+    "the printer didn't answer in time; the command may still be running": 'a impressora não respondeu a tempo; o comando ainda pode estar em execução',
 }

@@ -183,7 +183,7 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
 
         <!-- The G-code console (gconsole.py): off by default; only the Kobra Control tab may turn it on (BROWSER_LOCKED). -->
         <OuiFormSection id="gconsole-h" :icon="terminal" tone="neutral" :title="t('gconsole.title')" :description="t('gconsole.help')">
-          <OuiFormRow :label="t('gconsole.enable')" for="c-console" :hint="t('gconsole.hint')">
+          <OuiFormRow :label="t('gconsole.enable')" for="c-console" :hint="deviceTab ? `${t('gconsole.hint')} ${t('devicetab.tabOnly')}` : t('gconsole.hint')">
             <ToggleSwitch :model-value="consoleOn" input-id="c-console" :disabled="deviceTab" :title="deviceTab ? t('devicetab.tabOnly') : undefined" data-test="gconsole-enable" @update:model-value="setConsole" />
           </OuiFormRow>
         </OuiFormSection>

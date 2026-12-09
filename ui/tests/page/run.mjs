@@ -3338,7 +3338,7 @@ test('pt-BR: the first-run states are translated', `
 
 test('the page never shows U1 wording', `
   await ready(PRINTING());
-  const bad = /\\bU1\\b|toolhead|Snapmaker|Moonraker|Klipper|extended firmware|purifier|g-code console/i;   // the Console widget is the page log, not a G-code console
+  const bad = /\\bU1\\b|toolhead|Snapmaker|Moonraker|Klipper|extended firmware|purifier/i;   // the U1 terms; the G-code console (Rinkhals, opt-in in Settings) may be named
   for (const name of ['dash', 'stock', 'files', 'settings']) {
     await tab(name);
     const shown = qa('[role=tabpanel]').filter(m => m.offsetParent).map(text).join(' ');
