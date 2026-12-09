@@ -73,7 +73,13 @@ let resume = false;   // left because the page was hidden: joined again when it 
 const cloudStop = () => { resume = false; void cloudCam.stop(); };
 // Another printer (also one of the same name), or this one off the cloud: whatever played is left, and nothing is
 // joined again when the Dashboard shows next.
-watch([onCloud, printerName, () => s.epoch], () => { resume = false; if (cloudState.value !== 'off') void cloudCam.stop(); });
+// The address keys the printer (two cloud printers may share a name); a reconnect of the same one (hello) is not a switch.
+let camFor = '';
+const switched = (a: string | undefined): boolean => { if (!a || a === camFor) return false; const was = camFor; camFor = a; return !!was; };
+watch([onCloud, printerName, () => s.info?.address], ([, , a], [wasOn]) => {
+  if (!switched(a) && onCloud.value === wasOn) return;
+  resume = false; if (cloudState.value !== 'off') void cloudCam.stop();
+});
 watch(() => s.status?.cloud_video?.n, n => { const r = s.status?.cloud_video; if (n && r) cloudCam.report(r); });
 onBeforeUnmount(() => { if (cloudState.value !== 'off') cloudStop(); });
 // Like the LAN camera's lease: a hidden page or another tab leaves the channel, and coming back joins it again.

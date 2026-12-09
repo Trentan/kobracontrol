@@ -750,8 +750,12 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
     def _push_status(self, target, gen):
         conn = self.connections.get(target.host)
         if conn is None:
+            account = self.cloud
             if cloud.printer_id(target.host or "") and self._current(gen):   # signed out, or the cloud turned off
-                self.publish({"type": "offline", "error": tr(cloud.NOT_SIGNED_IN if self.cloud is not None
+                if account is not None and account.signed_in:   # on and signed in again: its session starts
+                    self._guard("cloud-connect", lambda: self.connection(target.host))
+                    return
+                self.publish({"type": "offline", "error": tr(cloud.NOT_SIGNED_IN if account is not None
                                                              else "Anycubic Cloud is off: turn it on under Settings > Anycubic Cloud")})
             return
         data = {**self._data(conn), "bridge_pending": self.bridge_pending_for(conn.host)}
