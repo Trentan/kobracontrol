@@ -225,6 +225,20 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(out, [1] * 5)
         self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1, "one renewal for all")
 
+    def test_a_renewal_on_its_way_never_undoes_a_sign_out(self):
+        """Review r1 (Gemini, GPT): Sign out while an automatic renewal waited for Anycubic's answer; the answer then
+        put the old session back in memory and in cloud.json."""
+        def renewed(body):
+            self.account.sign_out()   # the user, while the renewal is on its way
+            return {"code": 1, "data": {"token": "NEW-WORKBENCH", "user": {}}}
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "expired"}
+        self.api.answers["/v3/public/loginWithAccessToken"] = renewed
+        with self.assertRaises(cloud.CloudError):
+            self.account.printers()
+        self.assertFalse(self.account.signed_in)
+        self.assertFalse(self.account.expired)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "cloud.json")))
+
     def test_renewals_stop_when_another_app_keeps_taking_the_session(self):
         # Anycubic Slicer Next or the phone app signed in to the same account: each sign-in rotates the other's session.
         # Renewing every time would log that app out again and again; after RENEW_LIMIT tries in RENEW_WINDOW, stop.
@@ -887,6 +901,14 @@ class CloudConnectionTests(unittest.TestCase):
         self.svc.stop_cloud()   # plugin.sync_cloud when Settings turn Anycubic Cloud off
         self.assertNotIn("cloud:52074", self.svc.connections)
         wait(lambda: again._stop.is_set() and not again.connected)
+
+    def test_a_session_the_poll_ends_shows_as_not_connected_at_once(self):
+        """Review r1 (Gemini): a poll that found the printer offline closed the session without telling anyone, so the
+        page showed it connected, with its controls on, for the whole reconnect backoff."""
+        self.api.printers[0]["device_status"] = 2
+        self.conn.poll_now()
+        self.assertFalse(self.conn.view()["connected"])
+        self.assertIn("offline on Anycubic Cloud", self.conn.error)
 
     def test_offline_printer_is_an_error(self):
         self.api.printers[0]["device_status"] = 2
