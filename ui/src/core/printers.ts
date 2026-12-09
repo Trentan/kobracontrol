@@ -17,9 +17,16 @@ export function cleanHost(text: string): string {
   return text.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0].replace(/\s+/g, '');
 }
 
-/** Same printer: the same cloud printer, else the same address. */
+/** One spelling of an address, as the plugin compares them (settings.py host_key): "HTTP://10.0.0.5:80/x" -> "10.0.0.5". */
+export function hostKey(host: string): string {
+  const text = host.trim().replace(/^"+|"+$/g, '').toLowerCase().split('://').pop()!.split('/')[0];
+  if (text.startsWith('[')) return text.slice(1).split(']')[0];
+  return text.split(':').length === 2 ? text.split(':')[0] : text;
+}
+
+/** Same printer: the same cloud printer, or the same address (the plugin keeps each only once: clean_printers). */
 export const samePrinter = (a: { host: string; cloud: string }, b: { host: string; cloud: string }) =>
-  a.cloud ? a.cloud === b.cloud : !b.cloud && !!a.host && a.host.toLowerCase() === b.host.toLowerCase();
+  (!!a.cloud && a.cloud === b.cloud) || (!!hostKey(a.host) && hostKey(a.host) === hostKey(b.host));
 
 /** The list with entry added. The first add also keeps the printer used until now (current), and it stays in use. */
 export function addPrinter(list: SavedPrinter[], entry: Omit<SavedPrinter, 'id'>, current: Omit<SavedPrinter, 'id'> | null)

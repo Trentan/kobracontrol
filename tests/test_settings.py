@@ -13,6 +13,23 @@ import settings  # noqa: E402
 
 
 class StoreTests(unittest.TestCase):
+    def test_connection_address_of_another_saved_printer_drops_nothing(self):
+        """Settings > Connection on the printer in use, set to an address (or cloud printer) another saved printer has:
+        refused, both printers and the one in use stay (it used to drop one, leaving active_printer dangling)."""
+        two = [{"id": "a", "name": "P1", "host": "192.0.2.50", "cloud": "12345"},
+               {"id": "b", "name": "P2", "host": "192.0.2.51", "cloud": ""}]
+        for active, change in (("b", {"host": "192.0.2.50:7125"}), ("a", {"host": "192.0.2.51"}),
+                               ("b", {"cloud_printer": "12345"})):
+            st = settings.Store()
+            st.update({"printers": two, "active_printer": active})
+            with self.assertRaises(ValueError):
+                st.update(change)
+            self.assertEqual(st.effective()["printers"], two)
+            self.assertEqual(st.effective()["active_printer"], active)
+        st = settings.Store()
+        st.update({"printers": two, "active_printer": "b"})
+        self.assertEqual(st.update({"host": "192.0.2.52", "printer_name": "P2"})["printers"][1]["host"], "192.0.2.52")
+
     def test_defaults_without_storage(self):
         s = settings.Store().effective()
         self.assertEqual(s, settings.DEFAULTS)

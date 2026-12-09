@@ -310,6 +310,7 @@ TEXT = {
     'Spool holder': 'Держатель катушки',
     "That preset can't be used for this slot.": 'Этот профиль нельзя использовать для этого слота.',
     'not a valid setting: %s; nothing was saved': 'недопустимая настройка: %s; ничего не сохранено',
+    'another saved printer has this address or cloud printer; nothing was saved': 'у другого сохранённого принтера уже есть этот адрес или этот облачный принтер; ничего не сохранено',
     'The %s at %s takes one app at a time over the LAN, and another app holds it now (Anycubic Slicer Next, Home Assistant, Kobralink or another OrcaSlicer). Close that app, then press Retry. Kobra Control does not keep retrying on its own.': '%s по адресу %s по LAN обслуживает только одно приложение за раз, и сейчас его занимает другое (Anycubic Slicer Next, Home Assistant, Kobralink или другой OrcaSlicer). Закройте это приложение, затем нажмите «Повторить». Kobra Control не повторяет попытки сам.',
     'Kobra Control does not know this printer model yet (model code %s), so it only shows its status and files: %s is turned off. Please report the model code so it can be added.': 'Kobra Control пока не знает эту модель принтера (код модели %s), поэтому показывает только состояние принтера и файлы: %s — отключено. Сообщите код модели, чтобы её можно было добавить.',
     '%s is already printing; nothing was sent': '%s уже печатает; ничего не отправлено',
