@@ -5,6 +5,7 @@ import KcAlert from './KcAlert.vue';
 import { spool } from '@orca-plugins/ui-foundation/src/icons';
 import * as bridge from '../core/bridge';
 import { config } from '../app/settings';
+import { openLink } from '../app/store';
 import { t } from '../core/i18n';
 
 // Spooler, the sibling plugin: suggested on the Dashboard while it is not installed. The close button hides it for
@@ -19,7 +20,7 @@ const dismiss = () => bridge.post({ type: 'save_settings', settings: { spooler_h
     {{ t('spooler.suggest') }}
     <template #actions>
       <Button size="small" severity="secondary" text :label="t('spooler.dismiss')" @click="dismiss" />
-      <Button as="a" :href="sp?.url" size="small" severity="secondary" :label="t('spooler.get')" data-test="spooler-get" />
+      <Button size="small" severity="secondary" :label="t('spooler.get')" data-test="spooler-get" @click="sp?.url && openLink(sp.url)" />
     </template>
   </KcAlert>
 </template>

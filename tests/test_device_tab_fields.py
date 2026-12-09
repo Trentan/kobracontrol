@@ -37,5 +37,19 @@ class DeviceTabLockedFields(unittest.TestCase):
                 self.assertIn(':disabled="deviceTab"', tag)
 
 
+class NoLinkLeavesThePage(unittest.TestCase):
+    def test_outside_links_go_through_the_plugin(self):
+        """Review r1: OrcaSlicer 2.5.3 loads a link (target=_blank or not) inside the plugin's page. Outside pages open
+        through open_link (the plugin's fixed list, plugin.service.LINKS)."""
+        for name in os.listdir(COMPONENTS):
+            with open(os.path.join(COMPONENTS, name), encoding="utf-8") as f:
+                text = f.read()
+            with self.subTest(name=name):
+                self.assertNotIn('target="_blank"', text)
+                self.assertNotIn('as="a"', text)
+                for tag in re.findall(r"<a\s[^<>]*>", text):
+                    self.assertIn("@click.prevent", tag)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,7 +42,9 @@ async function loadSdk(part: (n: number) => Promise<{ text: string; parts: numbe
   let code = '', parts = 1;
   for (let i = 0; i < parts; i++) { const r = await part(i); code += r.text; parts = r.parts; }
   const el = document.createElement('script');
-  el.nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? '';
+  const own = document.querySelector<HTMLScriptElement>('script[nonce]');   // Safari < 15.4: no .nonce, the attribute
+  const nonce = own?.nonce || own?.getAttribute('nonce') || '';
+  if (nonce) el.setAttribute('nonce', nonce);
   el.textContent = code;
   document.head.appendChild(el);
   el.remove();

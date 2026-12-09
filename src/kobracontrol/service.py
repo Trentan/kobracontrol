@@ -33,6 +33,7 @@ import camera
 import checkup
 import cloud
 import rinkhals
+import spooler_bridge
 import diagnostics
 import gconsole
 import holder
@@ -234,9 +235,18 @@ def open_folder(folder):
     _shell_open(folder)
 
 
+# The page's outside links (Settings > Requirements, the Spooler suggestion), opened in the system browser: these exact
+# addresses only, never one the page makes up.
+LINKS = frozenset(("https://ffmpeg.org/download.html", "https://www.anycubic.com/pages/anycubic-slicer",
+                   "https://github.com/Donkie/Spoolman", spooler_bridge.URL))
+
+
 def open_url(url):
-    """Anycubic's sign-in page in the system browser: OrcaSlicer's plugin page loads a link in itself (PluginPage::
-    on_new_window), where the sign-in's last address can't be seen or copied. Only https://AUTH_HOST/ addresses."""
+    """Anycubic's sign-in page or one of LINKS in the system browser: OrcaSlicer's plugin page loads a link in itself
+    (PluginPage::on_new_window), navigating the page away (and the sign-in's last address can't be seen or copied
+    there). Only https://AUTH_HOST/ addresses and LINKS."""
+    if isinstance(url, str) and url in LINKS:
+        return _shell_open(url)
     parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
     if (not parts or parts.scheme != "https" or parts.netloc != cloud.AUTH_HOST or not url.startswith("https://%s/" % cloud.AUTH_HOST)
             or any(ord(c) <= 32 or c in "\"'\\<>`" for c in url)):
@@ -1452,6 +1462,19 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             return {"opened": True, "url": url}
         except (OSError, ValueError) as e:
             self.log("kobracontrol: browser not opened for the Anycubic sign-in (%s)" % e)
+            return {"opened": False, "url": url}
+
+    def cmd_open_link(self, url=""):
+        """One of LINKS in the system browser. -> {"opened", "url"}: when OrcaSlicer refuses to start the browser the
+        page shows the address to copy instead."""
+        if not isinstance(url, str) or url not in LINKS:   # never from the page's own links
+            self.log("kobracontrol: not opened: not one of the page's links")
+            return {"opened": False, "url": ""}
+        try:
+            self.open_url(url)
+            return {"opened": True, "url": url}
+        except (OSError, ValueError) as e:
+            self.log("kobracontrol: browser not opened for %s (%s)" % (url, e))
             return {"opened": False, "url": url}
 
     def cmd_cloud_sign_in(self, token=""):

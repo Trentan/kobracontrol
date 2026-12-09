@@ -7,7 +7,7 @@ import Select from 'primevue/select';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiLevel, OuiPageHeader, OuiPanel, OuiSpool, OuiStatus, OuiToolbar } from '@orca-plugins/ui-foundation/src/components';
 import { boxes, chevronDown, chevronRight, external, link as linkIcon, refresh, settings } from '@orca-plugins/ui-foundation/src/icons';
 import { levelTone, spoolFraction } from '../core/spool-level';
-import { s, openSettings, run, tracker, loadStock, loadSpools, linkDone, controlsOff, targetKnown, stockVisible } from '../app/store';
+import { s, openLink, openSettings, run, tracker, loadStock, loadSpools, linkDone, controlsOff, targetKnown, stockVisible } from '../app/store';
 import { config, spoolmanSet as configured } from '../app/settings';
 import { t, tn, tMaybe, fmt } from '../core/i18n';
 import { family, groupSlots, hexOf } from '../core/logic';
@@ -213,7 +213,7 @@ async function link(r: Spool) {
   <OuiPanel v-else flush data-test="spoolman-card">
     <OuiEmpty :icon="boxes" :state="s.stockLoading && !s.stock ? 'loading' : 'empty'" :title="none" :text="!configured && !s.spoolsLoaded ? t('sm.help') : sp?.detail || undefined">
       <template v-if="(!configured && !s.spoolsLoaded) || s.stock?.reason === 'unsupported' || spoolerUrl" #actions>
-        <Button v-if="spoolerUrl" as="a" :href="spoolerUrl" size="small" :label="t('spooler.get')" data-test="stock-get-spooler"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
+        <Button v-if="spoolerUrl" size="small" :label="t('spooler.get')" data-test="stock-get-spooler" @click="openLink(spoolerUrl)"><template #icon><OuiIcon :icon="external" :size="14" /></template></Button>
         <Button v-if="(!configured && !s.spoolsLoaded) || s.stock?.reason === 'unsupported'" severity="secondary" size="small" :label="t('common.openSettings')" @click="openSettings('sm-s-h')"><template #icon><OuiIcon :icon="settings" :size="14" /></template></Button>
       </template>
     </OuiEmpty>

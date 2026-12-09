@@ -95,6 +95,12 @@ export const run = (o: RunOptions) => {
   if (!QUIET.has(o.cmd) && (o.allowRepeat || !tracker.isBusy(o.key))) note(`> ${o.label}`, 'in');
   return tracker.run(o);
 };
+/** An outside page in the system browser (open_link, the plugin's fixed list): OrcaSlicer 2.5.3 loads a link inside
+ * this page, navigating Kobra Control away. When the browser can't start, the address is shown to copy. */
+export async function openLink(url: string): Promise<void> {
+  const r = await run({ key: `link:${url}`, label: url, cmd: 'open_link', args: { url }, timeoutMs: 15000, quiet: true });
+  if (!r.ok || r.result?.opened !== true) tracker.notify('error', `${t('cloud.noBrowser')}: ${url}`, `link:${url}`);
+}
 export const requirement = (id: RequirementId) => s.requirements.find(r => r.id === id);
 /** ffmpeg was looked for and is not there: the camera is off (the plugin does not start it either). */
 // ffmpeg only matters when this page can't play the camera itself: no H.264 here, an RTSP stream, or Rinkhals' MJPEG.

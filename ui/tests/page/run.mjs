@@ -1057,7 +1057,7 @@ test('stock without Spooler\'s list: Kobra Control\'s own Spoolman list, never a
   await until(() => byTest('spoolman-card'), 'no list');
   assert(text(byTest('spoolman-card')).includes('doesn’t share its stock with Kobra Control'), 'no endless wait: ' + text(byTest('spoolman-card')));
   assert(qa('[data-test="spoolman-card"] button').length === 1, 'with the way to Settings');
-  eq(byTest('stock-get-spooler').getAttribute('href'), 'https://example.org/spooler', 'and to a Spooler that shares its stock');
+  assert(byTest('stock-get-spooler'), 'and to a Spooler that shares its stock');
   assert(!byTest('spool-source'), 'no count over a list that is not there');
 `);
 
@@ -4190,9 +4190,17 @@ test('the Spooler suggestion has a button, not a bare address', `
   await post({type: 'status', data: VIEW()});
   const hint = qa('[data-view="dash"] .oui-banner').find(b => text(b).includes('Spooler'));
   assert(hint && !text(hint).includes('https://'), 'no address as text: ' + text(hint));
-  eq([text(byTest('spooler-get')), byTest('spooler-get').getAttribute('href')], ['Get Spooler', 'https://example.org/spooler'], 'a button that goes there');
+  eq(text(byTest('spooler-get')), 'Get Spooler', 'a button that goes there');
+  // opened in the system browser by the plugin: OrcaSlicer 2.5.3 would load a link inside this page (review r1)
+  assert(!qa('a[target="_blank"]').length, 'no link that opens inside OrcaSlicer');
+  await click(byTest('spooler-get'));
+  await until(() => last('cmd', 'open_link'), 'the plugin opens the system browser');
+  eq(last('cmd', 'open_link').args, {url: 'https://example.org/spooler'}, 'with the Spooler address');
+  await reply(last('cmd', 'open_link'), {opened: false, url: 'https://example.org/spooler'});
+  await until(() => text(document.body).includes('example.org/spooler'), 'the address to copy when the browser does not start');
   await tab('stock');
-  eq(byTest('stock-get-spooler').getAttribute('href'), 'https://example.org/spooler', 'the Stock tab’s way forward without Spooler');
+  await click(byTest('stock-get-spooler'));
+  await until(() => cmds('open_link').length === 2, 'the Stock tab’s way forward without Spooler');
   assert(!byTest('spool-source'), 'and no count of nothing over it');
 `);
 

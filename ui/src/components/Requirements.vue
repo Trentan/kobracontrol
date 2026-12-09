@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import { OuiIcon, OuiRequirementList, OuiStatus, type OuiState } from '@orca-plugins/ui-foundation/src/components';
 import { link as linkIcon, shieldCheck } from '@orca-plugins/ui-foundation/src/icons';
-import { s, run, tracker, controlsOff, checkRequirements, loadSpools, openSettings, pagePlays, requirement } from '../app/store';
+import { s, run, tracker, controlsOff, checkRequirements, loadSpools, openLink, openSettings, pagePlays, requirement } from '../app/store';
 import { config, spoolmanSet } from '../app/settings';
 import * as bridge from '../core/bridge';
 import type { MessageKey } from '../core/messages';
@@ -112,7 +112,7 @@ const attention = computed(() => rows.value.filter(r => r.state === 'attention')
             v-else-if="r.detail" class="oui-meta rq-detail" data-test="req-detail"> · {{ r.detail }}</span></p>
           <p v-if="r.why" class="oui-meta">{{ r.why }}</p>
           <p v-if="r.fix || r.url" class="rq-fix" data-test="check-fix">{{ r.fix }}
-            <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer" class="rq-link"><OuiIcon :icon="linkIcon" :size="13" />{{ r.urlLabel ?? r.name }}</a></p>
+            <a v-if="r.url" :href="r.url" class="rq-link" @click.prevent="openLink(r.url)"><OuiIcon :icon="linkIcon" :size="13" />{{ r.urlLabel ?? r.name }}</a></p>
         </div>
         <div class="rq-actions">
           <span v-if="r.check?.action && deviceTab" class="oui-meta" data-test="check-tab-only">{{ t('devicetab.tabOnly') }}</span>
