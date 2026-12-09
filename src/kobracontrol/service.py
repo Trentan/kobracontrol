@@ -161,6 +161,11 @@ class Target:
         return usage.printer_ident(self.host)
 
 
+def _own_url(target):
+    """The Spoolman address typed in Settings for target (no I/O: never the Spooler's, which reads a file)."""
+    return getattr(target, "own_spoolman_url", None)
+
+
 def peers_origin(url):
     return peers.normalize_origin(url) if url else ""
 
@@ -484,6 +489,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 self.generation += 1
                 self._reset_printer_state()
                 self.locate_error = None
+            elif _own_url(self.target) != _own_url(target):   # another Spoolman: its spool ids are not these
+                self.spools, self.bindings = [], {}
             self.target, gen = target, self.generation
         if target.host:
             try:
@@ -1659,14 +1666,22 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def cmd_spools(self):
         gen, _, target = self._ctx()
-        spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
-        with self.lock:
-            if gen is not None and gen != self.generation:
-                raise kobra.KobraError(tr(STALE))
-            self.spools = spools
-            if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes
-                self.bindings = sm.bindings_from_locations(spools, target.name, target.others)
-            out = {"spools": spools, "bindings": {str(k): v for k, v in self.bindings.items()}}
+        for _ in range(2):
+            spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
+            with self.lock:
+                if gen is not None and gen != self.generation:
+                    raise kobra.KobraError(tr(STALE))
+                now = self.target
+                if now is not None and _own_url(now) != _own_url(target):   # Settings changed the Spoolman address
+                    target = now   # meanwhile: that server's list, never the old one's ids under the new server
+                    continue
+                self.spools = spools
+                if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes
+                    self.bindings = sm.bindings_from_locations(spools, target.name, target.others)
+                out = {"spools": spools, "bindings": {str(k): v for k, v in self.bindings.items()}}
+                break
+        else:
+            raise kobra.KobraError(tr(STALE))
         self._remember_spools(target.spoolman_url, spools)
         self.tell_printer(target)
         return out

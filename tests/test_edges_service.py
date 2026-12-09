@@ -1046,6 +1046,29 @@ class ServiceSpoolman(unittest.TestCase):
                 self.svc.cmd_spools()
         self.assertEqual(self.svc.spools, [])
 
+    def test_spoolman_address_changed_during_a_read_never_keeps_the_old_servers_ids(self):
+        """Review r3 (GPT): a slow read from server A answered after Settings saved server B's address (same printer,
+        same generation) and its ids stood for B's spools; a link then wrote A's spool id on B."""
+        lists = {"http://a.invalid": [raw_spool(1, name="A one")], "http://b.invalid": [raw_spool(2, name="B two")]}
+        new = service.Target(self.conn.host, spoolman_url="http://b.invalid")
+        new.spooler_origin, new.spooler_books = self.svc._spooler_origin, self.svc._spooler_books
+        self.target = attach(self.svc, self.conn, spoolman_url="http://a.invalid")
+        self.svc.spools = [sm.spool_view(raw_spool(1))]
+
+        def spools(this):
+            if this.url == "http://a.invalid":
+                with self.svc.lock:   # Settings > Spoolman saved meanwhile: the same printer, another server
+                    self.svc.target = new
+            return [dict(x) for x in lists[this.url]]
+        with mock.patch.object(FakeSm, "spools", spools), self.bound():
+            out = self.svc.cmd_spools()
+        self.assertEqual([x["id"] for x in out["spools"]], [2])
+        self.assertEqual([x["id"] for x in self.svc.spools], [2])
+        self.svc.target = self.target
+        self.svc.spools = [sm.spool_view(raw_spool(1))]
+        self.svc.set_target(new)   # Save itself drops the old server's list: a link re-reads the new one first
+        self.assertEqual(self.svc.spools, [])
+
     def test_list_read_during_a_bind_keeps_the_binds_links(self):
         FakeSm.spools_data = [raw_spool(1, location="Anycubic Kobra X S3")]
         self.svc.bindings = {0: 9}
