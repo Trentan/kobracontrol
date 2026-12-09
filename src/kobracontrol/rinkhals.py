@@ -276,7 +276,7 @@ class MoonrakerPrinter:
         return None   # print_stats comes with every info poll
 
     def start_camera(self):
-        return None   # the mjpeg stream runs by itself
+        return {}   # the mjpeg stream runs by itself: nothing to ask, and not an unanswered request (fleet._frame)
 
     stop_camera = start_camera
 

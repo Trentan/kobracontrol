@@ -542,6 +542,19 @@ class RelayEdges(unittest.TestCase):
         self.addCleanup(relay.close)
         return relay
 
+    def test_an_old_session_answering_late_keeps_the_new_ones_init(self):
+        """Review r2 (Gemini): after a quick stop/start the old connection's answer cleared the init segment the new
+        connection had already set, so a player that attached again got none."""
+        box = {}
+
+        def newer_took_over():
+            box["relay"]._sgen += 1
+            box["relay"]._init = "new init"
+        conn, _ = fake_http(on_request=newer_took_over)
+        relay = box["relay"] = self.make(conn)
+        relay._session(self.URL, self.stop)
+        self.assertEqual(relay._init, "new init")
+
     def test_http_error_status_is_a_failure_with_the_status(self):
         conn, made = fake_http(status=404)
         relay = self.make(conn)
@@ -1234,6 +1247,7 @@ def printer_conn(connected=True, url="http://10.0.0.5:18910/upload", host="10.0.
     conn = mock.Mock(connected=connected, no_certificate=False, error="", host=host)
     conn.view.return_value = {"upload_url": url, "features": {}}
     conn.start_lock = threading.Lock()
+    conn.printer.uploaded.return_value = False   # a LAN printer: no cloud upload of this session to start
     return conn
 
 

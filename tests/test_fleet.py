@@ -225,6 +225,14 @@ class Summary(unittest.TestCase):
         self.fleet.summary(self.rows)
         self.assertTrue(wait_for(lambda: len(self.snaps) == 2))
 
+    def test_a_rinkhals_printer_gets_a_picture_too(self):
+        """Review r2 (Gemini): Rinkhals' start_camera said None (its stream runs by itself), which the card took for an
+        unanswered request, so a Rinkhals printer never had a picture."""
+        import rinkhals
+        with unittest.mock.patch.object(FakePrinter, "start_camera", lambda printer: rinkhals.MoonrakerPrinter.start_camera(printer)):
+            self.fleet.summary(self.rows)
+            self.assertTrue(wait_for(lambda: self.snaps == ["http://192.0.2.5:18088/flv"]))
+
     def test_at_most_two_pictures_at_once(self):
         gate, running, peak = threading.Event(), [0], [0]
         lock = threading.Lock()
