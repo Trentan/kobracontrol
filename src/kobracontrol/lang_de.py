@@ -434,4 +434,5 @@ TEXT = {
     'Nothing was sent: %s': 'Nichts wurde gesendet: %s',
     "Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again by itself: use Try again under Filament use, which checks Spoolman first, or check the spool in Spoolman.": 'Spoolman hat %s g von S%d möglicherweise nicht erfasst: %s. Kobra Control sendet es nicht von selbst erneut: Verwenden Sie Erneut versuchen unter Filamentverbrauch, das Spoolman zuerst prüft, oder prüfen Sie die Spule in Spoolman.',
     "The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Das verbrauchte Gewicht der Spule hat sich in Spoolman geändert, seit dieser Verbrauch gesendet wurde. Kobra Control kann daher nicht erkennen, ob er angekommen ist, und sendet ihn nicht erneut. Prüfen Sie die Spule in Spoolman und markieren Sie den Eintrag dann als geprüft.',
+    'Another OrcaSlicer window is working on this filament use; nothing was sent.': 'Ein anderes OrcaSlicer-Fenster bearbeitet diesen Filamentverbrauch gerade; nichts wurde gesendet.',
 }

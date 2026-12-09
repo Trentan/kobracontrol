@@ -88,6 +88,12 @@ class Retry(test_usage.LedgerCase):
             host.cmd_usage_retry(entry["id"])   # gone: a second press sends nothing
         self.assertEqual(self.uses7(), [(7, 2.0)])
 
+    def test_no_mark_after_a_refusal_no_retry(self):
+        """Refused with no mark (the read before failed too): a use added by hand since couldn't be seen."""
+        host, entry = self.failed(refused=True)
+        host.ledger.unconfirmed[0] = {**host.ledger.unconfirmed[0], "used_before": None}
+        self.assertFalse(host.cmd_usage()["unconfirmed"][0]["retry"])
+
     def test_a_refusal_is_retried_as_sent_nothing(self):
         host, entry = self.failed(refused=True)
         self.assertTrue(entry["retry"])
@@ -193,6 +199,16 @@ class Guard(Retry):
         host = self.start()
         host.cmd_usage_retry(entry["id"])
         self.assertEqual(Spoolman.used[7], 102.0)
+
+    def test_checking_by_hand_waits_for_another_windows_retry(self):
+        a, entry = self.failed()
+        import filelock
+        with filelock.locked(a.ledger.store.path + ".retry"):
+            with mock.patch.object(usage, "RETRY_WAIT", 0.1):
+                with self.assertRaises(ValueError) as e:
+                    self.start().cmd_usage_ack(entry["id"])
+        self.assertIn("Another OrcaSlicer window", str(e.exception))
+        self.assertEqual([u["id"] for u in a.cmd_usage()["unconfirmed"]], [entry["id"]])
 
     def test_one_retry_at_a_time_across_windows(self):
         a, entry = self.failed()

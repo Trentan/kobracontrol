@@ -43,6 +43,7 @@ STILL_UNSURE = lazy("Spoolman may not have recorded it: %s. Kobra Control checks
 NOT_SENT = lazy("Nothing was sent: %s")
 CHANGED = lazy("The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether "
                "it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.")
+BUSY = lazy("Another OrcaSlicer window is working on this filament use; nothing was sent.")
 RETRY_WAIT = 30.0   # s another window's Try again may take (a Spoolman read and write)
 ACTIVE = ("printing", "paused")
 CLOUD_PREFIX = "cloud:"         # cloud.HOST_PREFIX (not imported: cloud.py pulls in the connection stack)
@@ -503,9 +504,10 @@ class Ledger:
 
 def retryable(entry):
     """Try again is offered for a Spoolman call that failed (not a print whose end wasn't seen) with a spool and an
-    address, when it surely wasn't applied or the spool's used weight before it is known (cmd_usage_retry)."""
+    address, when the spool's used weight before it is known: without that mark a use added by hand since can't be
+    seen (cmd_usage_retry). Spoolman down before anything was sent is retried by itself (retry_later), not here."""
     return bool(entry.get("attempt") and entry.get("spool") and entry.get("spoolman")
-                and (not entry.get("maybe_applied", True) or entry.get("used_before") is not None))
+                and entry.get("used_before") is not None)
 
 
 def _used(client, sid):
@@ -784,12 +786,18 @@ class UsageMixin:
         landed: nothing is sent; no rise, it is sent; any other change (another use, a weigh-in) is left to the user.
         The new mark is saved before the new call, so a lost answer is checked the same way next time. ValueError
         says why nothing was booked."""
+        with self._one_at_a_time():
+            return self._retry(str(id))
+
+    @contextlib.contextmanager
+    def _one_at_a_time(self):
+        """Try again and "I checked it" on the ledger's entries: one at a time across OrcaSlicer windows."""
         store = self.ledger.store
         try:
             with filelock.locked(store.path + ".retry", wait=RETRY_WAIT) if store else contextlib.nullcontext():
-                return self._retry(str(id))
-        except filelock.Busy as e:
-            raise ValueError(str(e)) from None
+                yield
+        except filelock.Busy:
+            raise ValueError(tr(BUSY)) from None
 
     def _retry(self, entry_id):
         if not self.ledger.sync():
@@ -805,12 +813,11 @@ class UsageMixin:
             now = client.used_weight(sid)
         except (sm.SpoolmanError, OSError, ValueError) as e:
             raise ValueError(tr(NOT_SENT) % sm.user_reason(e)) from None
-        if entry.get("used_before") is not None:
-            rise = now - entry["used_before"]
-            if abs(rise - grams) <= LANDED:
-                return self._settled(entry, found=True)
-            if abs(rise) > LANDED:
-                raise ValueError(tr(CHANGED))
+        rise = now - entry["used_before"]
+        if abs(rise - grams) <= LANDED:
+            return self._settled(entry, found=True)
+        if abs(rise) > LANDED:
+            raise ValueError(tr(CHANGED))
         self.ledger.replace(entry_id, used_before=now, maybe_applied=True)   # the mark first, then the call
         try:
             client.use_weight(sid, grams)
@@ -825,6 +832,9 @@ class UsageMixin:
         return self.cmd_usage()
 
     def cmd_usage_ack(self, id):
-        """Mark one unconfirmed use as checked by the user. Local and audited; never a Spoolman call."""
-        self.ledger.acknowledge(str(id))
+        """Mark one unconfirmed use as checked by the user. Local and audited; never a Spoolman call. Not while another
+        window's Try again of it runs (it might send what the user just checked)."""
+        with self._one_at_a_time():
+            self.ledger.sync()
+            self.ledger.acknowledge(str(id))
         return self.cmd_usage()
