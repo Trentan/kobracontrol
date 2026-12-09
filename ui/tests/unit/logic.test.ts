@@ -67,7 +67,7 @@ test('bound spools: the live status wins; a null live value unbinds', () => {
 
 test('locale resolution: explicit choice, host, browser, English', () => {
   const cases: [unknown, string | null][] = [['pt_BR', 'pt-BR'], ['en-GB', 'en'], ['es', 'es'], ['es_ES', 'es'], ['es-419', 'es'],
-    ['de', 'de'], ['de_AT', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['zh-Hant-TW', 'zh-CN'], ['pl', 'pl'], ['pl_PL', 'pl'], ['pl-PL', 'pl'], ['PL', 'pl'], ['fr', null], ['', null], [null, null]];
+    ['de', 'de'], ['de_AT', 'de'], ['zh_CN', 'zh-CN'], ['zh_TW', 'zh-CN'], ['zh-Hant-TW', 'zh-CN'], ['pl', 'pl'], ['pl_PL', 'pl'], ['pl-PL', 'pl'], ['PL', 'pl'], ['ru', 'ru'], ['ru_RU', 'ru'], ['ru-RU', 'ru'], ['fr', null], ['', null], [null, null]];
   for (const [code, want] of cases) assert.equal(normalizeLocale(code), want, String(code));
   assert.equal(resolveLocale('pt-BR', 'en', ['en']), 'pt-BR');
   assert.equal(resolveLocale('de', 'zh_CN', ['es']), 'de');

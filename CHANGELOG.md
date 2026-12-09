@@ -10,6 +10,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - **Sign in to Anycubic Cloud without Anycubic Slicer Next.** Settings > Anycubic Cloud has **Sign in at Anycubic**: it opens Anycubic's own sign-in page in your browser (or gives you the address to copy, if the browser can't be started). After you sign in, the browser lands on a page that can't open (its address starts with `https://login/?code=`); paste that address, or just its code, into Kobra Control and it signs in. Your password stays on Anycubic's page. The start guide works the same way. Using Anycubic Slicer Next's sign-in or pasting a token still works.
 - **Settings show when the cloud sign-in ends**, and ask for a new one in its last two weeks. Anycubic gives no way to extend it from outside its own apps. An ended sign-in is no longer sent to Anycubic again and again: Settings say it ended.
 - **Try again for a filament use Spoolman didn't confirm.** When Spoolman doesn't answer while a print's filament use is booked, the entry under Filament use > Review now has **Try again** next to "I checked it in Spoolman". It can't book the same grams twice. Before each booking, Kobra Control now notes how much of the spool Spoolman counts as used. Try again reads it again first, and if it has already gone up by the print's grams, the earlier booking did arrive: nothing is sent, and the entry moves to the checked list as "already in Spoolman". Try again only shows where Kobra Control can tell. Older entries, a print whose end it didn't see, and a call cut off when OrcaSlicer closed keep only "I checked it in Spoolman". Asked for by Er_Nando_Blando on Orca Cloud.
+- **Russian translation.** The tab, the print setup window, the setup guide and the plugin's messages in Russian. Kobra Control follows OrcaSlicer's language, or pick Русский under Settings > Language.
+
+### Changed
+
+- The page's script now ships compressed inside the page and unpacks when the tab opens, so the page with seven languages stays within what OrcaSlicer on Windows (WebView2) can show. Nothing changes in how the tab looks or works.
 
 ## [0.29.3] - 2026-12-08
 

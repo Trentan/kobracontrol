@@ -1836,6 +1836,10 @@ class Language(Base):
         plugin.sync_language()
         self.assertEqual(i18n.language(), "pl")
         self.assertEqual(plugin.tr("Print started"), i18n.CATALOGUES["pl"]["Print started"])
+        self.host_language("ru_RU")
+        plugin.sync_language()
+        self.assertEqual(i18n.language(), "ru")
+        self.assertEqual(plugin.tr("Print started"), i18n.CATALOGUES["ru"]["Print started"])
         plugin.get_store().update({"ui_language": "es"})
         self.addCleanup(plugin.get_store().update, {"ui_language": "auto"})
         plugin.sync_language()
@@ -2334,12 +2338,14 @@ class PrintPageSize(unittest.TestCase):
         return json.loads(re.search(r'id="kobra-boot">(.*?)</script>', html, re.S).group(1))["data"]
 
     def test_plate_image_left_out_when_page_too_big_for_webview2(self):
-        big = {"job": {"name": "cube", "thumbnail": "A" * (512 * 1024 * 4 // 3)}, "slots": []}
+        big = {"job": {"name": "cube", "thumbnail": "A" * (1024 * 1024)}, "slots": []}
         with mock.patch.object(plugin, "log") as log:
             html = plugin.page_html("auto", "print", big)
         self.assertLessEqual(len(html.encode("utf-8")), plugin.WEBVIEW_PAGE_LIMIT)
         self.assertEqual(self.boot(html), {"job": {"name": "cube", "thumbnail": ""}, "slots": []})
         self.assertIn("plate image is left out", log.call_args[0][0])
+        fits = {"job": {"name": "cube", "thumbnail": "A" * (200 * 1024)}, "slots": []}   # a plate image that fits stays
+        self.assertEqual(self.boot(plugin.page_html("auto", "print", fits)), fits)
         small = {"job": {"name": "cube", "thumbnail": "QUJD"}, "slots": []}
         self.assertEqual(self.boot(plugin.page_html("auto", "print", small)), small)
 

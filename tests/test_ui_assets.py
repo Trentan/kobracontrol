@@ -1,5 +1,6 @@
 """Built wheel ships the compiled Vue page (icons from the shared foundation) and the tab icon, with no unresolved placeholders."""
 
+import base64
 import hashlib
 import json
 import re
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +16,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "kobracontrol" / "ui"
-MAX_BUILT_BYTES = 1_086_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04) + 291 kB for the Agora Web SDK of the cloud camera (agora-rtc.min.js, 2026-12-07) + 4 kB G-code console and browser sign-in to Anycubic Cloud (2026-12-09); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
+MAX_BUILT_BYTES = 1_134_000   # 775 kB + 16 kB for the shared start wizard (owner-approved, 2026-12-04) + 291 kB for the Agora Web SDK of the cloud camera (agora-rtc.min.js, 2026-12-07) + 4 kB G-code console and browser sign-in to Anycubic Cloud (2026-12-09) + 48 kB for Russian and the page script shipped deflated+base64, which zip can't shrink again (2026-12-09); the wheel measured ~773 kB before it, ~758 kB with its comments left out (build.strip_comments): six languages (and the foundation texts in seven), the Kobra X photo, the photo spool layers, the built-in camera player, the upload bridge, the print setup window, Anycubic Cloud, saved printers and Save diagnostics
+
+
+def unpacked(html):
+    """The page with its deflated script (#kobra-js, ui/scripts/emit.mjs) inflated back in place, for the content checks."""
+    found = re.search(r'<script type="text/plain" id="kobra-js">([^<]*)</script>', html)
+    assert found, "no #kobra-js in the page"
+    return html[:found.start()] + zlib.decompress(base64.b64decode(found.group(1)), -15).decode("utf-8") + html[found.end():]
 
 
 class UiAssets(unittest.TestCase):
@@ -43,12 +52,14 @@ class UiAssets(unittest.TestCase):
         self.assertEqual(html.count("__ICONS__"), 0)
         self.assertIn('id="kobra-boot"', html)
         self.assertNotIn("u1-boot", html)
+        html = unpacked(html)
+        self.assertIn("createApp", html)
         self.assertNotRegex(html, r"<script[^>]+src=|<link[^>]+href=\"https?:|@import\s*(?:url\(|['\"])|url\(https?:")
         self.assertNotRegex(html, r"\bnew Function\b|\beval\(")
         self.assertIn("__VUE_OPTIONS_API__", (ROOT / "ui" / "vite.config.ts").read_text("utf-8"))
 
     def test_page_has_no_u1_leftovers(self):
-        html = (UI / "app.html").read_text("utf-8")
+        html = unpacked((UI / "app.html").read_text("utf-8"))
         self.assertNotRegex(html, r"U1 Control|u1control|Snapmaker|toolhead/t\d")
         self.assertFalse((ROOT / "ui" / "src" / "setup").exists(), "the print setup pop-up belongs to the U1")
 
@@ -56,7 +67,7 @@ class UiAssets(unittest.TestCase):
         """The old per-plugin SVG icons and spot pictures were replaced by the foundation's set; only the tab icon stays."""
         self.assertFalse((UI / "icons").exists())
         self.assertEqual(sorted(p.name for p in UI.glob("spot-*.svg")), [])
-        self.assertNotRegex((UI / "app.html").read_text("utf-8"), r"\b(?:icon|spot)/(?:chamber-light|load-filament|camera-off|not-connected)\b")
+        self.assertNotRegex(unpacked((UI / "app.html").read_text("utf-8")), r"\b(?:icon|spot)/(?:chamber-light|load-filament|camera-off|not-connected)\b")
         self.assertFalse((ROOT / "ui" / "src" / "assets" / "spool").exists(), "the spool is drawn (OuiSpool), not rendered pictures")
 
     def page(self):

@@ -55,6 +55,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertIn("pl", i18n.LANGUAGES)
         self.assertEqual(sorted(i18n.CATALOGUES["pl"]), sorted(marked_texts()))
 
+    def test_russian_is_complete(self):
+        self.assertIn("ru", i18n.LANGUAGES)
+        self.assertEqual(sorted(i18n.CATALOGUES["ru"]), sorted(marked_texts()))
+
     def test_chinese_uses_chinese_punctuation(self):
         for en, text in i18n.CATALOGUES["zh-CN"].items():
             if re.search(r"[一-鿿]", text):
@@ -67,7 +71,7 @@ class LanguageTests(unittest.TestCase):
 
     def test_normalize(self):
         cases = {"pt_BR": "pt-BR", "pt": "pt-BR", "es_ES": "es", "es-419": "es", "de_DE": "de", "de": "de",
-                 "zh_CN": "zh-CN", "zh_TW": "zh-CN", "zh-Hant": "zh-CN", "pl_PL": "pl", "pl": "pl", "PL-pl": "pl", "en_US": "en", "fr_FR": None, "": None, None: None}
+                 "zh_CN": "zh-CN", "zh_TW": "zh-CN", "zh-Hant": "zh-CN", "pl_PL": "pl", "pl": "pl", "PL-pl": "pl", "ru_RU": "ru", "ru-RU": "ru", "ru": "ru", "en_US": "en", "fr_FR": None, "": None, None: None}
         for code, want in cases.items():
             self.assertEqual(i18n.normalize(code), want, code)
 
@@ -75,6 +79,7 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(i18n.resolve("de", "zh_CN"), "de")
         self.assertEqual(i18n.resolve("auto", "zh_TW"), "zh-CN")
         self.assertEqual(i18n.resolve("auto", "pl_PL"), "pl")
+        self.assertEqual(i18n.resolve("auto", "ru_RU"), "ru")
         self.assertEqual(i18n.resolve("auto", "ja_JP"), "en")
         self.assertEqual(i18n.resolve("auto", None), "en")
 

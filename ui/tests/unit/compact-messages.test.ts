@@ -27,5 +27,5 @@ test('every language resolves every key to its own text after compaction', async
       checked++;
     }
   }
-  assert.equal(checked, 5, 'pt-BR, de, es, pl and zh-CN checked');
+  assert.equal(checked, 6, 'pt-BR, de, es, pl, ru and zh-CN checked');
 });

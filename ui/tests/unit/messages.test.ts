@@ -9,6 +9,7 @@ import { es } from '../../src/core/locales/es.ts';
 import { de } from '../../src/core/locales/de.ts';
 import { zhCN } from '../../src/core/locales/zh-CN.ts';
 import { pl } from '../../src/core/locales/pl.ts';
+import { ru } from '../../src/core/locales/ru.ts';
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));   // a path on Windows too, not /D:/...
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
@@ -17,7 +18,7 @@ const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true 
 const code = files(SRC).map(f => readFileSync(f, 'utf8')).join('\n');
 // Keys built at run time from a value the printer or the page supplies: `t(\`link.${link}\`)` and the like.
 const dynamic = ['link.', 'status.state.', 'phase.', 'speed.mode.', 'ace.mode.', 'conn.source.', 'lang.', 'temps.phase.', 'stock.usage.', 'check.fix.'];
-const others = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl } as Record<string, Record<string, string>>;
+const others = { 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru } as Record<string, Record<string, string>>;
 const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
 
 test('every English key is used by the page', () => {
@@ -31,12 +32,14 @@ test('every English key is used by the page', () => {
 test('every language has exactly the English keys, the same placeholders, and no U1 wording', () => {
   for (const [lang, dict] of Object.entries(others)) {
     // Polish adds "_few" and "_many" next to every "_one" / "_other" pair
-    const extra = lang === 'pl' ? Object.keys(en).filter(k => k.endsWith('_one')).flatMap(k => [k.replace(/_one$/, '_few'), k.replace(/_one$/, '_many')]) : [];
+    const extra = lang === 'pl' || lang === 'ru' ? Object.keys(en).filter(k => k.endsWith('_one')).flatMap(k => [k.replace(/_one$/, '_few'), k.replace(/_one$/, '_many')]) : [];
     assert.deepEqual(Object.keys(dict).sort(), [...Object.keys(en), ...extra].sort(), lang);
     for (const k of extra) assert.equal(holes(dict[k]), 'n', `${lang} placeholders of ${k}`);
     for (const k of Object.keys(en) as (keyof typeof en)[]) {
       assert.ok(dict[k]?.trim(), `${lang} ${k} empty`);
-      assert.equal(holes(dict[k]), holes(en[k]), `${lang} placeholders of ${k}`);
+      // Russian "_one" also covers 21, 31…, so it names {n} where English writes "1": the "_other" placeholders
+      const want = lang === 'ru' && k.endsWith('_one') ? holes(en[k.replace(/_one$/, '_other') as keyof typeof en]) : holes(en[k]);
+      assert.equal(holes(dict[k]), want, `${lang} placeholders of ${k}`);
       assert.doesNotMatch(dict[k], /\bU1\b|toolhead|Snapmaker|Moonraker|Klipper/i, `${lang} U1 wording in ${k}`);
     }
   }

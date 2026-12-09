@@ -4,6 +4,7 @@ import { es } from './locales/es';
 import { de } from './locales/de';
 import { zhCN } from './locales/zh-CN';
 import { pl } from './locales/pl';
+import { ru } from './locales/ru';
 import { interpolate, isLocale, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { makeFmt } from './format';
 import { boot } from './boot';
@@ -11,7 +12,7 @@ import { safeStorage } from './storage.ts';
 
 const PREF_KEY = 'kobracontrol.lang';
 const local = safeStorage('localStorage');
-const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl };
+const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
 
 // The explicit choice lives in the plugin's settings (boot "pref"); localStorage is only a fallback cache.
 let persist: (value: LangPref) => void = () => {};
@@ -38,7 +39,7 @@ export function setLangPref(value: LangPref): void {
 export function t(key: MessageKey, params?: Record<string, unknown>): string {
   return interpolate(dicts[locale.value][key] ?? en[key] ?? key, params);
 }
-/** Plural keys come in pairs "<base>_one" / "<base>_other"; a language with more forms (Polish: "_few", "_many") adds them. */
+/** Plural keys come in pairs "<base>_one" / "<base>_other"; a language with more forms (Polish, Russian: "_few", "_many") adds them. */
 export function tn(base: string, n: number, params?: Record<string, unknown>): string {
   return t(pluralKey(dicts[locale.value], locale.value, base, n) as MessageKey, { n, ...params });
 }
