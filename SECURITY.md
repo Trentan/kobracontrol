@@ -117,7 +117,15 @@ Anycubic's cloud. Turning it on changes what leaves your computer:
 - **Save diagnostics** (Settings > General) writes a text file into the plugin's own storage folder and sends it
   nowhere. Tokens, keys, e-mail and MAC addresses, serial numbers, cloud printer ids, IP addresses and the user
   name in folder paths are replaced before it is written.
-- **Your sign-in:** the plugin never asks for your password. **Use my Anycubic Slicer Next sign-in** reads
+- **Your sign-in:** the plugin never asks for your password. **Sign in at Anycubic** opens Anycubic's own
+  sign-in page (`uc.makeronline.com`) in your system browser (`open`, `xdg-open` or the Windows shell, only for
+  that exact host; OrcaSlicer may ask you to allow it), with a random `state`. Anycubic then sends the browser to
+  `https://login?code=...`, a page that can't load: no public certificate exists for that name, so the browser
+  stops before sending anything. (A work network whose own certificate authority signs a host named `login`
+  could receive the code; if that page actually loads, don't paste it, and sign in again.) You paste that address;
+  the plugin refuses an address whose `state` isn't the one it issued (the code alone, with no `state`, is taken
+  too), and sends only the code (letters, digits, `-`, `_`) to Anycubic Cloud, which answers with the sign-in.
+  The code works once, for 5 minutes, and is never kept or logged. Or **Use my Anycubic Slicer Next sign-in** reads
   Anycubic Slicer Next's own folders (read only, after OrcaSlicer asks you; at most 4000 files of up to 64 MB,
   8 levels deep, 15 seconds, pictures and models skipped) for the newest sign-in token it left there; or you paste
   a token. The token is exchanged once for a session token. Both are kept in

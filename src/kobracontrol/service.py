@@ -24,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import traceback
 import types
 
@@ -61,7 +62,7 @@ STATUS_EVERY = 1.0
 URGENT = ("pause", "stop")      # never wait behind the command worker
 # Own thread, at most one of each in flight. home: up to 90 s; device: three read-only queries, up to 5 s unanswered.
 BOUNDED = ("stock", "usage", "usage_ack", "find_certificate", "home", "search_printer", "device", "cloud_state",
-           "cloud_find", "cloud_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
+           "cloud_find", "cloud_sign_in", "cloud_open_sign_in", "cloud_sign_out", "cloud_printers", "printers_found", "diagnostics",
            "open_diagnostics")
 # Spoolman commands never wait behind the command worker (a feed, or a slow Spoolman read, would stall a bind): the
 # list read is one at a time, the cached list and the links are each on a thread of their own.
@@ -223,10 +224,25 @@ def open_folder(folder):
     """Show folder in the system's file manager. OrcaSlicer may refuse it (its sandbox): the caller says so."""
     if not folder or not os.path.isdir(folder):
         raise ValueError("no such folder")
+    _shell_open(folder)
+
+
+def open_url(url):
+    """Anycubic's sign-in page in the system browser: OrcaSlicer's plugin page loads a link in itself (PluginPage::
+    on_new_window), where the sign-in's last address can't be seen or copied. Only https://AUTH_HOST/ addresses."""
+    parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+    if (not parts or parts.scheme != "https" or parts.netloc != cloud.AUTH_HOST or not url.startswith("https://%s/" % cloud.AUTH_HOST)
+            or any(ord(c) <= 32 or c in "\"'\\<>`" for c in url)):
+        raise ValueError("not Anycubic's sign-in page")
+    _shell_open(url)
+
+
+def _shell_open(target):
+    """The system's handler for a folder the plugin made or a checked URL (never other user text)."""
     if sys.platform.startswith("win"):
-        os.startfile(folder)   # noqa: S606 (a folder the plugin made, never user text)
+        os.startfile(target)   # noqa: S606
     else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder],
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -300,7 +316,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         # log tail; the folder opener is replaceable for tests.
         self.diag_dir, self.about, self.log_tail = "", {}, diagnostics.LogTail()
         self.raw_reports = diagnostics.RawReports()   # plugin.py turns it on from Settings (raw_reports)
-        self.open_folder = open_folder
+        self.open_folder, self.open_url = open_folder, open_url
         self.camera = camera_factory(self._camera_url, self._on_frame, "", self._on_camera_error, log=log)
         self.relay = relay_factory(self._camera_url, self._on_video, self._on_relay_error, log=log)
         # ffmpeg and Anycubic Slicer Next: checked once on a thread of their own when the page first asks
@@ -1383,7 +1399,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         account = self.cloud
         expired = bool(account and getattr(account, "expired", False))   # signed in, but the cloud ended the session for good
         return {"enabled": account is not None, "signed_in": bool(account and account.signed_in) and not expired, "expired": expired,
-                "email": account.email if account else "", "slicer_log": any(os.path.isdir(d) for d in cloud.slicer_dirs())}
+                "email": account.email if account else "", "slicer_log": any(os.path.isdir(d) for d in cloud.slicer_dirs()),
+                "login_url": account.login_url() if account else "", "expires": account.expires if account else 0}
 
     def cmd_cloud_find(self):
         """Sign in with the account Anycubic Slicer Next is signed in to, from its logs (read only)."""
@@ -1397,6 +1414,17 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             raise kobra.KobraError(tr("No Anycubic sign-in was found in Anycubic Slicer Next's logs. Sign in to Anycubic "
                                       "Slicer Next (or open it once while signed in), then try again, or paste a token."))
         return self._signed_in(account.sign_in(token))
+
+    def cmd_cloud_open_sign_in(self):
+        """Anycubic's sign-in page in the system browser. -> {"opened", "url"}: when OrcaSlicer refuses to start the
+        browser the page offers the address to copy instead."""
+        url = self._account().login_url()
+        try:
+            self.open_url(url)
+            return {"opened": True, "url": url}
+        except (OSError, ValueError) as e:
+            self.log("kobracontrol: browser not opened for the Anycubic sign-in (%s)" % e)
+            return {"opened": False, "url": url}
 
     def cmd_cloud_sign_in(self, token=""):
         return self._signed_in(self._account().sign_in(token))

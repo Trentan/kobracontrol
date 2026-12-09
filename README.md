@@ -72,7 +72,7 @@ The Kobra 3 and Kobra S1 families let only one app at a time connect over the LA
 
 ### Anycubic Cloud (opt-in, experimental)
 
-For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printer you keep on Anycubic's cloud instead of LAN mode. It is **off by default**: turn on **Settings > Anycubic Cloud**, press **Use my Anycubic Slicer Next sign-in** (or paste a token) and choose the printer. Kobra Control never asks for your password.
+For printers without a LAN mode (Kobra 2, Kobra 2 Pro, Plus and Max) or a printer you keep on Anycubic's cloud instead of LAN mode. It is **off by default**: turn on **Settings > Anycubic Cloud**, press **Sign in at Anycubic** (Kobra Control opens Anycubic's page in your browser; OrcaSlicer may ask first, and if the browser doesn't open you can copy the address), sign in there, then copy the address the browser ends on (a page that can't open, starting with `https://login/?code=`) back into Kobra Control (the whole address or just the code), and choose the printer. Anycubic Slicer Next isn't needed. Kobra Control never sees your password. The sign-in lasts until the date Settings shows (Anycubic sets it); Kobra Control asks you to sign in again in its last two weeks. With Anycubic Slicer Next installed, **Other ways to sign in > Use my Anycubic Slicer Next sign-in** still works.
 
 | Over the cloud | |
 |---|---|
@@ -190,6 +190,7 @@ Full steps and a troubleshooting table are in [docs/setup.md](docs/setup.md).
 | Run: `ffmpeg`, only for the camera in the tab | Turning the printer's stream into pictures. OrcaSlicer shows the command and asks. |
 | Network: `cloud-universe.anycubic.com`, `mqtt-universe.anycubic.com` and Anycubic's S3 upload hosts, only when Anycubic Cloud is on | Sign-in, printer list, status, uploads and print orders over the cloud (opt-in). |
 | Network, from the page: Agora's servers (`*.agora.io`, `*.sd-rtn.com`), only while a cloud camera is on | The cloud camera's picture, with the channel and token Anycubic Cloud hands out. |
+| Your browser: Anycubic's sign-in page (`uc.makeronline.com`), only when you press **Sign in at Anycubic** | You sign in there; Kobra Control gets only the address the browser ends on, and trades its one-time code with Anycubic Cloud for the sign-in. |
 | Read: Anycubic Slicer Next's folders, only when you press **Use my Anycubic Slicer Next sign-in** | The newest sign-in token it left there (a bounded search). OrcaSlicer asks first. |
 | Threads | Network work off OrcaSlicer's main thread. |
 

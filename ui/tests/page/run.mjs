@@ -2670,24 +2670,84 @@ test('anycubic cloud: off by default; turning it on and saving shows the sign-in
   await reply(m, {});
   await until(() => sent().filter(x => x.type === 'hello').length === 2, 'the printer is reached another way now: connect again');
   await until(() => last('cmd', 'cloud_state'), 'state asked once on');
-  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: false, email: '', slicer_log: false});
+  const LOGIN = 'https://uc.makeronline.com/login/oauth/authorize?client_id=b269a3136d26ac6488bb&response_type=code&redirect_uri=https%3A%2F%2Flogin&scope=read&state=abc';
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: false, email: '', slicer_log: false, login_url: LOGIN, expires: 0});
   await until(() => byTest('cloud-sign-in'), 'sign-in shown');
   eq(text(byTest('cloud-chip')), 'Not signed in', 'chip');
-  eq(byTest('cloud-find').disabled, true, 'no Anycubic Slicer Next logs here: disabled');
-  assert(text(byTest('cloud-sign-in')).includes('paste a token'), 'says why');
+  eq(byTest('cloud-browser').tagName, 'BUTTON', 'not a link: OrcaSlicer would load it inside this page');
+  await click(byTest('cloud-browser'));
+  await until(() => last('cmd', 'cloud_open_sign_in'), 'the plugin opens the system browser');
+  await reply(last('cmd', 'cloud_open_sign_in'), {opened: true, url: LOGIN});
+  eq(q('[data-test="cloud-link"]').open, false, 'opened: the address to copy stays folded');
+  assert(text(byTest('cloud-link')).includes(LOGIN), 'the address can still be copied');
+  await click(byTest('cloud-browser'));
+  await until(() => cmds('cloud_open_sign_in').length === 2, 'asked again');
+  await reply(last('cmd', 'cloud_open_sign_in'), {opened: false, url: LOGIN});
+  await until(() => q('[data-test="cloud-link"]').open, 'refused: the address is shown to copy');
+  assert(text(byTest('cloud-link')).includes("didn’t open"), 'says why: ' + text(byTest('cloud-link')));
+  assert(text(byTest('cloud-sign-in')).includes('https://login/?code='), 'says which address to copy back');
+  eq(byTest('cloud-token').placeholder, 'https://login/?code=…', 'the paste field asks for that address');
+  eq(byTest('cloud-other'), null, 'no Anycubic Slicer Next here: no other way offered');
+  eq(byTest('cloud-find'), null, 'no Slicer Next button');
+`);
+test('anycubic cloud: a sign-in page that is not Anycubic is never linked', CLOUD_JS + `
+  await ready(VIEW());
+  await post(CLOUD_ON());
+  await tab('settings');
+  await until(() => last('cmd', 'cloud_state'), 'state asked');
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: false, email: '', slicer_log: false, login_url: 'https://evil.example/login', expires: 0});
+  await until(() => byTest('cloud-browser'), 'sign-in shown');
+  eq(byTest('cloud-link'), null, 'no address to copy');
+`);
+test('anycubic cloud: a sign-in that ends soon asks for a new one', CLOUD_JS + `
+  await ready(VIEW());
+  await post(CLOUD_ON());
+  await tab('settings');
+  await until(() => last('cmd', 'cloud_state'), 'state asked');
+  const soon = Math.floor(Date.now() / 1000) + 3 * 86400;
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: true, email: 'me@example.org', slicer_log: false,
+    login_url: 'https://uc.makeronline.com/login/oauth/authorize?state=x', expires: soon});
+  await until(() => byTest('cloud-expires'), 'end shown');
+  assert(text(byTest('cloud-expires')).includes('Sign in again before then'), 'warns: ' + text(byTest('cloud-expires')));
+  assert(byTest('cloud-browser') && byTest('cloud-token'), 'the sign-in is offered again while still signed in');
+  eq(text(byTest('cloud-chip')), 'Signed in', 'still signed in');
+`);
+test('anycubic cloud: a sign-in already past its end says it ended', CLOUD_JS + `
+  await ready(VIEW());
+  await post(CLOUD_ON());
+  await tab('settings');
+  await until(() => last('cmd', 'cloud_state'), 'state asked');
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: true, email: 'me@example.org', slicer_log: false,
+    login_url: 'https://uc.makeronline.com/login/oauth/authorize?state=x', expires: 1000});
+  await until(() => byTest('cloud-expires'), 'end shown');
+  assert(text(byTest('cloud-expires')).startsWith('This sign-in ended'), text(byTest('cloud-expires')));
+  assert(byTest('cloud-browser'), 'sign-in offered');
+`);
+test('anycubic cloud: a sign-in far from its end shows when it ends, no sign-in form', CLOUD_JS + `
+  await ready(VIEW());
+  await post(CLOUD_ON());
+  await tab('settings');
+  await until(() => last('cmd', 'cloud_state'), 'state asked');
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: true, email: 'me@example.org', slicer_log: false,
+    login_url: 'https://uc.makeronline.com/login/oauth/authorize?state=x', expires: 4102444800});
+  await until(() => byTest('cloud-expires'), 'end shown');
+  assert(text(byTest('cloud-expires')).startsWith('Signed in until'), text(byTest('cloud-expires')));
+  eq(byTest('cloud-sign-in'), null, 'no sign-in form');
 `);
 test('anycubic cloud: Anycubic Slicer Next sign-in shows the email; a pasted token is sent once and cleared', CLOUD_JS + `
   await ready(VIEW());
   await post(CLOUD_ON({dashboard: {v: 1, active: 0, layouts: [{name: 'Log', items: [{id: 'job', x: 0, y: 0, w: 12, h: 2}, {id: 'console', x: 0, y: 2, w: 12, h: 6}]}]}}));
   await tab('settings');
   await until(() => last('cmd', 'cloud_state'), 'state asked');
-  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: false, email: '', slicer_log: true});
+  await reply(last('cmd', 'cloud_state'), {enabled: true, signed_in: false, email: '', slicer_log: true,
+    login_url: 'https://uc.makeronline.com/login/oauth/authorize?state=x', expires: 0});
+  await until(() => byTest('cloud-other'), 'Anycubic Slicer Next here: offered as another way');
+  await click(q('[data-test="cloud-other"] summary'));
   await until(() => byTest('cloud-find') && !byTest('cloud-find').disabled, 'find offered');
   await click(byTest('cloud-find'));
   await fail(last('cmd', 'cloud_find'), 'No Anycubic sign-in was found');
   assert(alerts().includes('No Anycubic sign-in was found'), 'error said: ' + alerts());
-  await click(q('[data-test="cloud-paste"] summary'));
-  eq(byTest('cloud-token').type, 'password', 'token hidden');
+  eq(byTest('cloud-token').type, 'password', 'what is pasted is hidden');
   await type(byTest('cloud-token'), 'eyJsecret');
   await click(byTest('cloud-token-sign-in'));
   eq(last('cmd', 'cloud_sign_in').args, {token: 'eyJsecret'}, 'token sent');

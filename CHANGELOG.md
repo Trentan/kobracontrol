@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **Sign in to Anycubic Cloud without Anycubic Slicer Next.** Settings > Anycubic Cloud has **Sign in at Anycubic**: it opens Anycubic's own sign-in page in your browser (or gives you the address to copy, if the browser can't be started). After you sign in, the browser lands on a page that can't open (its address starts with `https://login/?code=`); paste that address, or just its code, into Kobra Control and it signs in. Your password stays on Anycubic's page. The start guide works the same way. Using Anycubic Slicer Next's sign-in or pasting a token still works.
+- **Settings show when the cloud sign-in ends**, and ask for a new one in its last two weeks. Anycubic gives no way to extend it from outside its own apps. An ended sign-in is no longer sent to Anycubic again and again: Settings say it ended.
+
 ## [0.29.3] - 2026-12-08
 
 ### Added

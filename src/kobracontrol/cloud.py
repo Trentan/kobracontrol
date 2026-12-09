@@ -27,6 +27,10 @@ Ported from two MIT-licensed projects; their copyright and permission notices ar
 Neither G-code rewriting (OrcaCubic) nor a fall-back to "the first online printer" is taken: the G-code goes as sliced,
 and only the printer the user chose is ever used.
 
+Sign-in without Anycubic Slicer Next (AUTH_HOST): the browser signs in at Anycubic's Casdoor page with Slicer Next's
+client id and the registered https://login redirect; the pasted address's code goes to getoauthToken. Facts from
+Slicer Next's own files (cloud_profile.ini, libcloud_sdk_cpp) and Casdoor (Apache-2.0); no code taken.
+
 Nothing here talks to Anycubic until the user turns the cloud on and signs in. The API, the broker and the S3 upload
 hosts are the only ones contacted."""
 
@@ -67,9 +71,21 @@ BROKER_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn2Kpx1AzT2Df1kf1MImTd
               "Cja7t9nXoNLrfS26PwdDzJEt+wVDCdoWvNxuie+0w2Zk8lpRHn76z+waTONO3OLaneWe0xINNMtAqmuV0w2HSoNmvrLqJ7iO8moNeUO92fHU"
               "AnwkrNCtKeWpB80DLdVJBZRUeiL7KKH+7ud343KcfWLpC5cj9RyZYVCEShwY9/tPN40Jg+jk43JiFbu5ruAMPuUWn5Iy/6ENnyBKk21uYxED"
               "3y/OKNVJyl8+fZMgZriCzIP2YsU52O7nbr2iWytA1a1ZTIyiUPpGYQSYY8PSV7vwxwIDAQAB")
+# The account sign-in in the browser: Anycubic's Casdoor with Anycubic Slicer Next's client id
+# (Resources/cloud/cloud_profile.ini casdoor_*_en) and "https://login", a redirect registered for it next to
+# acnext://login (the public /api/get-app-login lists both). The page it lands on can't load (no such site, and no
+# certificate for it, so the browser sends nothing there); the user pastes its address, and its code goes to the
+# workbench like Slicer Next's (libcloud_sdk_cpp CloudClient::accessToken: GET getoauthToken?code=). The code is
+# single-use and lives 5 minutes (Casdoor). A loopback redirect to 127.0.0.1 is not registered, so it can't be caught.
+AUTH_HOST, AUTH_PATH = "uc.makeronline.com", "/login/oauth/authorize"
+CLIENT_ID, LOGIN_REDIRECT = "b269a3136d26ac6488bb", "https://login"
+OAUTH_CODE = re.compile(r"(?:^|[?&#\s])code=([A-Za-z0-9_-]{4,200})(?=$|[&#\s])")
+BARE_CODE = re.compile(r"[A-Za-z0-9_-]{12,200}")   # the code alone, copied out of the address
+OAUTH_STATE = re.compile(r"(?:^|[?&#\s])state=([^&#\s]*)")
 TOKEN_FILE = "cloud.json"
 SESSION_ENDED = lazy("Anycubic Cloud ended this session (the account signed in somewhere else) and Kobra Control "
                      "could not renew it. Sign in again under Settings > Anycubic Cloud.")
+SIGN_IN_ENDED = lazy("Your Anycubic sign-in has ended. Sign in again under Settings > Anycubic Cloud.")
 INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in elsewhere): Account.call renews it once
 # At most RENEW_LIMIT automatic renewals in RENEW_WINDOW s. Each renewal is a sign-in that rotates the session of any
 # other app on the account (Anycubic Slicer Next, the phone app), and theirs rotates ours: renewing without end logs
@@ -107,6 +123,10 @@ CLOUD_FILES = 100               # newest files of the account's cloud storage li
 JWT = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 LOG_TOKEN = re.compile(rb"id_token=(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)")
 
+NO_CODE = lazy("that is not the address Anycubic's sign-in ended on: sign in at Anycubic, then copy the whole address of "
+                "the page that can't open (it starts with https://login/?code=) and paste it here")
+OTHER_SIGN_IN = lazy("that address is from an earlier sign-in: sign in at Anycubic again and paste the new address")
+CODE_REFUSED = lazy("Anycubic did not take this sign-in (%s): it lasts 5 minutes and works once; sign in at Anycubic again")
 NOT_SIGNED_IN = lazy("not signed in to Anycubic Cloud: sign in under Settings > Anycubic Cloud")
 NOT_ON_CLOUD = lazy("this is not available over Anycubic Cloud; nothing was sent")
 OFFLINE = lazy("%s is offline on Anycubic Cloud")
@@ -454,6 +474,7 @@ class Account:
         self._renewing = threading.Lock()   # one renewal at a time: the threads hit by the same rotation share it
         self._data = self.store.load()
         self._expired = False
+        self.login_state = uuid.uuid4().hex   # the browser sign-in's state: only its address is taken
 
     # sign-in
     @property
@@ -469,13 +490,58 @@ class Account:
     def email(self):
         return self._data.get("email", "")
 
-    def sign_in(self, access_token):
-        """Exchange an Anycubic account sign-in (RS256 JWT: pasted, or found in Slicer Next's logs) for a workbench
-        token (POST /v3/public/loginWithAccessToken) and keep both. -> the account's e-mail address. The user's
-        sign-in: automatic renewals start over."""
-        email = self._exchange(access_token)
+    @property
+    def expires(self):
+        """When the stored account sign-in ends (its exp, epoch s), 0 when unknown. Nothing can refresh it (the
+        refresh needs Casdoor's client secret, which only Anycubic's workbench has): the user signs in again."""
+        try:
+            exp = int(jwt_claims(self._data.get("access_token", "")).get("exp"))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+        return exp if 0 < exp < 1 << 40 else 0
+
+    def login_url(self):
+        """Anycubic's sign-in page for the browser (AUTH_HOST); it ends on LOGIN_REDIRECT with a code."""
+        return "https://%s%s?%s" % (AUTH_HOST, AUTH_PATH, urllib.parse.urlencode(
+            {"client_id": CLIENT_ID, "response_type": "code", "redirect_uri": LOGIN_REDIRECT, "scope": "read",
+             "state": self.login_state}))
+
+    def sign_in(self, text):
+        """Sign in with what the user pasted: the address the browser sign-in ended on (its code is exchanged for the
+        account sign-in, GET /v3/public/getoauthToken), or an account sign-in itself (RS256 JWT, also from Slicer
+        Next's logs). That one is exchanged for a workbench token (POST /v3/public/loginWithAccessToken) and both are
+        kept. -> the account's e-mail address. The user's sign-in: automatic renewals start over."""
+        email = self._exchange(extract_token(text) or self._from_code(text))
         self._renewals = ()
+        self.login_state = uuid.uuid4().hex   # that address is used up
         return email
+
+    def _from_code(self, text):
+        """The account sign-in for the code in the pasted address. Nothing is sent for an address without a code or
+        with another sign-in's state; the code and the refresh token are never kept or logged."""
+        text = str(text or "").strip()
+        code, state = OAUTH_CODE.search(text), OAUTH_STATE.search(text)
+        if code:
+            code = code.group(1)
+        elif BARE_CODE.fullmatch(text):
+            code = text
+        else:
+            raise CloudError(tr(NO_CODE))
+        # an address from another sign-in page is refused (login CSRF); the bare code has no state to compare
+        if state and state.group(1) != self.login_state:
+            raise CloudError(tr(OTHER_SIGN_IN))
+        try:
+            answer = self.call("GET", "/v3/public/getoauthToken?code=" + code, signed_in=False)
+        except CloudError as e:
+            if getattr(e, "code", None) in ("unreachable", "denied", None):   # not Anycubic's answer about the code
+                raise
+            raise CloudError(tr(CODE_REFUSED) % (_obj(getattr(e, "answer", None)).get("msg") or e.code),
+                             code=e.code) from None
+        data = _obj(answer.get("data"))
+        token = next((t for t in (data.get("access_token"), data.get("id_token")) if isinstance(t, str) and JWT.fullmatch(t)), "")
+        if not token:
+            raise CloudError(tr("Anycubic accepted the sign-in but returned no account token"))
+        return token
 
     def _exchange(self, access_token):
         token = extract_token(access_token)
@@ -535,7 +601,8 @@ class Account:
             if not signed_in or getattr(e, "code", None) != INVALID_TOKEN:
                 raise
             if not self._renew_after(e.token):
-                raise CloudError(tr(SESSION_ENDED), code=INVALID_TOKEN) from e
+                ended = 0 < self.expires < time.time()
+                raise CloudError(tr(SIGN_IN_ENDED if ended else SESSION_ENDED), code=INVALID_TOKEN) from e
         return self._call(method, path, body, signed_in, timeout)
 
     def _renew_after(self, refused):
@@ -563,7 +630,7 @@ class Account:
         if answer.get("code") != 1:
             error = CloudError(tr("Anycubic Cloud refused it (code %s): %s") % (answer.get("code"), answer.get("msg") or ""),
                                code=answer.get("code"))
-            error.token = token
+            error.token, error.answer = token, answer
             raise error
         return answer
 
