@@ -866,6 +866,17 @@ class CloudConnectionTests(unittest.TestCase):
         self.run_cmd("file_print", name="plate.gcode")
         self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
 
+    def test_send_stores_a_normal_file_and_print_a_temporary_one(self):
+        """Review r2 (Gemini): Send and Upload only uploaded a temporary file, which the storage list never shows, so
+        "start it from Files" could not be done. A file printed right away stays temporary."""
+        path = os.path.join(self.dir, "plate.gcode")
+        with open(path, "wb") as f:
+            f.write(b"G28\n")
+        self.svc.send_file("cloud:52074", path, "kept")
+        self.svc.bridge_upload(path, "pending.gcode", 1, True, {})
+        locks = [c["body"] for c in self.api.calls if c["path"].endswith("/lockStorageSpace")]
+        self.assertEqual([(b["name"], b["is_temp_file"]) for b in locks], [("kept.gcode", 0), ("pending.gcode", 1)])
+
     def test_a_name_used_twice_lists_and_targets_the_newest(self):
         """Review r1 (GPT): two stored files with one name were two rows, and both rows printed or deleted the newest."""
         self.orders = []
@@ -923,6 +934,19 @@ class CloudConnectionTests(unittest.TestCase):
         self.svc.stop_cloud()   # plugin.sync_cloud when Settings turn Anycubic Cloud off
         self.assertNotIn("cloud:52074", self.svc.connections)
         wait(lambda: again._stop.is_set() and not again.connected)
+
+    def test_signing_in_again_reconnects_the_printer_in_use(self):
+        """Review r2 (Gemini): after Sign out and Sign in the selected cloud printer stayed without a session (and the
+        Dashboard without an offline message) until another printer was picked or OrcaSlicer restarted."""
+        self.svc.cmd_cloud_sign_out()
+        self.published.clear()
+        self.svc._push_status(self.svc.target, self.svc.generation)
+        offline = [m for m in self.published if m.get("type") == "offline"]
+        self.assertTrue(offline and "not signed in" in offline[-1]["error"])
+        self.svc.cmd_cloud_sign_in(ACCESS)
+        again = self.svc.connections.get("cloud:52074")
+        self.assertIsNotNone(again)
+        wait(lambda: again.connected)
 
     def test_a_session_the_poll_ends_shows_as_not_connected_at_once(self):
         """Review r1 (Gemini): a poll that found the printer offline closed the session without telling anyone, so the

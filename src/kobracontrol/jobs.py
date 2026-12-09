@@ -129,14 +129,17 @@ class JobsMixin:
             raise cls(conn.error or tr("the printer at %s did not answer") % host)
         return conn
 
-    def _upload(self, conn, filename, source, size, progress, cancelled):
+    def _upload(self, conn, filename, source, size, progress, cancelled, keep=False):
+        """keep: the file is stored, not printed now; over Anycubic Cloud it goes into the account's storage (listed
+        in Files) instead of a temporary upload only a print right after it can use."""
         upload_url = conn.view()["upload_url"]
         if not upload_url:
             conn.printer.query_info()
             upload_url = conn.view()["upload_url"]
         if not upload_url:
             raise kobra.KobraError(tr("the printer has not announced its upload address yet; try again"))
-        conn.printer.upload(filename, source, upload_url, size=size, progress=progress, cancelled=cancelled)
+        extra = {"keep": True} if keep and conn.view().get("transport") == "cloud" else {}
+        conn.printer.upload(filename, source, upload_url, size=size, progress=progress, cancelled=cancelled, **extra)
 
     def check_gcode(self, path, plate_index=1):
         """Translated warnings about the job's G-code (gcode_check.inspect), each logged. Read-only and never
@@ -154,10 +157,10 @@ class JobsMixin:
 
     def send_file(self, host, path, name, plate_index=1, progress=None, cancelled=None):
         """Upload only (OrcaSlicer's Send): the plate's G-code goes to the printer's storage; returns its name."""
-        return self._send(host, path, name, plate_index, progress, cancelled)[0]
+        return self._send(host, path, name, plate_index, progress, cancelled, keep=True)[0]
 
-    def _send(self, host, path, name, plate_index=1, progress=None, cancelled=None):
-        """send_file -> (name, bytes sent)."""
+    def _send(self, host, path, name, plate_index=1, progress=None, cancelled=None, keep=False):
+        """send_file -> (name, bytes sent). keep: stored, not printed right after (_upload)."""
         conn = self.ready(host)
         filename = remote_name(name or os.path.basename(path))
         data = self._data(conn)
@@ -165,7 +168,7 @@ class JobsMixin:
             raise kobra.KobraError(tr("%s is the file being printed; nothing was sent") % filename)
         self._forget_pending(host, filename)   # a waiting bridge print of that name would start this file instead
         with plate_source(path, plate_index) as (source, size, _):
-            self._upload(conn, filename, source, size, progress, cancelled)
+            self._upload(conn, filename, source, size, progress, cancelled, keep)
         return filename, size
 
     def print_job(self, host, path, plate_index=1, name="", tray_ids=(), filaments=(), task=None, progress=None,
@@ -258,7 +261,7 @@ class JobsMixin:
                 raise bridge.Refused(409, tr("the printer is %s; nothing was sent") % tr(data["state"]))
             if data["state"] in ("printing", "paused") and data.get("filename") == name:
                 raise bridge.Refused(409, tr("%s is the file being printed; nothing was sent") % name)
-            name, size = self._send(target.host, path, filename, plate_index)
+            name, size = self._send(target.host, path, filename, plate_index, keep=not start)
         except kobra.KobraError as e:
             raise bridge.Refused(502, str(e)) from None
         if not start:

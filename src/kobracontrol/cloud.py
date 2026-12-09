@@ -676,12 +676,13 @@ class Account:
         """The newest job on this printer that has not ended, None when there is none."""
         return self.active_projects().get(str(pid))
 
-    def upload(self, name, source, size, progress=None, cancelled=None):
+    def upload(self, name, source, size, progress=None, cancelled=None, keep=False):
         """The G-code into the account's cloud storage, unchanged -> its file id. Lock, PUT to the presigned URL,
-        claim, then always unlock (deleting the stored object when nothing was claimed). Temporary file: it does
-        not fill the user's cloud storage (OrcaCubic's is_temp_file)."""
+        claim, then always unlock (deleting the stored object when nothing was claimed). A file printed right away is
+        temporary: it does not fill the user's cloud storage (OrcaCubic's is_temp_file). keep: stored to print later
+        (Send, Upload only), so it is a normal file that the storage list (Files) shows."""
         lock = _obj(self.call("POST", "/v2/cloud_storage/lockStorageSpace",
-                              {"size": int(size), "name": name, "is_temp_file": 1}).get("data"))
+                              {"size": int(size), "name": name, "is_temp_file": 0 if keep else 1}).get("data"))
         url = lock.get("preSignUrl") or lock.get("url")
         if not lock.get("id") or not isinstance(url, str) or not url.startswith("https://"):
             raise CloudError(tr("Anycubic Cloud gave no upload address"))
@@ -897,8 +898,8 @@ class CloudPrinter:
     def query_info(self):
         self.conn.poll_now()
 
-    def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None):
-        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled), time.monotonic())
+    def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None, keep=False):
+        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled, keep), time.monotonic())
         return {"state": "done", "code": 200}
 
     def _upload(self, filename):

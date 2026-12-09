@@ -40,7 +40,7 @@ import settings
 import spooler_bridge
 import wizard
 from i18n import lazy, tr
-from service import (LIMITS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
+from service import (LIMITS, OPENERS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
                      find_and_save_certificate, status_data)
 
 VERSION = "0.0.0-dev"
@@ -1762,8 +1762,16 @@ def _guide_host():
     return selected_host() or host_of(get_store().effective().get("host") or "")
 
 
+class _LazyService:
+    """service() looked up when the guide uses it: making the guide (at load, before the permissions are asked for)
+    starts no service, and a service closed and made again since is the one used."""
+
+    def __getattr__(self, name):
+        return getattr(service(), name)
+
+
 def guide_actions():
-    return guide.actions(get_store(), check=_check_rows, account=service(), current=_guide_host,
+    return guide.actions(get_store(), check=_check_rows, account=_LazyService(), current=_guide_host,
                          on_saved=lambda: printers_changed(service(), True),
                          on_cloud=lambda: sync_cloud(service()))
 
@@ -1963,6 +1971,12 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.video_reset()
             elif kind == "video_error":   # the page's player cannot play this stream: fall back to ffmpeg
                 svc.video_error()
+            elif kind == "cmd" and data.get("cmd") in OPENERS:   # the browser or file manager: from the UI thread
+                svc.touch(page="device" if browser else "tab")
+                try:
+                    ui_call(browser, "open", lambda: svc.run_here(data.get("id"), data.get("cmd"), data.get("args") or {}))
+                except TabOnly:   # no way to the UI thread from the Device tab: OrcaSlicer may still allow it
+                    svc.submit(data.get("id"), data.get("cmd"), data.get("args") or {})
             elif kind == "cmd":
                 svc.touch(page="device" if browser else "tab")
                 gen = data.get("gen")
