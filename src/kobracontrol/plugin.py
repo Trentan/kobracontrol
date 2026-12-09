@@ -903,8 +903,9 @@ class TabOnly(Exception):
 
 
 # Settings the page in the Device tab can't change: the bridge it goes through itself, and the program the camera runs
-# (the bridge's key, which the page uses, is in the printer preset; it should not reach more than the dashboard).
-BROWSER_LOCKED = ("bridge_enabled", "bridge_port", "ffmpeg_path")
+# (the bridge's key, which the page uses, is in the printer preset; it should not reach more than the dashboard), and the
+# G-code console, which sends typed G-code.
+BROWSER_LOCKED = ("bridge_enabled", "bridge_port", "ffmpeg_path", "console_enabled")
 _device_html = {}   # (language, OrcaSlicer's language) -> the page: built once, not on every GET
 
 
@@ -1529,7 +1530,7 @@ def _target(hints=None):
                   clean(cfg.get("spoolman_url")), bool(cfg["spoolman_auto"]), bool(cfg["spoolman_report_usage"]),
                   clean(cfg.get("ffmpeg_path")), bool(cfg["camera_enabled"]), preset_host=preset_host,
                   preset_key=preset_name, preset_agent=agent, saved=cfg["printers"],
-                  spoolman_tag_field=cfg["spoolman_tag_field"])
+                  spoolman_tag_field=cfg["spoolman_tag_field"], console_enabled=bool(cfg["console_enabled"]))
 
 
 def tray_pick(ctx, slot, spool, linked_id=lambda spool: ""):

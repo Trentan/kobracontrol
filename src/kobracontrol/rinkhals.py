@@ -42,6 +42,7 @@ NEEDS_LAN = lazy("print start needs LAN mode on the printer (Settings > Network 
 NOT_ON_RINKHALS = lazy("this is not available through Rinkhals; nothing was sent")
 HEAT_OFF = lazy("through Rinkhals, nozzle and bed heating and ACE drying are off until they are confirmed on a real printer; "
                 "nothing was sent")
+STORE_COUNT = 100       # G-code store lines read after a console script
 HEAT_ENABLED = False   # M104/M140 and start_drying are not confirmed on a real printer yet: off until they are
 
 
@@ -283,6 +284,34 @@ class MoonrakerPrinter:
 
     def gcode(self, script, timeout=TIMEOUT):
         return self._post("/printer/gcode/script", {"script": script}, timeout)
+
+    def _store(self, count):
+        """Klipper's newest G-code lines (Moonraker /server/gcode_store): [{"message", "time", "type"}], None unreadable."""
+        try:
+            entries = _dict(self._call("GET", "/server/gcode_store", {"count": count})).get("gcode_store")
+        except kobra.KobraError as e:
+            if e.code in ("unreachable", "denied"):
+                raise
+            return None
+        return [x for x in entries if isinstance(x, dict) and isinstance(x.get("message"), str)
+                and _num(x.get("time")) is not None] if isinstance(entries, list) else None
+
+    def console(self, script, timeout=60):
+        """The G-code console (gconsole.py checked script): {"lines": the response lines Klipper logged after it was sent,
+        "error": Moonraker's error when Klipper refused it}. The printer's clock dates the lines, so the newest line
+        before the send is the mark, not this computer's time."""
+        mark = self._store(1)   # None: no mark, so no line can be told to be this script's
+        before = max((_num(x["time"]) for x in mark or ()), default=float("-inf"))
+        error = ""
+        try:
+            self.gcode(script, timeout)
+        except kobra.KobraError as e:
+            if e.code in ("unreachable", "denied"):
+                raise
+            error = str(e)
+        lines = [x["message"] for x in (self._store(STORE_COUNT) or ()) if mark is not None
+                 and x.get("type") == "response" and _num(x["time"]) > before]
+        return {"lines": lines[-STORE_COUNT:], "error": error}
 
     def pause_print(self, taskid="-1"):
         return self._post("/printer/print/pause")

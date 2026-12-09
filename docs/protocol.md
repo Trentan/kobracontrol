@@ -91,8 +91,11 @@ anycubic/anycubicCloud/v1/{slicer|web}/printer/public/<modeId>/<deviceId>/#
 Message types: `info`, `status`, `print`, `tempature` (spelled this way by the printer),
 `multiColorBox`, `light`, `fan`, `file`, `axis`, `skip`, `video`.
 
-The printer has no G-code console channel. The Dashboard's Activity widget is the page's own log: what the user
-asked for, what it answered and the printer's state changes; nothing can be typed into it.
+The printer has no G-code console channel. KX-Bridge and Kobralink, which offer Moonraker's
+`printer.gcode.script`, map a few scripts (pause, resume, cancel, M104/M140) to the commands above and drop the rest.
+The Dashboard's Activity widget is the page's own log: what the user asked for, what it answered and the printer's
+state changes. Only a printer reached through Rinkhals' Moonraker takes typed G-code there (Settings > General >
+G-code console, off by default; `gconsole.py`).
 
 Observed on firmware 2.0.2.8: two MQTT sessions coexist. Another client (Kobralink) stayed
 connected the whole time, and each client sees the reports the other one causes. kobracontrol still

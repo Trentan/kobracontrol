@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- **A G-code console for printers reached through Rinkhals (experimental).** Turn on Settings > General > G-code console, and the Activity widget gets a line where you type G-code; the printer's answer shows in the log. Anycubic's LAN mode and Anycubic Cloud take no G-code, so it works only with a Kobra 3, S1 or S1 Max running Rinkhals on your network. It's off by default, can only be turned on in the Kobra Control tab, and works only while the printer is idle. It sends moves, the fan, motors off and status commands (such as M114 or GET_POSITION). Heating commands are refused, whatever their spelling or case, and so are macros and other commands, since Kobra Control can't check what they do. Nothing is sent when a line is refused. Asked for by maker_paul01 on Orca Cloud.
+
 ## [0.29.3] - 2026-12-08
 
 ### Added

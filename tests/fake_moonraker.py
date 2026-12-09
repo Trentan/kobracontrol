@@ -9,7 +9,7 @@ printer's LAN port and its Moonraker.
 Shapes follow Rinkhals' Moonraker (the repository's 4-apps folder, rinkhals/apps/40-moonraker): /server/info lists the "kobra" and
 "mmu_ace" components and the not-in-LAN-mode warning (kobra.py:234); /server/mmu-ace answers {"status": {"mmu",
 "mmu_machine"}} (mmu_ace.py:1428, 2433). Every answer is wrapped in {"result": ...} as Moonraker does.
-Knobs: `components`, `warnings`, `status` (objects by name), `mmu` (the /server/mmu-ace result or None for 404),
+Knobs: `gcode_store`, `respond` and `fail_script` (the G-code console), `components`, `warnings`, `status` (objects by name), `mmu` (the /server/mmu-ace result or None for 404),
 `devices` (power devices), `files` (the gcodes root listing), `anycubic_info` (dict served at /info).
 Recorded: `requests` (list of {"method", "path", "query" (dict of first values), "body" (bytes), "headers"}).
 """
@@ -33,6 +33,9 @@ class FakeMoonraker:
         self.mmu = None
         self.devices = [{"device": "chamber_light", "status": "on", "type": "shell"}]
         self.files = []
+        self.gcode_store = []      # /server/gcode_store entries {"message", "time", "type"}
+        self.respond = {}          # script -> the response lines a sent script adds to gcode_store
+        self.fail_script = ""      # a sent script answers HTTP 400 with this message, as Klipper's errors do
         self.anycubic_info = {"ctrlType": "cloud", "modelId": "20025", "modelName": "Anycubic Kobra S1"}
         self.requests = []
         self._server = None
@@ -111,6 +114,16 @@ class FakeMoonraker:
             return 200, {"devices": list(self.devices)}
         if path == "/machine/device_power/device":
             return 200, {query.get("device", ""): query.get("action", "")}
+        if path == "/server/gcode_store":
+            return 200, {"gcode_store": self.gcode_store[-int(query.get("count") or 100):]}
+        if method == "POST" and path == "/printer/gcode/script":
+            if self.fail_script:
+                return 400, self.fail_script
+            at = (self.gcode_store[-1]["time"] if self.gcode_store else 0.0) + 1
+            for i, line in enumerate(query.get("script", "").split("\n")):
+                self.gcode_store.append({"message": line, "time": at + i, "type": "command"})
+                self.gcode_store += [{"message": m, "time": at + i + 0.5, "type": "response"} for m in self.respond.get(line, ())]
+            return 200, "ok"
         if path == "/server/files/list":
             return 200, list(self.files)
         if path.startswith("/server/files/gcodes/") and method == "DELETE":

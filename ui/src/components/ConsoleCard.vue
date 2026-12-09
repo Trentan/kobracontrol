@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import Button from 'primevue/button';
+import InputText from 'primevue/inputtext';
 import { OuiPanel, OuiWidgetMaximize } from '@orca-plugins/ui-foundation/src/components';
 import { terminal } from '@orca-plugins/ui-foundation/src/icons';
-import { activity, printerName, targetKnown } from '../app/store';
+import { activity, note, printerName, s, targetKnown, tracker } from '../app/store';
+import { config } from '../app/settings';
 import { t } from '../core/i18n';
 
 // The Console widget: the page's log (store.activity) of commands sent, what came back and what the printer did. The
@@ -12,6 +14,28 @@ const props = withDefaults(defineProps<{ config?: { lines?: number } }>(), { con
 const lines = computed(() => activity.value.slice(-(props.config.lines ?? 400)));
 const box = ref<HTMLElement | null>(null);
 watch(() => lines.value.at(-1)?.id, () => nextTick(() => { if (box.value) box.value.scrollTop = box.value.scrollHeight; }));
+
+// The G-code console (Settings > General, off by default; the plugin's gconsole.py decides what goes): a line typed here
+// goes to a printer reached through Rinkhals while it is idle, and what it answered joins the log. Errors stay in the log,
+// not in a notification.
+const consoleOn = computed(() => !!config.value?.settings.console_enabled);
+const rinkhals = computed(() => s.status?.transport === 'rinkhals' && !!s.status?.connected);
+const canSend = computed(() => !!s.status?.can.console);
+const script = ref('');
+async function send(): Promise<void> {
+  const text = script.value.trim();
+  if (!text || !canSend.value || tracker.isBusy('gconsole')) return;
+  note(`$ ${text}`, 'in');
+  const r = await tracker.run<{ lines: string[]; error: string }>({ key: 'gconsole', label: t('gconsole.act'), cmd: 'console', args: { script: text }, quiet: true, timeoutMs: 70000 });
+  if (!r.ok) {
+    if (r.reason !== 'busy') note(r.error || t('gconsole.act'), 'err');
+    return;
+  }
+  for (const line of r.result.lines) note(line, 'out');
+  if (r.result.error) note(r.result.error, 'err');
+  else if (!r.result.lines.length) note(t('gconsole.noAnswer'), 'out');
+  script.value = '';
+}
 </script>
 <template>
   <OuiPanel :icon="terminal" aria-labelledby="console-h" :meta="targetKnown ? printerName : undefined" :hint="t('console.help')" :hint-label="t('console.title')" data-test="console">
@@ -24,6 +48,16 @@ watch(() => lines.value.at(-1)?.id, () => nextTick(() => { if (box.value) box.va
       <p v-if="!lines.length" class="oui-muted">{{ t('console.empty') }}</p>
       <div v-for="l in lines" :key="l.id" :class="['kc-log-line', l.kind]">{{ l.text }}</div>
     </div>
+    <form v-if="consoleOn" class="kc-gc" data-test="gconsole" @submit.prevent="send">
+      <p v-if="!rinkhals" class="oui-meta" data-test="gconsole-why">{{ t('gconsole.noRinkhals') }}</p>
+      <template v-else>
+        <InputText v-model="script" class="oui-mono kc-gc-input" :aria-label="t('gconsole.label')" :placeholder="t('gconsole.placeholder')"
+                   :disabled="!canSend" :aria-describedby="canSend ? undefined : 'kc-gc-why'" maxlength="200"
+                   autocomplete="off" autocorrect="off" autocapitalize="off" :spellcheck="false" data-test="gconsole-input" />
+        <Button type="submit" size="small" :label="t('gconsole.send')" :disabled="!canSend || !script.trim()" :loading="tracker.isBusy('gconsole')" data-test="gconsole-send" />
+        <span v-if="!canSend" id="kc-gc-why" class="oui-meta" data-test="gconsole-why">{{ t('gconsole.busy') }}</span>
+      </template>
+    </form>
   </OuiPanel>
 </template>
 <style>
@@ -32,4 +66,6 @@ watch(() => lines.value.at(-1)?.id, () => nextTick(() => { if (box.value) box.va
 .kc-log-line { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kc-log-line.in { font-weight: 700; }
 .kc-log-line.err { color: var(--oui-danger); }
+.kc-gc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oui-s2); padding-top: var(--oui-s2); }
+.kc-gc-input { flex: 1 1 12rem; min-width: 0; }
 </style>

@@ -188,7 +188,7 @@ is always empty, because it carries the upload token. Plus:
 | `ace_units` | `ace.aggregate_ace_units` units: `{id, auto_feed, humidity, temp, status, model_id, drying}`; `drying.remain_time` is in minutes |
 | `mac`, `stats`, `assist` | from `kobra.State.view()`: the network address (`""` until reported), the counters the printer reported (`print_minutes`, `print_count`, `filament_g`; absent when not reported) and the Print Assist switches by option number (`null` until the printer answered). Not yet seen from a Kobra X |
 | `features`, `aux_fan_pct`, `phase_unit`, `phase_channel` | from `kobra.State.view()`: the `*_support` flags, the auxiliary fan percentage, and the ACE unit and slot (1-based) of the current slot check during a job, or `null` |
-| `can` | `{pause, resume, stop, move, heat, feed, print}` booleans: what the printer state allows now |
+| `can` | `{pause, resume, stop, move, heat, feed, print, console}` booleans: what the printer state allows now (`console`: idle and reached through Rinkhals) |
 | `tls` | `{fingerprint, changed_from}`: SHA-256 (hex) of the certificate the printer presented on this session, and the one remembered from before when it differs (else `""`); `null` without TLS. See SECURITY.md |
 | `bridge_pending` | `{id, name, at}`: an Upload and Print from the upload bridge waiting for Start in the tab, else `null` |
 
@@ -206,6 +206,7 @@ is always empty, because it carries the upload token. Plus:
 | `move` | `axis` (`x`, `y`, `z`), `distance` (mm, signed, at most 50) | |
 | `home` | `axes` (`xy`, `z` or `xyz`) | yes |
 | `motors_off` | | yes |
+| `console` | `script`: G-code lines (`gconsole.check`: only while Settings `console_enabled` is on, through Rinkhals, idle; moves, the fan, motors off and status commands only, never heating or a macro). Answers `{lines, error}`: Klipper's response lines after the send and Moonraker's error | |
 | `objects` | | |
 | `skip_objects` | `names` (each must be an object of the running file) | yes |
 | `slot_set` | `slot` (global index), `type`, `colour` (`#RRGGBB`) | |
