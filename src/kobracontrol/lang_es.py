@@ -242,7 +242,7 @@ TEXT = {
     'unreadable (%s)': 'ilegible (%s)',
     'of an unknown format': 'en un formato desconocido',
     '%d unreadable job(s) in %s were skipped': 'se omitieron %d trabajo(s) ilegible(s) en %s',
-    '%d unreadable unconfirmed entry in %s were skipped; check Spoolman for prints that finished meanwhile': 'se omitió %d consumo sin confirmar ilegible en %s; revise en Spoolman las impresiones que terminaron mientras tanto',
+    '%d unreadable unconfirmed entry in %s was skipped; check Spoolman for prints that finished meanwhile': 'se omitió %d consumo sin confirmar ilegible en %s; revise en Spoolman las impresiones que terminaron mientras tanto',
     '%d unreadable unconfirmed entries in %s were skipped; check Spoolman for prints that finished meanwhile': 'se omitieron %d consumos sin confirmar ilegibles en %s; revise en Spoolman las impresiones que terminaron mientras tanto',
     'the print ledger %s is %s and could not be moved aside (%s); it was not used': 'el registro de impresiones %s está %s y no se pudo apartar (%s); no se usó',
     'the print ledger was %s; it was kept as %s and not used. Check Spoolman for prints that finished meanwhile.': 'el registro de impresiones estaba %s; se conservó como %s y no se usó. Revise en Spoolman las impresiones que terminaron mientras tanto.',

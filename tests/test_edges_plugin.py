@@ -1614,6 +1614,24 @@ class PageBasics(PageCase):
         self.assertEqual([c.args for c in self.svc.submit.call_args_list],
                          [(1, "pause", {}, None), (2, "pause", {"x": 1}, 3), (3, "pause", {}, None)])
 
+    def test_cloud_print_setup_offers_no_option_it_would_drop(self):
+        """Review r2 (GPT): over Anycubic Cloud the print setup offered levelling and vibration compensation, which the
+        cloud's print order never carries: the choice was silently dropped."""
+        options = plugin.printsetup.offered_options(plugin.settings.DEFAULTS, plugin.print_features("cloud:42", {"features": {}}),
+                                                    {"auto_leveling": True, "vibration_compensation": True}, {})
+        self.assertEqual({(o["key"], o["on"], o["lock"]) for o in options},
+                         {(k, False, "unsupported") for k in plugin.printsetup.OPTIONS})
+        self.assertEqual(plugin.print_features("192.0.2.5", {"features": {"x": 1}}), {"x": 1})
+
+    def test_openers_run_on_the_ui_thread(self):
+        """Review r2 (Gemini): a link, the Anycubic sign-in or the diagnostics folder opened from a worker thread, where
+        OrcaSlicer refuses to start a program without asking. They run here (the UI thread) instead."""
+        for i, cmd in enumerate(plugin.OPENERS):
+            self.page.handle({"type": "cmd", "id": i, "cmd": cmd, "args": {"url": "x"} if cmd == "open_link" else None})
+        self.assertEqual([c.args for c in self.svc.run_here.call_args_list],
+                         [(0, "open_link", {"url": "x"}), (1, "cloud_open_sign_in", {}), (2, "open_diagnostics", {})])
+        self.svc.submit.assert_not_called()
+
     def test_unknown_type_does_nothing(self):
         self.page.handle({"type": "nope", "id": 9})
         self.assertEqual(self.page.posted, [])

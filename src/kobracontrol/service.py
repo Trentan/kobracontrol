@@ -71,6 +71,7 @@ BOUNDED = ("stock", "usage", "usage_ack", "usage_retry", "find_certificate", "ho
 BOUNDED += ("spools",)
 BOUNDED += ("cloud_camera", "cloud_camera_sdk")   # cloud_camera.py: REST calls and the SDK read, never behind the worker
 DEDICATED = URGENT + BOUNDED + ("spools_cache", "bind", "unbind", "remember_tag")   # own short-lived thread
+OPENERS = ("open_link", "cloud_open_sign_in", "open_diagnostics")   # start a program: run_here on the UI thread
 BUSY = lazy("%s is already running; try again when it ends")
 STALE = lazy("the selected printer changed; nothing was sent to it")
 NO_PRINTER = lazy("no printer selected: choose an Anycubic printer preset (Kobra X, Kobra 3 or Kobra S1 family) with its IP address")
@@ -258,8 +259,9 @@ def _shell_open(target):
     """The system's handler for a folder the plugin made or a checked URL (never other user text)."""
     if sys.platform.startswith("win"):
         os.startfile(target)   # noqa: S606
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target],
+    else:   # OrcaSlicer's AppImage libraries break xdg-open's helpers (as wizard.open_in_browser)
+        env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "LD_PRELOAD")} if "APPIMAGE" in os.environ else None
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target], env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -375,6 +377,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                     raise kobra.KobraError(tr("Anycubic Cloud is off: turn it on under Settings > Anycubic Cloud"))
                 conn = self.cloud_connection(host)
                 conn.lan_for = lambda: self.cloud_lan_host(host)
+                conn.holders = self.holders
                 conn.add_listener(self._on_change)
                 self.connections[host] = conn
             elif fresh:
@@ -570,6 +573,13 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         else:
             self.jobs.put(job + (time.monotonic(),))
 
+    def run_here(self, request_id, command, args):
+        """A command on the caller's thread (OPENERS, on OrcaSlicer's UI thread: off it, OrcaSlicer refuses to start
+        the browser or file manager without asking). Replies as submit does."""
+        with self.lock:
+            current, target = self.generation, self.target
+        self._run(request_id, command, args if isinstance(args, dict) else {}, (current, None, target, True))
+
     def _run_bounded(self, request_id, command, args, ctx):
         try:
             self._guard(command, lambda: self._run(request_id, command, args, ctx))
@@ -740,6 +750,13 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
     def _push_status(self, target, gen):
         conn = self.connections.get(target.host)
         if conn is None:
+            account = self.cloud
+            if cloud.printer_id(target.host or "") and self._current(gen):   # signed out, or the cloud turned off
+                if account is not None and account.signed_in:   # on and signed in again: its session starts
+                    self._guard("cloud-connect", lambda: self.connection(target.host))
+                    return
+                self.publish({"type": "offline", "error": tr(cloud.NOT_SIGNED_IN if account is not None
+                                                             else "Anycubic Cloud is off: turn it on under Settings > Anycubic Cloud")})
             return
         data = {**self._data(conn), "bridge_pending": self.bridge_pending_for(conn.host)}
         if self._current(gen):
@@ -1482,11 +1499,23 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def _signed_in(self, email):
         """A fresh sign-in brings the account's printers into Settings > Printers at once (cmd_cloud_printers); a
-        list that can't be read now is read again when Settings show the cloud."""
+        list that can't be read now is read again when Settings show the cloud. The cloud printer in use connects
+        again now: a sign-out ended its session, an expired sign-in left it waiting out its backoff."""
         try:
             self.cmd_cloud_printers()
         except Exception as e:
             self.log("kobracontrol: cloud printer list failed (%s)" % e)
+        with self.lock:
+            target = self.target
+            waiting = [c for h, c in self.connections.items() if cloud.printer_id(h)]
+        if target is not None and cloud.printer_id(target.host or "") and target.host not in self.connections:
+            try:
+                self.connection(target.host)
+            except kobra.KobraError as e:   # the cloud turned off meanwhile
+                self.log("kobracontrol: %s: %s" % (target.host, e))
+        for conn in waiting:
+            if not conn.connected:
+                conn.retry()
         return {"email": email}
 
     def cmd_cloud_sign_out(self):
@@ -1572,7 +1601,10 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
             same = self._spool_cache is not None and self._spool_cache["url"] == url and self._spool_cache["spools"] == spools
             self._spool_cache, self._spool_cache_read = {"url": url, "spools": spools}, True
         if not same and self.spools_path:
-            peers.write_json(self.spools_path, {"v": 1, "url": url, "spools": spools})
+            try:
+                peers.write_json(self.spools_path, {"v": 1, "url": url, "spools": spools})
+            except OSError as e:   # a bind or unbind already reached Spoolman: it must not fail for the cache
+                self.log("kobracontrol: Spoolman list not kept for next time (%s)" % e)
 
     def _cached_spools(self, url):
         """The remembered list for this Spoolman address (the file is read once), or None. Caller holds self.lock."""

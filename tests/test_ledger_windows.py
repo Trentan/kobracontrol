@@ -1,7 +1,9 @@
 """Two OrcaSlicer windows on one storage folder share usage_ledger.json: each has its own Ledger, so a save must
 merge with what the other window wrote, and a finished print is booked by one window only."""
 
+import json
 import os
+from pathlib import Path
 import sys
 import unittest
 from unittest import mock
@@ -99,6 +101,26 @@ class TwoWindowTests(LedgerCase):
             a.retry_due()
             b.retry_due()
         self.assertEqual(sorted(FakeSpoolman.uses), [(7, 2.0), (9, 3.0)])
+
+    def test_a_job_another_window_took_mid_booking_is_not_booked_again(self):
+        """Review r2 (Gemini): begin_use said False for a job another window had removed or claimed, and _book took
+        that for a failed save: retry_later wrote the job back and Try again booked the print a second time."""
+        a = self.start()
+        self.remember(a)
+        self.feed(a, ("printing", "part.gcode"))
+        taken = a.ledger.observe(PRINTER, "finished", "")
+        self.assertEqual([o for _, o in taken], ["book"])
+        doc = self.saved()
+        doc["jobs"] = []   # another window booked it and removed it meanwhile
+        Path(self.path).write_text(json.dumps(doc), encoding="utf-8")
+        a._book(taken[0][0])
+        self.assertEqual(FakeSpoolman.uses, [])
+        self.assertEqual(self.saved()["jobs"], [])
+        later = usage.time.time() + usage.RETRY_AFTER + 1
+        with mock.patch.object(usage.time, "time", return_value=later):
+            a.retry_due()
+        self.assertEqual(FakeSpoolman.uses, [])
+        self.assertFalse([n for n in a.notices if "waits" in n])
 
     def test_temporary_names_differ_between_processes(self):
         store = usage.LedgerStore(self.path)

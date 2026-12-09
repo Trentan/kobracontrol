@@ -30,6 +30,8 @@ _CLOUD_ID = re.compile(r"\bcloud:\d+")
 _SECRET_KV = re.compile(r"(?i)\b(\w*(?:token|password|passwd|pwd|secret|key)\w*|sign|nonce|access_code|username|cn|did|usn)"
                         r"([\"']?\s*[:=]\s*[\"']?)[^\s\"',;&}]+")   # also api_key, access_token, appSecret, apiKey
 _BEARER = re.compile(r"(?i)\b((?:bearer|basic|digest)\s+)[^\s\"',;&}]+")
+# A token inside an address: the LAN upload URL's ?s=, the camera stream's /live/<token>, a sign-in's code=/state=
+_URL_SECRET = re.compile(r"([?&](?:s|code|state)=|/live/)[^\s\"',;&}/?#]+")
 _LONG_ID = re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{12,}\b")   # keys, serials, device ids
 _VERSION_LABEL = re.compile(r"(?i)(firmware|version)\"?\s*[:=]?\s*\"?$")
 _HOME = re.compile(r"(?i)([A-Z]:\\Users\\)[^\\/\r\n\"']+|(/Users/|/home/)[^\\/\s]+")   # Windows names may hold spaces
@@ -45,6 +47,7 @@ def mask(text):
     text = _CLOUD_ID.sub("cloud:[id]", text)
     text = _SECRET_KV.sub(lambda m: m.group(1) + m.group(2) + "[hidden]", text)
     text = _BEARER.sub(lambda m: m.group(1) + "[hidden]", text)
+    text = _URL_SECRET.sub(lambda m: m.group(1) + "[hidden]", text)
     text = _LONG_ID.sub("[id]", text)
     text = _HOME.sub(lambda m: (m.group(1) or m.group(2)) + "[user]", text)
 

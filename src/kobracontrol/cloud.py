@@ -98,6 +98,7 @@ RENEW_LIMIT, RENEW_WINDOW = 3, 3600.0
 UPLOAD_TTL = 900.0   # s an upload is what a print of its name starts (jobs.PENDING_TTL is shorter)
 ENDS_SESSION = {INVALID_TOKEN, "signed_out", "offline", "gone"}
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
+PROJECTS = 100                  # newest account jobs read for the active ones (hass-anycubic_cloud reads up to 2000)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
 # ACE orders (hass-anycubic_cloud const/enums.py AnycubicOrderID)
@@ -664,8 +665,9 @@ class Account:
         return _obj(self.call("GET", "/v2/printer/info?id=%d" % int(pid)).get("data"))
 
     def active_projects(self):
-        """{printer id: its newest job that has not ended}, every printer of the account from one call."""
-        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
+        """{printer id: its newest job that has not ended}, every printer of the account from one call. The account's
+        newest PROJECTS jobs: a long print stays found while the other printers finish many short ones."""
+        data = self.call("GET", "/work/project/getProjects?page=1&limit=%d" % PROJECTS).get("data")
         out = {}
         for p in data if isinstance(data, list) else []:
             if isinstance(p, dict) and _int(p.get("print_status")) in ACTIVE:
@@ -676,12 +678,13 @@ class Account:
         """The newest job on this printer that has not ended, None when there is none."""
         return self.active_projects().get(str(pid))
 
-    def upload(self, name, source, size, progress=None, cancelled=None):
+    def upload(self, name, source, size, progress=None, cancelled=None, keep=False):
         """The G-code into the account's cloud storage, unchanged -> its file id. Lock, PUT to the presigned URL,
-        claim, then always unlock (deleting the stored object when nothing was claimed). Temporary file: it does
-        not fill the user's cloud storage (OrcaCubic's is_temp_file)."""
+        claim, then always unlock (deleting the stored object when nothing was claimed). A file printed right away is
+        temporary: it does not fill the user's cloud storage (OrcaCubic's is_temp_file). keep: stored to print later
+        (Send, Upload only), so it is a normal file that the storage list (Files) shows."""
         lock = _obj(self.call("POST", "/v2/cloud_storage/lockStorageSpace",
-                              {"size": int(size), "name": name, "is_temp_file": 1}).get("data"))
+                              {"size": int(size), "name": name, "is_temp_file": 0 if keep else 1}).get("data"))
         url = lock.get("preSignUrl") or lock.get("url")
         if not lock.get("id") or not isinstance(url, str) or not url.startswith("https://"):
             raise CloudError(tr("Anycubic Cloud gave no upload address"))
@@ -887,6 +890,7 @@ class CloudPrinter:
     connected = property(lambda self: self.inner.connected)
     last_rx = property(lambda self: self.inner.last_rx)
     tls_fingerprint = property(lambda self: "")
+    creds = property(lambda self: getattr(self.inner, "creds", None))   # its serial keys the spool holder's material
 
     def connect(self, wait=True):
         return self.inner.connect(wait)
@@ -897,8 +901,8 @@ class CloudPrinter:
     def query_info(self):
         self.conn.poll_now()
 
-    def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None):
-        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled), time.monotonic())
+    def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None, keep=False):
+        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled, keep), time.monotonic())
         return {"state": "done", "code": 200}
 
     def _upload(self, filename):
@@ -1099,6 +1103,10 @@ class CloudConnection(connection.Connection):
 
     def view(self):
         view = {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+        creds = getattr(self.printer, "creds", None)   # the spool holder's material, kept as on the LAN (connection.view)
+        held = self.holders.get(creds.device_id) if self.holders is not None and creds is not None else None
+        if held:
+            view["holder"] = held
         side = self.side
         if side is not None and side.connected:
             view.update(rinkhals_host=side.host, camera_url=rinkhals.CAMERA % rinkhals._bracket(side.host))

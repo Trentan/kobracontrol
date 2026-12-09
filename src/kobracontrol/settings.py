@@ -285,7 +285,7 @@ class Store:
     def __init__(self, path=None, load=None, save=None, log=print):
         self.path, self._load, self._save, self.log = path, load, save, log
         self.lock = threading.RLock()
-        self._stamp = None
+        self._stamp, self._unread = None, None
         self.data = self._read()
 
     def _stat(self):
@@ -314,12 +314,13 @@ class Store:
             except (OSError, ValueError, TypeError):
                 return {}
             return data if isinstance(data, dict) else {}
-        self._stamp = self._stat()
+        self._stamp, self._unread = self._stat(), None
         try:
             data = self._parse(self.path)
             return {} if data is None else data
         except OSError as e:   # can't be read right now (a lock, a permission): kept as it is, read again next time
             why, damaged = e, False
+            self._unread = e   # update() writes nothing over it
         except ValueError as e:
             why, damaged = e, True
         aside = ""
@@ -393,6 +394,8 @@ class Store:
         printer is in use, its name, address and cloud printer id (PER_PRINTER) are saved on that printer."""
         with self.lock, filelock.locked(self.path) if self.path else _nothing():
             self._refresh()
+            if self._unread is not None:   # a file that can't be read now is never replaced by the defaults or .bak
+                raise OSError("settings.json can't be read now (%s); nothing was saved" % self._unread)
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
                 clean = _clean(key, value) if key in DEFAULTS else None

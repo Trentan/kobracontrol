@@ -25,6 +25,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -33,6 +34,8 @@ import fmp4
 from i18n import tr
 
 MAX_FPS = 5.0
+# Windows: ffmpeg is a console program; started from OrcaSlicer (a GUI app) it would flash a console window each time
+NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 ACK_TIMEOUT = 5.0
 EXTRA_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")   # a GUI app's PATH often lacks Homebrew
 MAX_FRAME = 4 * 1024 * 1024
@@ -77,7 +80,7 @@ def snapshot(url, ffmpeg, timeout=SNAPSHOT_S, popen=subprocess.Popen):
     cmd[-1:-1] = ["-frames:v", "1"]
     out_r, out_w = os.pipe()
     try:
-        proc = popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=subprocess.DEVNULL)
+        proc = popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=subprocess.DEVNULL, **NO_WINDOW)
     except BaseException as e:   # the read end too, whatever the launch raised
         os.close(out_r)
         if isinstance(e, OSError):
@@ -252,13 +255,20 @@ class Camera:
         file objects opened on a descriptor, an audited "open" without a path that OrcaSlicer can only show as a
         prompt with no target (a No there broke the camera)."""
         out_r, out_w = os.pipe()
-        err_r, err_w = os.pipe()
         try:
-            proc = self.popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=err_w)
-        except OSError as e:
+            err_r, err_w = os.pipe()
+        except BaseException:
+            os.close(out_r)
+            os.close(out_w)
+            raise
+        try:
+            proc = self.popen(cmd, stdin=subprocess.DEVNULL, stdout=out_w, stderr=err_w, **NO_WINDOW)
+        except BaseException as e:   # the read ends too, whatever the launch raised
             for fd in (out_r, err_r):
                 os.close(fd)
-            return False, str(e), False
+            if isinstance(e, OSError):
+                return False, str(e), False
+            raise
         finally:
             for fd in (out_w, err_w):   # the child has its copies: EOF comes when ffmpeg ends
                 os.close(fd)
@@ -269,17 +279,23 @@ class Camera:
 
         def drain():
             rest = b""
-            for chunk in iter(lambda: os.read(err_r, 4096), b""):
-                *lines, rest = (rest + chunk).split(b"\n")
-                rest = rest[-4096:]
-                for line in lines:
-                    tail[0] = line.decode("utf-8", "replace").strip() or tail[0]
+            try:
+                for chunk in iter(lambda: os.read(err_r, 4096), b""):
+                    *lines, rest = (rest + chunk).split(b"\n")
+                    rest = rest[-4096:]
+                    for line in lines:
+                        tail[0] = line.decode("utf-8", "replace").strip() or tail[0]
+            except OSError:   # closed under it after a join timed out: the session is over anyway
+                pass
             tail[0] = rest.decode("utf-8", "replace").strip() or tail[0]
 
         def read():
             splitter = FrameSplitter()
             while True:
-                chunk = os.read(out_r, 65536)
+                try:
+                    chunk = os.read(out_r, 65536)
+                except OSError:
+                    return
                 if not chunk:
                     return
                 for frame in splitter.feed(chunk)[-1:]:   # only the newest of a burst matters
@@ -420,6 +436,8 @@ class Relay(Camera):
                 if resp.status not in (200, 206):
                     raise fmp4.FlvError("HTTP %d" % resp.status)
                 remux = fmp4.Remuxer()
+                if done.is_set() or gen != self._sgen:   # a newer connection took over: its init segment stays
+                    return
                 self._init = None
                 while not done.is_set():
                     chunk = resp.read1(65536)

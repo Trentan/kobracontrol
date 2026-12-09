@@ -40,7 +40,7 @@ import settings
 import spooler_bridge
 import wizard
 from i18n import lazy, tr
-from service import (LIMITS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
+from service import (LIMITS, OPENERS, NOTHING_LOADED, Service, Target, camera_url_for, can_flags,
                      find_and_save_certificate, status_data)
 
 VERSION = "0.0.0-dev"
@@ -356,9 +356,10 @@ def sync_language(ui=True):
     """The plugin's own texts (i18n.py) follow the page: the language chosen in Settings, else OrcaSlicer's. Called
     from plugin callbacks, where OrcaSlicer answers; while its language can't be read, the last one stays."""
     try:
-        choice, host = get_store().effective()["ui_language"], _host_language(ui)
-        if choice in i18n.LANGUAGES or host:
-            i18n.set_language(i18n.resolve(choice, host))
+        # "auto" with OrcaSlicer's language not read now: the one read last (none yet: English), never a choice the
+        # user has just turned off
+        choice, host = get_store().effective()["ui_language"], _host_language(ui) or _host_lang
+        i18n.set_language(i18n.resolve(choice, host))
     except Exception as e:
         log("language not read (%s)" % e)
 
@@ -1714,7 +1715,7 @@ def other_agent(target, browser=False):
 
 # ====================================================================== plugin mesh and start wizard
 
-FOUNDATION = "5.25.0"   # the ui-foundation tag mesh.py and wizard.py come from
+FOUNDATION = "5.26.0"   # the ui-foundation tag mesh.py and wizard.py come from
 _mesh = None
 _guide = None
 _fresh = False   # nothing of Kobra Control's in its storage folder when it was activated: a new install
@@ -1762,8 +1763,16 @@ def _guide_host():
     return selected_host() or host_of(get_store().effective().get("host") or "")
 
 
+class _LazyService:
+    """service() looked up when the guide uses it: making the guide (at load, before the permissions are asked for)
+    starts no service, and a service closed and made again since is the one used."""
+
+    def __getattr__(self, name):
+        return getattr(service(), name)
+
+
 def guide_actions():
-    return guide.actions(get_store(), check=_check_rows, account=service(), current=_guide_host,
+    return guide.actions(get_store(), check=_check_rows, account=_LazyService(), current=_guide_host,
                          on_saved=lambda: printers_changed(service(), True),
                          on_cloud=lambda: sync_cloud(service()))
 
@@ -1863,6 +1872,7 @@ class SetUpKobraControl(orca.script.ScriptPluginCapabilityBase):
         return "Set up Kobra Control"
 
     def execute(self):
+        sync_language()   # Plugins > Run: OrcaSlicer's language can be read here, also before the tab was ever opened
         opened = open_guide()
         return orca.ExecutionResult.success(tr("The setup guide is open.") if opened else tr("The setup guide is already open."))
 
@@ -1963,6 +1973,12 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 svc.video_reset()
             elif kind == "video_error":   # the page's player cannot play this stream: fall back to ffmpeg
                 svc.video_error()
+            elif kind == "cmd" and data.get("cmd") in OPENERS:   # the browser or file manager: from the UI thread
+                svc.touch(page="device" if browser else "tab")
+                try:
+                    ui_call(browser, "open", lambda: svc.run_here(data.get("id"), data.get("cmd"), data.get("args") or {}))
+                except TabOnly:   # no way to the UI thread from the Device tab: OrcaSlicer may still allow it
+                    svc.submit(data.get("id"), data.get("cmd"), data.get("args") or {})
             elif kind == "cmd":
                 svc.touch(page="device" if browser else "tab")
                 gen = data.get("gen")
@@ -2239,6 +2255,14 @@ _open_dialogs = set()   # one Event per open print setup window; the agent's on_
 _open_dialogs_lock = threading.Lock()
 
 
+def print_features(host, data):
+    """The print options the printer at `host` takes: the cloud's print order takes none of them (cloud.start_print),
+    so over Anycubic Cloud each shows as not supported rather than chosen and then dropped."""
+    if cloud.printer_id(host or ""):
+        return {feature: False for feature in printsetup.FEATURES.values()}
+    return data.get("features")
+
+
 def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn, upload_only=False):
     """Kobra Control's print dialog, on the print job's or the slicing thread (never OrcaSlicer's UI thread:
     create_window queues the window there and returns). Starts from OrcaSlicer's dialog's choice (none from a print
@@ -2259,7 +2283,7 @@ def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn,
         data, names = svc.print_snapshot(at)   # a busy printer: the dialog says so and keeps Print off
         start = printsetup.initial_trays(trays, fils, data["slots"], data["mode"])
         remembered = printsetup.remembered_for(cfg["print_memory"], at) if cfg["remember_print_options"] else {}
-        options = printsetup.offered_options(cfg, data.get("features"), task, remembered)
+        options = printsetup.offered_options(cfg, print_features(at, data), task, remembered)
         units = data.get("ace_units") or []
         auto_feed = all(u.get("auto_feed") for u in units) if units else None
         ctx.update(host=at, id=cfg["active_printer"], start=start, options=options, auto_feed=auto_feed)

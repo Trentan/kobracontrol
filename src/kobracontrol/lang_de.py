@@ -242,7 +242,7 @@ TEXT = {
     'unreadable (%s)': 'unlesbar (%s)',
     'of an unknown format': 'in einem unbekannten Format',
     '%d unreadable job(s) in %s were skipped': '%d unlesbare(r) Auftrag/Aufträge in %s übersprungen',
-    '%d unreadable unconfirmed entry in %s were skipped; check Spoolman for prints that finished meanwhile': '%d unlesbarer unbestätigter Eintrag in %s wurde übersprungen; prüfen Sie in Spoolman die Drucke, die inzwischen beendet wurden',
+    '%d unreadable unconfirmed entry in %s was skipped; check Spoolman for prints that finished meanwhile': '%d unlesbarer unbestätigter Eintrag in %s wurde übersprungen; prüfen Sie in Spoolman die Drucke, die inzwischen beendet wurden',
     '%d unreadable unconfirmed entries in %s were skipped; check Spoolman for prints that finished meanwhile': '%d unlesbare unbestätigte Einträge in %s wurden übersprungen; prüfen Sie in Spoolman die Drucke, die inzwischen beendet wurden',
     'the print ledger %s is %s and could not be moved aside (%s); it was not used': 'das Druckprotokoll %s ist %s und konnte nicht beiseitegelegt werden (%s); es wurde nicht verwendet',
     'the print ledger was %s; it was kept as %s and not used. Check Spoolman for prints that finished meanwhile.': 'das Druckprotokoll war %s; es wurde als %s aufbewahrt und nicht verwendet. Prüfen Sie in Spoolman die Drucke, die inzwischen beendet wurden.',

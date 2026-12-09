@@ -174,7 +174,7 @@ class LedgerStore:
         if bad:
             notes.append(tr("%d unreadable job(s) in %s were skipped") % (bad, self.path))
         if bad_entries:
-            notes.append((tr("%d unreadable unconfirmed entry in %s were skipped; check Spoolman for prints that finished "
+            notes.append((tr("%d unreadable unconfirmed entry in %s was skipped; check Spoolman for prints that finished "
                              "meanwhile") if bad_entries == 1 else
                           tr("%d unreadable unconfirmed entries in %s were skipped; check Spoolman for prints that finished "
                              "meanwhile")) % (bad_entries, self.path))
@@ -418,14 +418,17 @@ class Ledger:
 
     def begin_use(self, job, slot, grams):
         """Save that `grams` of `slot` are about to be sent and take it off the job. False (send nothing, the slot
-        stays) when that can't be saved."""
+        stays) when that can't be saved; then job.unsaved is why (set under the lock: "" when the save went through but
+        another window removed or took the job, which that window books)."""
         with self.lock:
             job.sending[slot] = grams
             # saved, and still this window's in the file (the merge didn't drop it: another window removed or took it)
-            if self._save() and job.id not in self._lost:
+            saved = self._save()
+            if saved and job.id not in self._lost:
                 job.per_slot.pop(slot, None)   # under the lock: a save from another thread may be reading it
                 return True
             job.sending.pop(slot, None)
+            job.unsaved = "" if saved else self.save_error
             return False
 
     def end_use(self, job, slot, applied, error="", used_before=None, maybe_applied=True):
@@ -740,8 +743,11 @@ class UsageMixin:
                 unlinked.append("S%d" % (slot + 1))
                 continue
             if not self.ledger.begin_use(job, slot, grams):
+                if not job.unsaved:   # saved, but another window removed or took the job: it books the rest
+                    self.log("kobracontrol: %s is booked by another OrcaSlicer window" % job.path)
+                    break
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
-                self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
+                self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, job.unsaved))
                 return
             before = _used(client, sid)   # the mark a Try again compares with (cmd_usage_retry)
             try:
@@ -819,7 +825,7 @@ class UsageMixin:
         except (sm.SpoolmanError, OSError, ValueError) as e:
             raise ValueError(tr(NOT_SENT) % sm.user_reason(e)) from None
         rise = now - entry["used_before"]
-        if abs(rise - grams) <= LANDED:
+        if rise > 0 and abs(rise - grams) <= LANDED:   # a booking of LANDED g or less: nothing risen is not "landed"
             return self._settled(entry, found=True)
         if abs(rise) > LANDED:
             raise ValueError(tr(CHANGED))

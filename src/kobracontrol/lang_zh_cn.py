@@ -242,7 +242,7 @@ TEXT = {
     'unreadable (%s)': '无法读取（%s）',
     'of an unknown format': '格式未知',
     '%d unreadable job(s) in %s were skipped': '已跳过 %d 个无法读取的任务（位于 %s）',
-    '%d unreadable unconfirmed entry in %s were skipped; check Spoolman for prints that finished meanwhile': '已跳过 %d 条无法读取的未确认记录（位于 %s）；请在 Spoolman 中检查期间完成的打印',
+    '%d unreadable unconfirmed entry in %s was skipped; check Spoolman for prints that finished meanwhile': '已跳过 %d 条无法读取的未确认记录（位于 %s）；请在 Spoolman 中检查期间完成的打印',
     '%d unreadable unconfirmed entries in %s were skipped; check Spoolman for prints that finished meanwhile': '已跳过 %d 条无法读取的未确认记录（位于 %s）；请在 Spoolman 中检查期间完成的打印',
     'the print ledger %s is %s and could not be moved aside (%s); it was not used': '打印记录 %s %s，且无法移至别处（%s）；未使用该记录',
     'the print ledger was %s; it was kept as %s and not used. Check Spoolman for prints that finished meanwhile.': '打印记录%s；已另存为 %s，未使用。请在 Spoolman 中检查期间完成的打印。',

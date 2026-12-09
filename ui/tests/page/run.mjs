@@ -1355,13 +1355,17 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   const state = id => q('.oui-status', row(id));
   eq(qa('[data-need]').map(r => r.dataset.need), ['certificate', 'printer_agents', 'spoolman', 'ffmpeg', 'anycubic_slicer', 'spooler'], 'one row each, one list');
   eq(qa('[data-test="requirements"]').length, 1, 'one Requirements list');
-  eq(qa('[data-test="requirements"] button').map(text), ['Check again'], 'and one button for all of it');
+  eq(qa('[data-test="requirements"] button:not([data-test="check-link"])').map(text), ['Check again'], 'and one button for all of it');
   eq([...new Set(qa('[data-need] .oui-status').map(text))].sort(), ['OK', 'Optional'], 'one vocabulary; nothing needs attention with the agents off');
   assert(!q('[data-test="requirements"] .oui-mono'), 'no monospace');
   eq(text(state('ffmpeg')), 'Optional', 'ffmpeg missing: optional, the page plays the camera itself');
   assert(text(row('ffmpeg')).includes('brew install ffmpeg') && text(row('ffmpeg')).includes('winget install Gyan.FFmpeg')
     && text(row('ffmpeg')).includes('sudo apt install ffmpeg') && text(row('ffmpeg')).includes('ffmpeg path'), 'install help per OS: ' + text(row('ffmpeg')));
-  eq(q('a', row('ffmpeg')).getAttribute('href'), 'https://ffmpeg.org/download.html', 'official link');
+  // a button, never a link: a middle click would load the site inside OrcaSlicer's tab (review r2)
+  assert(!q('a', row('ffmpeg')), 'no link');
+  await click(q('[data-test="check-link"]', row('ffmpeg')));
+  await until(() => last('cmd', 'open_link'), 'the official page, in the system browser');
+  eq(last('cmd', 'open_link').args, {url: 'https://ffmpeg.org/download.html'}, 'official link');
   assert(text(state('anycubic_slicer')) === 'Optional' && text(row('anycubic_slicer')).includes('bundled certificate stops working'), 'slicer optional');
   eq(text(state('printer_agents')), 'Optional', 'agents: not seen in use, and not needed (Print and Send work without them)');
   eq(state('printer_agents').dataset.state, 'idle', 'no warning');
@@ -1369,7 +1373,7 @@ test('requirements: one list in one vocabulary, each with why and how; one Check
   assert(text(row('printer_agents')).includes('Use printer agents instead of print hosts') && text(row('printer_agents')).includes('restart OrcaSlicer'), 'how, for who wants the Device tab');
   eq(text(state('spoolman')), 'OK', 'spoolman');
   assert(text(row('spoolman')).includes('http://box:7912'), 'says which Spoolman: ' + text(row('spoolman')));
-  assert(!q('a', row('spoolman')), 'no install help once there');
+  assert(!q('[data-test="check-link"]', row('spoolman')), 'no install help once there');
   assert(text(state('certificate')) === 'OK' && text(row('certificate')).includes('built in'), 'certificate: ' + text(row('certificate')));
   eq(text(state('spooler')), 'OK', 'Spooler');
   await post(REQS({printer_agents: {state: 'unknown'}, ffmpeg: {state: 'ok', details: '/usr/bin/ffmpeg'}}));

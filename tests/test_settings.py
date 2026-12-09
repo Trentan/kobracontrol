@@ -1,8 +1,10 @@
 import json
 import os
 import sys
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol")]
@@ -17,6 +19,32 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(s["printer_name"], "Anycubic Kobra X")
         self.assertFalse(s["camera_enabled"])   # the camera stays off until the user turns it on
         self.assertEqual(s["ui_language"], "auto")
+
+    def test_a_file_that_cannot_be_read_now_is_never_overwritten(self):
+        """Review r2 (Gemini): settings.json unreadable for a moment (a lock, a permission) made update() save the
+        defaults plus the change over both settings.json and settings.json.bak: every saved printer was gone."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "settings.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"host": "192.0.2.10", "printer_name": "Shop"}, f)
+        st = settings.Store(path, log=lambda m: None)
+        real = settings.Store._parse
+
+        def locked(p):
+            if p == path:
+                raise PermissionError("in use")
+            return real(p)
+        os.utime(path, ns=(1, 1))   # changed on disk: the next update reads it again
+        with mock.patch.object(settings.Store, "_parse", staticmethod(locked)):
+            with self.assertRaises(OSError):
+                st.update({"camera_enabled": True})
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["host"], "192.0.2.10")
+        self.assertFalse(os.path.exists(path + ".bak"))
+        self.assertTrue(st.update({"camera_enabled": True})["camera_enabled"])   # readable again: saved
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["host"], "192.0.2.10")
 
     def test_print_option_defaults(self):
         d = settings.DEFAULTS

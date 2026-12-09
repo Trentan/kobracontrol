@@ -42,7 +42,7 @@ const first = computed(() => {
 
 // Try again (usage.cmd_usage_retry): the plugin checks Spoolman first, so a use that did land is never booked twice.
 async function retry(e: UsageEntry) {
-  const r = await run({ key: `retry:${e.id}`, label: t('usage.retry'), cmd: 'usage_retry', args: { id: e.id } });
+  const r = await run({ key: `retry:${e.id}`, label: t('usage.retry'), cmd: 'usage_retry', args: { id: e.id }, timeoutMs: 60000 });   // the cross-window lock waits up to 30 s
   if (!r.ok) return;
   s.usage = r.result;
   const done = r.result?.acknowledged?.find((x: UsageEntry) => x.id === e.id);
