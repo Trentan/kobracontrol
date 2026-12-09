@@ -4,6 +4,8 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-08
+
 ### Added
 
 - **A cloud printer running Rinkhals gets moves, the fan and the camera.** When a printer connected over Anycubic Cloud also runs the Rinkhals firmware, Kobra Control now finds Rinkhals at the printer's LAN address and sends moves, homing, motors off and the fan through it, and shows its camera. Prints, files, the ACE and the light still go through the cloud, and the printer stays one entry in the list. The address comes from the printer's entry in Settings > Printers, or from the printer preset's address. The page header says "Anycubic Cloud + Rinkhals", and the Dashboard banner says which path does what. Heating and ACE drying stay off, as before. If Rinkhals stops answering, the cloud-only controls come back on their own.
