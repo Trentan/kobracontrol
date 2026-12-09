@@ -71,14 +71,16 @@ const cloudMsg = computed(() => (cloudError.value ? t(CLOUD_WHY[cloudError.value
 const cloudStart = () => { void cloudCam.start(); };
 let resume = false;   // left because the page was hidden: joined again when it shows
 const cloudStop = () => { resume = false; void cloudCam.stop(); };
-// Another printer, or this one off the cloud: whatever played is left.
-watch([onCloud, printerName], () => { if (cloudState.value !== 'off') cloudStop(); });
+// Another printer (also one of the same name), or this one off the cloud: whatever played is left, and nothing is
+// joined again when the Dashboard shows next.
+watch([onCloud, printerName, () => s.epoch], () => { resume = false; if (cloudState.value !== 'off') void cloudCam.stop(); });
 watch(() => s.status?.cloud_video?.n, n => { const r = s.status?.cloud_video; if (n && r) cloudCam.report(r); });
 onBeforeUnmount(() => { if (cloudState.value !== 'off') cloudStop(); });
 // Like the LAN camera's lease: a hidden page or another tab leaves the channel, and coming back joins it again.
 const seen = computed(() => !s.hidden && s.tab === 'dash');
 watch(seen, now => {
-  if (!now && cloudState.value !== 'off') { resume = true; void cloudCam.stop(); }
+  // only a camera that played (or was starting) comes back; one that failed waits for Turn on
+  if (!now && cloudState.value !== 'off') { resume = cloudState.value === 'live' || cloudState.value === 'loading'; void cloudCam.stop(); }
   else if (now && resume && onCloud.value) { resume = false; cloudStart(); }
 });
 // No ffmpeg: the camera can't run at all, so it shows as off with that one reason (the plugin does not start it).

@@ -29,9 +29,9 @@ async function send(): Promise<void> {
   const text = script.value.trim();
   if (!text || !canSend.value || tracker.isBusy('gconsole')) return;
   note(`$ ${text}`, 'in');
-  const r = await tracker.run<{ lines: string[]; error: string }>({ key: 'gconsole', label: t('gconsole.act'), cmd: 'console', args: { script: text }, quiet: true, timeoutMs: 70000 });
-  if (!r.ok) {
-    if (r.reason !== 'busy') note(r.error || t('gconsole.act'), 'err');
+  const r = await tracker.run<{ lines: string[]; error: string }>({ key: 'gconsole', label: t('gconsole.act'), cmd: 'console', args: { script: text }, quiet: true, timeoutMs: 100000 });
+  if (!r.ok) {   // past rinkhals.CONSOLE_TIMEOUT (90 s, a G28) the tracker has already said it had no answer
+    if (r.reason === 'error') note(r.error || t('gconsole.act'), 'err');
     return;
   }
   for (const line of r.result.lines) note(line, 'out');

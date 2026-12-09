@@ -22,6 +22,8 @@ watch(locale, l => {
   document.documentElement.lang = l;
   // The shared foundation carries PrimeVue's pt-BR labels; the other languages' are this page's own (core/prime-locale.ts).
   const own = l === 'en' ? {} : l === 'pt-BR' ? primeVueOptions(l).locale ?? {} : PRIME_LOCALE[l];
-  prime.config.locale = { ...english, ...own } as NonNullable<typeof prime.config.locale>;
+  // aria too, key by key: the page's own set names only a few, PrimeVue's English stands for the rest
+  const aria = { ...(english.aria ?? {}), ...((own as { aria?: Record<string, string> }).aria ?? {}) };
+  prime.config.locale = { ...english, ...own, aria } as NonNullable<typeof prime.config.locale>;
 }, { immediate: true });
 app.mount('#app');

@@ -7,7 +7,7 @@ import { OuiEmpty, OuiPanel, OuiStatus } from '@orca-plugins/ui-foundation/src/c
 import { ace } from '@orca-plugins/ui-foundation/src/icons';
 import SlotTile from './SlotTile.vue';
 import AceUnitControls from './AceUnitControls.vue';
-import { s, run, tracker, controlsOff, link, whyId, whyText } from '../app/store';
+import { s, run, tracker, controlsOff, link, busy, whyId, whyText } from '../app/store';
 import * as bridge from '../core/bridge';
 import { t } from '../core/i18n';
 import { groupSlots } from '../core/logic';
@@ -52,8 +52,8 @@ const setAuto = (id: number, on: boolean) => run({ key: `auto:${id}`, label: t('
         <div class="kc-group-head">
           <h3 :id="`ace-g-${g.boxId}`" class="ace-g oui-label">{{ groupName(g.boxId) }}</h3>
           <label v-if="unitOf(g.boxId)" class="kc-inline" :for="`auto-${g.boxId}`">{{ t('ace.autoFeed') }}
-            <ToggleSwitch :input-id="`auto-${g.boxId}`" :model-value="unitOf(g.boxId)!.auto_feed" :disabled="!!controlsOff || tracker.isBusy(`auto:${g.boxId}`)"
-                          :aria-describedby="whyId(false)" :title="whyText()" :data-auto="g.boxId" @update:model-value="(on: boolean) => setAuto(g.boxId, on)" /></label>
+            <ToggleSwitch :input-id="`auto-${g.boxId}`" :model-value="unitOf(g.boxId)!.auto_feed" :disabled="!!controlsOff || busy.feed || tracker.isBusy(`auto:${g.boxId}`)"
+                          :aria-describedby="whyId(busy.feed)" :title="whyText('feed')" :data-auto="g.boxId" @update:model-value="(on: boolean) => setAuto(g.boxId, on)" /></label>
         </div>
         <AceUnitControls v-if="unitOf(g.boxId)" :unit="unitOf(g.boxId)!" :label="groupName(g.boxId)" />
         <div class="oui-cards">

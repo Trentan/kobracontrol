@@ -78,7 +78,7 @@ const files = useFileBackend(backend, {
   onError: (_action, e) => { if (!(e instanceof Said)) tracker.notify('error', t('msg.failed', { action: t(deleting === 'videos' ? 'act.videoDelete' : 'act.delete'), error: message(e) })); },
 });
 // Another printer, or the same one answering again: read its list.
-watch(() => [s.epoch, s.phase], () => { if (!placeOk(place.value)) place.value = 'local'; void files.reload(); });
+watch(() => [s.epoch, s.phase, onCloud.value], () => { if (!placeOk(place.value)) place.value = 'local'; void files.reload(); });
 /** The other list: nothing stays selected across the two. */
 function openList(to: Place) { if (to !== place.value) { files.selected = []; place.value = to; void files.reload(); } }
 

@@ -112,7 +112,9 @@ const attention = computed(() => rows.value.filter(r => r.state === 'attention')
             v-else-if="r.detail" class="oui-meta rq-detail" data-test="req-detail"> · {{ r.detail }}</span></p>
           <p v-if="r.why" class="oui-meta">{{ r.why }}</p>
           <p v-if="r.fix || r.url" class="rq-fix" data-test="check-fix">{{ r.fix }}
-            <a v-if="r.url" :href="r.url" class="rq-link" @click.prevent="openLink(r.url)"><OuiIcon :icon="linkIcon" :size="13" />{{ r.urlLabel ?? r.name }}</a></p>
+            <!-- a button, not a link: a middle click or "Open link" would load the site inside OrcaSlicer's tab -->
+            <Button v-if="r.url" text size="small" class="rq-link" :label="r.urlLabel ?? r.name" data-test="check-link" @click="openLink(r.url)">
+              <template #icon><OuiIcon :icon="linkIcon" :size="13" /></template></Button></p>
         </div>
         <div class="rq-actions">
           <span v-if="r.check?.action && deviceTab" class="oui-meta" data-test="check-tab-only">{{ t('devicetab.tabOnly') }}</span>
