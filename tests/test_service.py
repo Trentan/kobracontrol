@@ -199,7 +199,7 @@ class Connect(Base):
         self.assertEqual(data["mode"], "ace_direct")
         self.assertEqual([s["tray"] for s in data["slots"]], [0, 1, 2, 3])
         self.assertEqual(data["can"], {"pause": False, "resume": False, "stop": False, "move": True, "heat": True,
-                                       "feed": True, "dry": True, "print": True})
+                                       "feed": True, "dry": True, "print": True, "console": False})
         self.assertEqual(data["ace_units"][0]["auto_feed"], True)
         self.assertEqual(msg["gen"], self.svc.generation)
 

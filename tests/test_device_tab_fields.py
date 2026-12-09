@@ -13,7 +13,7 @@ import test_plugin  # noqa: E402,F401  (the fake orca, before plugin)
 import plugin  # noqa: E402
 
 COMPONENTS = os.path.join(ROOT, "ui", "src", "components")
-FIELD_IDS = {"bridge_enabled": "c-bridge", "bridge_port": "c-bridge-port", "ffmpeg_path": "c-ffmpeg"}
+FIELD_IDS = {"bridge_enabled": "c-bridge", "bridge_port": "c-bridge-port", "ffmpeg_path": "c-ffmpeg", "console_enabled": "c-console"}
 
 
 def tag_with_id(field_id):

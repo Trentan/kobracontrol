@@ -5,7 +5,7 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { OuiDisclosure, OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiSaveBar, OuiSettingsPages, OuiStatus, type OuiSettingsSection } from '@orca-plugins/ui-foundation/src/components';
-import { camera, languages, link as linkIcon, play, printer, refresh, search, spoolman, upload, wrench } from '@orca-plugins/ui-foundation/src/icons';
+import { camera, languages, link as linkIcon, play, printer, refresh, search, spoolman, terminal, upload, wrench } from '@orca-plugins/ui-foundation/src/icons';
 import BridgeSettings from './BridgeSettings.vue';
 import CloudSettings from './CloudSettings.vue';
 import CertFinder from './CertFinder.vue';
@@ -29,6 +29,8 @@ import { deviceTab } from '../core/host';
 // only live while something typed is not saved.
 // How often the page re-reads Spoolman (stored by the plugin as spoolman_refresh_s; 0 = off).
 // Settings > General > Setup guide: the start wizard again. Opened, or said that it already is (a toast, no error tone).
+const consoleOn = computed(() => !!config.value?.settings.console_enabled);
+const setConsole = (on: boolean) => bridge.post({ type: 'save_settings', settings: { console_enabled: on } });
 const opening = ref(false);
 async function openGuide(): Promise<void> {
   opening.value = true;
@@ -178,6 +180,13 @@ function onEnter(e: KeyboardEvent) { if (e.target instanceof HTMLInputElement &&
         </OuiFormSection>
 
         <Diagnostics />
+
+        <!-- The G-code console (gconsole.py): off by default; only the Kobra Control tab may turn it on (BROWSER_LOCKED). -->
+        <OuiFormSection id="gconsole-h" :icon="terminal" tone="neutral" :title="t('gconsole.title')" :description="t('gconsole.help')">
+          <OuiFormRow :label="t('gconsole.enable')" for="c-console" :hint="deviceTab ? `${t('gconsole.hint')} ${t('devicetab.tabOnly')}` : t('gconsole.hint')">
+            <ToggleSwitch :model-value="consoleOn" input-id="c-console" :disabled="deviceTab" :title="deviceTab ? t('devicetab.tabOnly') : undefined" data-test="gconsole-enable" @update:model-value="setConsole" />
+          </OuiFormRow>
+        </OuiFormSection>
 
         <!-- The start wizard (ui-foundation wizard.py), in a window of OrcaSlicer's own: not in the Device tab's page. -->
         <OuiFormSection id="guide-h" :icon="play" tone="cobalt" :title="t('guide.title')" :description="t('guide.help')">
