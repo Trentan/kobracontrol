@@ -258,7 +258,6 @@ TEXT = {
     'kobracontrol stopped waiting for %s to finish; its filament use was not recorded.': 'kobracontrol wartet nicht mehr auf das Ende von %s; der Filamentverbrauch wurde nicht verbucht.',
     'Spoolman usage for %s waits for a retry: %s': 'Verbrauch für %s wartet auf einen neuen Versuch in Spoolman: %s',
     'Spoolman usage for %s waits: %s.': 'Verbrauch für %s in Spoolman wartet: %s.',
-    "Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman before adding it by hand; kobracontrol won't repeat it.": 'Spoolman hat %s g aus S%d möglicherweise nicht verbucht: %s. Prüfen Sie die Spule in Spoolman, bevor Sie den Verbrauch von Hand eintragen; kobracontrol wiederholt es nicht.',
     'Spoolman did not answer': 'Spoolman hat nicht geantwortet',
     'Spoolman no longer has that spool': 'Spoolman kennt diese Spule nicht mehr',
     'Spoolman refused the change': 'Spoolman hat die Änderung abgelehnt',
@@ -429,4 +428,11 @@ TEXT = {
     'the G-code console is off while the printer prints or is paused; nothing was sent': 'die G-Code-Konsole ist aus, solange der Drucker druckt oder pausiert ist; nichts wurde gesendet',
     'the G-code console': 'die G-Code-Konsole',
     "the printer didn't answer in time; the command may still be running": 'der Drucker hat nicht rechtzeitig geantwortet; der Befehl läuft möglicherweise noch',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Kobra Control kann nicht erkennen, ob dieser Verbrauch in Spoolman angekommen ist, und sendet ihn daher nicht erneut. Prüfen Sie die Spule in Spoolman und markieren Sie den Eintrag dann als geprüft.',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'Spoolman hat es möglicherweise nicht erfasst: %s. Kobra Control prüft Spoolman vor einem erneuten Versuch, daher kann Erneut versuchen nichts doppelt buchen.',
+    'Nothing was sent: %s': 'Nichts wurde gesendet: %s',
+    "Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again by itself: use Try again under Filament use, which checks Spoolman first, or check the spool in Spoolman.": 'Spoolman hat %s g von S%d möglicherweise nicht erfasst: %s. Kobra Control sendet es nicht von selbst erneut: Verwenden Sie Erneut versuchen unter Filamentverbrauch, das Spoolman zuerst prüft, oder prüfen Sie die Spule in Spoolman.',
+    "The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Das verbrauchte Gewicht der Spule hat sich in Spoolman geändert, seit dieser Verbrauch gesendet wurde. Kobra Control kann daher nicht erkennen, ob er angekommen ist, und sendet ihn nicht erneut. Prüfen Sie die Spule in Spoolman und markieren Sie den Eintrag dann als geprüft.',
+    'Another OrcaSlicer window is working on this filament use; nothing was sent.': 'Ein anderes OrcaSlicer-Fenster bearbeitet diesen Filamentverbrauch gerade; nichts wurde gesendet.',
 }

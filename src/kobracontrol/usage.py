@@ -26,7 +26,7 @@ import ace
 import filelock
 import settings
 import spoolman as sm
-from i18n import tr
+from i18n import lazy, tr
 
 JOB_TTL = 3 * 24 * 3600.0       # a job that never finishes is dropped after this long
 RETRY_AFTER = 60.0              # slots not yet attempted (Spoolman unreachable before any write) retry after this
@@ -34,6 +34,17 @@ MAX_UNCONFIRMED = 20
 MAX_ACKNOWLEDGED = 50           # entries the user marked as checked in Spoolman, kept for audit
 MAX_JOBS = 200
 LEDGER_VERSION = 1
+LANDED = 0.05   # g: Spoolman keeps used weight in floats; a booking's grams are sent rounded to 0.01 g
+GONE = lazy("That unconfirmed entry is no longer listed; nothing was changed.")
+NO_RETRY = lazy("Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool "
+                "in Spoolman, then mark it as checked.")
+STILL_UNSURE = lazy("Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so "
+                    "Try again can't book it twice.")
+NOT_SENT = lazy("Nothing was sent: %s")
+CHANGED = lazy("The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether "
+               "it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.")
+BUSY = lazy("Another OrcaSlicer window is working on this filament use; nothing was sent.")
+RETRY_WAIT = 30.0   # s another window's Try again may take (a Spoolman read and write)
 ACTIVE = ("printing", "paused")
 CLOUD_PREFIX = "cloud:"         # cloud.HOST_PREFIX (not imported: cloud.py pulls in the connection stack)
 COMPLETE = "finished"
@@ -318,8 +329,10 @@ class Ledger:
 
     def _merged(self, old, kind, mine, disk, cap):
         """(this Ledger's entries still valid, entries to write) for the unconfirmed or acknowledged list."""
-        on_disk, base = {u["id"] for u in disk}, old[kind]
-        mine = [u for u in mine if u.get("id") in on_disk or u.get("id") not in base]
+        on_disk, base = {u["id"]: u for u in disk}, old[kind]
+        # an entry another window changed since (a Try again's new mark: its "rev") is taken from the file
+        mine = [on_disk[u["id"]] if u.get("id") in on_disk and on_disk[u["id"]].get("rev", 0) > u.get("rev", 0) else u
+                for u in mine if u.get("id") in on_disk or u.get("id") not in base]
         self._held[kind] |= {u.get("id") for u in mine}
         foreign = [u for u in disk if u["id"] not in self._held[kind]]
         return mine, (foreign + mine)[-cap:]
@@ -411,12 +424,15 @@ class Ledger:
             job.sending.pop(slot, None)
             return False
 
-    def end_use(self, job, slot, applied, error=""):
-        """After the Spoolman call: applied, or listed as unconfirmed (it may have been)."""
+    def end_use(self, job, slot, applied, error="", used_before=None, maybe_applied=True):
+        """After the Spoolman call: applied, or listed as unconfirmed (it may have been). used_before: the spool's used
+        weight read just before the call (None: not read); with it, Try again can tell whether the call landed."""
         with self.lock:
             grams = job.sending.pop(slot, 0)
             if not applied:
-                self.unconfirmed = (self.unconfirmed + [_unconfirmed(job, slot, grams, error)])[-MAX_UNCONFIRMED:]
+                entry = {**_unconfirmed(job, slot, grams, error), "attempt": True, "used_before": used_before,
+                         "maybe_applied": bool(maybe_applied)}
+                self.unconfirmed = (self.unconfirmed + [entry])[-MAX_UNCONFIRMED:]
             self._save()
 
     def end_booking(self, job):
@@ -439,7 +455,7 @@ class Ledger:
         with self.lock:
             entry = next((u for u in self.unconfirmed if u.get("id") == entry_id), None)
             if entry is None:
-                raise ValueError(tr("That unconfirmed entry is no longer listed; nothing was changed."))
+                raise ValueError(tr(GONE))
             done = {**entry, "acknowledged_at": time.time() if now is None else now}
             self.unconfirmed = [u for u in self.unconfirmed if u is not entry]
             self.acknowledged = (self.acknowledged + [done])[-MAX_ACKNOWLEDGED:]
@@ -448,6 +464,58 @@ class Ledger:
                 self.acknowledged = [u for u in self.acknowledged if u is not done]
                 raise ValueError(self.save_error)
             return done
+
+
+    def replace(self, entry_id, **changes):
+        """Save changes to one unconfirmed entry; ValueError (nothing changed) when it is gone or can't be saved."""
+        with self.lock:
+            old = next((u for u in self.unconfirmed if u.get("id") == entry_id), None)
+            if old is None:
+                raise ValueError(tr(GONE))
+            new = {**old, **changes, "rev": old.get("rev", 0) + 1}
+            self.unconfirmed = [new if u is old else u for u in self.unconfirmed]
+            if not self._save():
+                self.unconfirmed = [old if u is new else u for u in self.unconfirmed]
+                raise ValueError(self.save_error)
+            if not any(u.get("id") == entry_id for u in self.unconfirmed):   # another window settled it meanwhile
+                raise ValueError(tr(GONE))
+            return new
+
+    def sync(self):
+        """Read what other windows saved (a save merges with the file); False when the file can't be written."""
+        with self.lock:
+            return self._save()
+
+    def settle(self, entry_id, **note):
+        """A retried entry is in Spoolman now: moved to the acknowledged list with `note`. Saved, or ValueError."""
+        with self.lock:
+            entry = next((u for u in self.unconfirmed if u.get("id") == entry_id), None)
+            if entry is None:
+                raise ValueError(tr(GONE))
+            done = {**entry, "acknowledged_at": time.time(), **note}
+            self.unconfirmed = [u for u in self.unconfirmed if u is not entry]
+            self.acknowledged = (self.acknowledged + [done])[-MAX_ACKNOWLEDGED:]
+            if not self._save():
+                self.unconfirmed = self.unconfirmed + [entry]
+                self.acknowledged = [u for u in self.acknowledged if u is not done]
+                raise ValueError(self.save_error)
+            return done
+
+
+def retryable(entry):
+    """Try again is offered for a Spoolman call that failed (not a print whose end wasn't seen) with a spool and an
+    address, when the spool's used weight before it is known: without that mark a use added by hand since can't be
+    seen (cmd_usage_retry). Spoolman down before anything was sent is retried by itself (retry_later), not here."""
+    return bool(entry.get("attempt") and entry.get("spool") and entry.get("spoolman")
+                and entry.get("used_before") is not None)
+
+
+def _used(client, sid):
+    """The spool's used weight before a use is sent, or None when Spoolman doesn't say (no Try again then)."""
+    try:
+        return client.used_weight(sid)
+    except (sm.SpoolmanError, OSError, ValueError, AttributeError):
+        return None
 
 
 def _with_id(entry):
@@ -671,14 +739,16 @@ class UsageMixin:
                 self.ledger.retry_later(job)   # nothing sent for this slot; try again once the file can be saved
                 self._job_notice(job, tr("Spoolman usage for %s waits: %s.") % (job.path, self.ledger.save_error))
                 return
+            before = _used(client, sid)   # the mark a Try again compares with (cmd_usage_retry)
             try:
                 client.use_weight(sid, grams)
             except (sm.SpoolmanError, OSError, ValueError) as e:
                 self.log("kobracontrol: Spoolman use of spool %d for %s failed: %r" % (sid, job.path, e))
                 why = sm.user_reason(e)
-                self.ledger.end_use(job, slot, False, why)
-                self._job_notice(job, tr("Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman "
-                             "before adding it by hand; kobracontrol won't repeat it.") % (round(grams, 2), slot + 1, why))
+                self.ledger.end_use(job, slot, False, why, before, getattr(e, "maybe_applied", True))
+                self._job_notice(job, tr("Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again "
+                             "by itself: use Try again under Filament use, which checks Spoolman first, or check the "
+                             "spool in Spoolman.") % (round(grams, 2), slot + 1, why))
                 if job.per_slot:
                     self.ledger.retry_later(job)
                 return
@@ -704,11 +774,67 @@ class UsageMixin:
         """What the page shows about filament use: unconfirmed entries (with identity), the last acknowledged
         ones, and notices about the ledger file (set aside, unreadable entries, can't be saved)."""
         return {"pending": [{"file": j.path, "printer": j.host, "grams": j.per_slot} for j in self.ledger.pending()],
-                "unconfirmed": list(self.ledger.unconfirmed), "acknowledged": list(self.ledger.acknowledged[-5:]),
+                "unconfirmed": [{**u, "retry": retryable(u)} for u in self.ledger.unconfirmed],
+                "acknowledged": list(self.ledger.acknowledged[-5:]),
                 "acknowledged_total": len(self.ledger.acknowledged),
                 "save_error": self.ledger.save_error, "restore_notice": self.ledger.restore_notice}
 
+    def cmd_usage_retry(self, id):
+        """Try again for one failed booking. Never twice in Spoolman: one Try again at a time across OrcaSlicer windows
+        (a lock file), on the entry as the ledger file holds it now, and the spool's used weight is read first. With a
+        mark (the used weight read before the earlier call), a rise of the booking's grams since means that call
+        landed: nothing is sent; no rise, it is sent; any other change (another use, a weigh-in) is left to the user.
+        The new mark is saved before the new call, so a lost answer is checked the same way next time. ValueError
+        says why nothing was booked."""
+        with self._one_at_a_time():
+            return self._retry(str(id))
+
+    @contextlib.contextmanager
+    def _one_at_a_time(self):
+        """Try again and "I checked it" on the ledger's entries: one at a time across OrcaSlicer windows."""
+        store = self.ledger.store
+        try:
+            with filelock.locked(store.path + ".retry", wait=RETRY_WAIT) if store else contextlib.nullcontext():
+                yield
+        except filelock.Busy:
+            raise ValueError(tr(BUSY)) from None
+
+    def _retry(self, entry_id):
+        if not self.ledger.sync():
+            raise ValueError(self.ledger.save_error)
+        entry = next((u for u in self.ledger.unconfirmed if u.get("id") == entry_id), None)
+        if entry is None:
+            raise ValueError(tr(GONE))
+        if not retryable(entry):
+            raise ValueError(tr(NO_RETRY))
+        sid, grams = int(entry["spool"]), round(float(entry["grams"]), 2)
+        try:
+            client = self.spoolman_factory(entry["spoolman"])
+            now = client.used_weight(sid)
+        except (sm.SpoolmanError, OSError, ValueError) as e:
+            raise ValueError(tr(NOT_SENT) % sm.user_reason(e)) from None
+        rise = now - entry["used_before"]
+        if abs(rise - grams) <= LANDED:
+            return self._settled(entry, found=True)
+        if abs(rise) > LANDED:
+            raise ValueError(tr(CHANGED))
+        self.ledger.replace(entry_id, used_before=now, maybe_applied=True)   # the mark first, then the call
+        try:
+            client.use_weight(sid, grams)
+        except (sm.SpoolmanError, OSError, ValueError) as e:
+            maybe = getattr(e, "maybe_applied", True)
+            self.ledger.replace(entry_id, error=sm.user_reason(e), maybe_applied=maybe)
+            raise ValueError(tr(STILL_UNSURE if maybe else NOT_SENT) % sm.user_reason(e)) from None
+        return self._settled(entry, retried_at=time.time())
+
+    def _settled(self, entry, **note):
+        self.ledger.settle(entry["id"], **note)
+        return self.cmd_usage()
+
     def cmd_usage_ack(self, id):
-        """Mark one unconfirmed use as checked by the user. Local and audited; never a Spoolman call."""
-        self.ledger.acknowledge(str(id))
+        """Mark one unconfirmed use as checked by the user. Local and audited; never a Spoolman call. Not while another
+        window's Try again of it runs (it might send what the user just checked)."""
+        with self._one_at_a_time():
+            self.ledger.sync()
+            self.ledger.acknowledge(str(id))
         return self.cmd_usage()
