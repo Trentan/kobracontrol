@@ -1388,8 +1388,22 @@ class SyncCloud(PluginCase):
         self.assertEqual(made, [os.path.join(self.storage, cloud.TOKEN_FILE)])
         self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
         self.assertTrue(self.logged("network access to %s" % cloud.MQTT_HOST))
-        plugin.sync_cloud(svc, ask=True)   # already signed in: not asked again
+        plugin.sync_cloud(svc, ask=True)   # the account is kept; the hosts are asked about again
         self.assertEqual(len(made), 1)
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()] * 2)
+
+    def test_account_made_without_asking_is_asked_about_when_turned_on(self):
+        """Gemini review r1: the start wizard's cloud step ran sync_cloud(service(), ask=True); service() made the
+        account first (without asking), so the ask was skipped and the sign-in failed with OrcaSlicer's refusal."""
+        plugin.get_store().update({"cloud_enabled": True})
+        asked = []
+        self.patch(cloud, "Account", lambda path, log: "account")
+        self.patch(plugin.sys, "audit", lambda event, *args: asked.append(args[0]) if event == "urllib.Request" else None)
+        svc = types.SimpleNamespace(cloud=None)
+        plugin.sync_cloud(svc)   # service(): made, not asked
+        self.assertEqual(asked, [])
+        plugin.sync_cloud(svc, ask=True)
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
 
     def test_at_load_nothing_is_looked_up(self):
         plugin.get_store().update({"cloud_enabled": True})
@@ -1643,6 +1657,18 @@ class PageBrowser(PageCase):
                          browser=True)
         self.assertEqual(self.replies(2), [{"type": "reply", "id": 2, "result": {"saved": True}}])
         self.assertEqual(plugin.get_store().effective()["printer_name"], "Küche")
+
+    def test_cloud_turned_on_only_in_the_tab(self):
+        """Gemini review r1: the Device tab turned Anycubic Cloud on from a bridge thread, where OrcaSlicer can't ask about
+        its hosts, and every cloud call failed with the refusal. Turning it off there still works."""
+        self.patch(plugin, "sync_cloud", lambda svc, ask=False: None)
+        self.page.handle({"type": "save_settings", "id": 1, "settings": {"cloud_enabled": True}}, browser=True)
+        self.assertEqual(self.replies(1), [{"type": "reply", "id": 1, "error": TAB_ONLY}])
+        self.assertFalse(plugin.get_store().effective()["cloud_enabled"])
+        plugin.get_store().update({"cloud_enabled": True})
+        self.page.handle({"type": "save_settings", "id": 2, "settings": {"cloud_enabled": False}}, browser=True)
+        self.assertEqual(self.replies(2), [{"type": "reply", "id": 2, "result": {"saved": True}}])
+        self.assertFalse(plugin.get_store().effective()["cloud_enabled"])
 
     def test_a_printer_picked_moves_the_agents_through_the_ui_thread(self):
         called = []

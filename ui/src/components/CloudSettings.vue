@@ -10,6 +10,7 @@ import { config, form } from '../app/settings';
 import { activeId, current, printers as saved, reloadPrinters, savePrinters, usePrinter } from '../app/printers';
 import { addPrinter } from '../core/printers';
 import { fmt, t } from '../core/i18n';
+import { deviceTab } from '../core/host';
 
 // Anycubic Cloud (src/kobracontrol/cloud.py): off by default. The switch is saved like every other setting; the
 // account (sign-in, printers) is only asked for once the plugin has it on. Sign-in needs no other slicer: the plugin
@@ -103,7 +104,9 @@ function add(p: CloudPrinter): void {
       <p class="oui-meta">{{ t('cloud.moreText') }}</p>
     </OuiDisclosure>
     <OuiFormRow :label="t('cloud.enable')" for="c-cloud" :hint="t('cloud.enableHint')">
-      <ToggleSwitch v-model="form.cloud" input-id="c-cloud" data-test="cloud-enable" />
+      <!-- the Device tab may turn it off, never on: OrcaSlicer asks about Anycubic's hosts in the Kobra Control tab -->
+      <ToggleSwitch v-model="form.cloud" input-id="c-cloud" :disabled="deviceTab && !config?.settings.cloud_enabled"
+                    :title="deviceTab && !config?.settings.cloud_enabled ? t('devicetab.tabOnly') : undefined" data-test="cloud-enable" />
     </OuiFormRow>
 
     <template v-if="on">

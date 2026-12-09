@@ -1515,11 +1515,12 @@ def sync_cloud(svc, ask=False):
         return
     if svc.cloud is None:
         svc.cloud = cloud.Account(os.path.join(folder, cloud.TOKEN_FILE), log)
-        for host in cloud_hosts() if ask else ():
-            try:
-                sys.audit("urllib.Request", "https://" + host, None, {}, "GET")
-            except PermissionError as e:   # refused; the first request says so again
-                log("network access to %s: %s" % (host, e))
+    # Asked whenever the user turns it on, also when service() made the account a moment before without asking
+    for host in cloud_hosts() if ask else ():
+        try:
+            sys.audit("urllib.Request", "https://" + host, None, {}, "GET")
+        except PermissionError as e:   # refused; the first request says so again
+            log("network access to %s: %s" % (host, e))
 
 
 def _target(hints=None):
@@ -2012,12 +2013,14 @@ class KobraControlPage(orca.pages.PagesPluginCapabilityBase):
                 before = get_store(self).effective()
                 if browser and any(k in changes and changes[k] != before[k] for k in BROWSER_LOCKED):
                     raise TabOnly()
+                if browser and changes.get("cloud_enabled") and not before["cloud_enabled"]:   # OrcaSlicer asks about
+                    raise TabOnly()   # Anycubic's hosts on its UI thread, which only the tab's messages run on
                 after = get_store(self).update(changes)
                 set_raw_reports(svc, after["raw_reports"])
                 renames = settings.renames(before, after)
                 if not browser:
                     sync_bridge(lambda: self._post(self._config_message()))
-                sync_cloud(svc, ask=bool(changes.get("cloud_enabled")) and not browser)
+                sync_cloud(svc, ask=bool(changes.get("cloud_enabled")) and not before["cloud_enabled"] and not browser)
                 target = _target(_last_hints if browser else None)
                 # Settings > Printers, a printer select, or the address of the saved printer in use
                 picked = bool({"active_printer", "printers"} & set(changes)) or (
