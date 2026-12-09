@@ -37,9 +37,12 @@ class Spoolman(test_usage.FakeSpoolman):
         test_usage.FakeSpoolman.uses.append((sid, grams))
 
 
-class Retry(test_usage.LedgerCase):
+class RetryCase(test_usage.LedgerCase):
     def setUp(self):
         super().setUp()
+        settle = mock.patch.object(usage, "SETTLE", 0.0)   # SettleWait tests the wait itself
+        settle.start()
+        self.addCleanup(settle.stop)
         Spoolman.used, Spoolman.landed, Spoolman.refuse, Spoolman.down = {7: 100.0, 9: 50.0}, set(), set(), False
 
     def start(self, **kw):
@@ -65,6 +68,8 @@ class Retry(test_usage.LedgerCase):
         [entry] = host.cmd_usage()["unconfirmed"]
         return host, entry
 
+
+class Retry(RetryCase):
     def test_a_timeout_that_landed_is_found_not_booked_again(self):
         host, entry = self.failed(landed=True)
         self.assertTrue(entry["retry"])
@@ -218,6 +223,30 @@ class Guard(Retry):
                 with self.assertRaises(ValueError):
                     self.start().cmd_usage_retry(entry["id"])
         self.assertEqual(Spoolman.used[7], 100.0)
+
+
+class SettleWait(RetryCase):
+    def test_a_call_that_may_land_is_not_sent_again_too_soon(self):
+        """Review r1 (GPT): a timed-out booking may still be applied by Spoolman after the answer was lost. Try again
+        pressed right away saw no rise, sent it again, and then both landed. The resend waits SETTLE s."""
+        host, entry = self.failed()
+        with mock.patch.object(usage, "SETTLE", 120.0):
+            with self.assertRaises(ValueError) as caught:
+                host.cmd_usage_retry(entry["id"])
+            self.assertIn("Wait two minutes", str(caught.exception))
+            self.assertEqual(self.uses7(), [], "nothing sent")
+            later = usage.time.time() + 121
+            with mock.patch.object(usage.time, "time", lambda: later):
+                host.cmd_usage_retry(entry["id"])
+        self.assertEqual(self.uses7(), [(7, 2.0)])
+
+    def test_a_call_that_landed_late_is_found_without_waiting(self):
+        host, entry = self.failed()
+        Spoolman.used[7] += 2.0   # the lost request applied after all
+        with mock.patch.object(usage, "SETTLE", 120.0):
+            result = host.cmd_usage_retry(entry["id"])
+        self.assertTrue(result["acknowledged"][-1]["found"])
+        self.assertEqual(self.uses7(), [])
 
 
 class MaybeApplied(unittest.TestCase):

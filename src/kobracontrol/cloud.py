@@ -95,6 +95,7 @@ INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in els
 RENEW_LIMIT, RENEW_WINDOW = 3, 3600.0
 # The REST errors that end a cloud printer's MQTT session: the cloud refused the session for good, or the printer is
 # offline or gone. A timeout, a 5xx page or any other refusal keeps it; the next poll reads again.
+UPLOAD_TTL = 900.0   # s an upload is what a print of its name starts (jobs.PENDING_TTL is shorter)
 ENDS_SESSION = {INVALID_TOKEN, "signed_out", "offline", "gone"}
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
@@ -472,6 +473,7 @@ class Account:
         self._renewals = ()   # clock() of each automatic renewal tried in the last RENEW_WINDOW
         self._lock, self._order = threading.Lock(), threading.Lock()
         self._renewing = threading.Lock()   # one renewal at a time: the threads hit by the same rotation share it
+        self._gen = 0   # a sign-in or sign-out: a renewal begun before it changes nothing
         self._data = self.store.load()
         self._expired = False
         self.login_state = uuid.uuid4().hex   # the browser sign-in's state: only its address is taken
@@ -511,7 +513,10 @@ class Account:
         account sign-in, GET /v3/public/getoauthToken), or an account sign-in itself (RS256 JWT, also from Slicer
         Next's logs). That one is exchanged for a workbench token (POST /v3/public/loginWithAccessToken) and both are
         kept. -> the account's e-mail address. The user's sign-in: automatic renewals start over."""
-        email = self._exchange(extract_token(text) or self._from_code(text))
+        with self._lock:
+            self._gen += 1
+            gen = self._gen
+        email = self._exchange(extract_token(text) or self._from_code(text), gen)
         self._renewals = ()
         self.login_state = uuid.uuid4().hex   # that address is used up
         return email
@@ -543,7 +548,7 @@ class Account:
             raise CloudError(tr("Anycubic accepted the sign-in but returned no account token"))
         return token
 
-    def _exchange(self, access_token):
+    def _exchange(self, access_token, gen):
         token = extract_token(access_token)
         if not token:
             raise CloudError(tr("that is not an Anycubic sign-in token (it starts with eyJ and has two dots)"))
@@ -555,6 +560,8 @@ class Account:
             raise CloudError(tr("Anycubic Cloud accepted the sign-in but returned no session"))
         email = _obj(data.get("user")).get("user_email") or jwt_claims(token).get("email") or ""
         with self._lock:
+            if gen != self._gen:   # signed out or in again while this was on its way: that wins
+                raise CloudError(tr(NOT_SIGNED_IN), code="signed_out")
             self._data = {"access_token": token, "token": data["token"], "email": str(email), "pc_id": pc_id}
             self.store.save(self._data)
             self._expired = False
@@ -562,6 +569,7 @@ class Account:
 
     def sign_out(self):
         with self._lock:
+            self._gen += 1
             self._data = {}
             self.store.clear()
             self._expired = False
@@ -569,7 +577,8 @@ class Account:
     def renew(self):
         """The broker refused the workbench token (a later sign-in elsewhere rotates it): make a new one from the
         stored sign-in. False when there is none or it is refused too."""
-        access = self._data.get("access_token")
+        with self._lock:
+            access, gen = self._data.get("access_token"), self._gen
         if not access:
             return False
         now = self.clock()
@@ -582,10 +591,10 @@ class Account:
             return False
         self._renewals = recent + (now,)
         try:
-            self._exchange(access)
+            self._exchange(access, gen)
             return True
         except kobra.KobraError as e:
-            if getattr(e, "code", None) in ("unreachable", "denied"):   # never reached Anycubic: rotated nothing
+            if getattr(e, "code", None) in ("unreachable", "denied", "signed_out"):   # rotated nothing of this sign-in
                 self._renewals = recent
             self.log("kobracontrol: Anycubic Cloud sign-in not renewed (%s)" % e)
             return False
@@ -610,9 +619,13 @@ class Account:
         with self._renewing:
             if self._data.get("token") and self._data.get("token") != refused:
                 return True
+            gen = self._gen
             if self.renew():
                 return True
-            self._expired = True
+            with self._lock:
+                if gen != self._gen:   # a sign-in or sign-out came meanwhile: its session (if any) is the one to use
+                    return bool(self._data.get("token"))
+                self._expired = True
             return False
 
     def _call(self, method, path, body, signed_in, timeout):
@@ -864,9 +877,11 @@ class CloudPrinter:
 
     def __init__(self, conn, inner):
         # filename -> cloud file id, kept by the connection: a reconnect makes a new CloudPrinter between an upload and
-        # its print
-        files = getattr(conn, "cloud_files", None)
+        # its print. _uploads: the files sent in this session (temporary, not in the storage list), apart from the
+        # listed ones, so a listing never swaps an older file of the same name in for the one just sent.
+        files, uploads = getattr(conn, "cloud_files", None), getattr(conn, "cloud_uploads", None)
         self.conn, self.inner, self._files = conn, inner, files if isinstance(files, dict) else {}
+        self._uploads = uploads if isinstance(uploads, dict) else {}
         self._app_topic = False
 
     connected = property(lambda self: self.inner.connected)
@@ -883,8 +898,22 @@ class CloudPrinter:
         self.conn.poll_now()
 
     def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None):
-        self._files[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
+        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled), time.monotonic())
         return {"state": "done", "code": 200}
+
+    def _upload(self, filename):
+        """The id of `filename` sent in this session and not printed yet, None when there is none or it is older than
+        UPLOAD_TTL (a pending print waits less; a file stored since under that name is the newer one then)."""
+        file_id, at = self._uploads.get(filename) or (None, 0.0)
+        if file_id and time.monotonic() - at > UPLOAD_TTL:
+            self._uploads.pop(filename, None)
+            return None
+        return file_id
+
+    def uploaded(self, filename):
+        """Sent to the cloud in this session and not printed yet: what a pending print starts (temporary uploads are
+        not in the storage list, so the bridge can't check it there)."""
+        return self._upload(filename) is not None
 
     # The Files tab over the cloud: the account's cloud storage ("cloud"), the printer's own ("printer") and its USB
     # stick ("usb"). Those two are REST orders whose answer comes on the account's MQTT; nothing is published there.
@@ -905,9 +934,13 @@ class CloudPrinter:
     def list_files(self, timeout=15, place="cloud"):
         if place in PLACES:
             return self._printer_list(place)
-        listing = self.conn.account.files()
-        self._files.update({f["filename"]: f["id"] for f in reversed(listing)})   # a name used twice: the newest file
-        return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in listing]
+        newest = {}
+        for f in self.conn.account.files():   # newest first; a name used twice is the newest file only, the one
+            newest.setdefault(f["filename"], f)   # Print and Delete act on (the page tells rows apart by name)
+        self._files.update({name: f["id"] for name, f in newest.items()})   # never empty meanwhile (a print may read it)
+        for name in set(self._files) - set(newest):
+            self._files.pop(name, None)
+        return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in newest.values()]
 
     def file_details(self, filename, timeout=8):
         return {}   # no slicing details or thumbnail over the cloud: the print uses the loaded slots in order
@@ -932,10 +965,14 @@ class CloudPrinter:
                                           local_print_data(payload.get("filename"), PLACES[place][3]))
             self.conn.poll_now()
             return {"state": "done", "code": 200, "action": "start"}
-        file_id = self._files.get(payload.get("filename"))
+        name = payload.get("filename")
+        upload = self._upload(name)
+        file_id = upload or self._files.get(name)   # the file just sent wins over a listed namesake
         if not file_id:
-            raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % payload.get("filename"))
+            raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % name)
         self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))
+        if upload:
+            self._uploads.pop(name, None)
         self.conn.poll_now()
         return {"state": "done", "code": 200, "action": "start"}
 
@@ -1052,7 +1089,7 @@ class CloudConnection(connection.Connection):
     def __init__(self, host, account, log=print, tls=tls_context, mqtt_host=MQTT_HOST, mqtt_port=MQTT_PORT):
         super().__init__(host, tls, log, mqtt_port=mqtt_port, fetch=None)
         self.account, self.printer_id, self.mqtt_host = account, printer_id(host), mqtt_host
-        self.cloud_files = {}   # CloudPrinter._files, across reconnects
+        self.cloud_files, self.cloud_uploads = {}, {}   # CloudPrinter._files and _uploads, across reconnects
         self._rest_at = 0.0
         self.camera_report = None   # the printer's last video/report, for the page's cloud camera (cloud_camera.py)
         # Rinkhals' Moonraker at the printer's LAN address (rinkhals.MoonrakerPrinter) while it answers: CloudPrinter
@@ -1183,8 +1220,9 @@ class CloudConnection(connection.Connection):
         except kobra.KobraError as e:
             self.log("kobracontrol: %s: Anycubic Cloud status not read (%s)" % (self.host, e))
             if getattr(e, "code", None) in ENDS_SESSION and self.printer and not initial:
-                self.error = str(e)
+                self._fail(str(e), False)   # shown as not connected now: closing the session tells nobody
                 self.printer.close()   # offline or gone: the loop reconnects with its backoff
+                self._wake.set()
             return
         self.state.apply("info/report", info_report(entry, project))
         try:   # the ACE: the account's MQTT carries no multiColorBox report unless something asks the printer for one

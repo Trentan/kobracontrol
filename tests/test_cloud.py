@@ -21,6 +21,7 @@ sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "t
 
 import cloud  # noqa: E402
 import kobra  # noqa: E402
+import jobs  # noqa: E402
 import service  # noqa: E402
 import settings  # noqa: E402
 from fake_kobra import FakeKobra  # noqa: E402
@@ -223,6 +224,32 @@ class AccountTests(unittest.TestCase):
             t.join(5)
         self.assertEqual(out, [1] * 5)
         self.assertEqual(self.api.paths().count("/v3/public/loginWithAccessToken"), logins + 1, "one renewal for all")
+
+    def test_a_renewal_on_its_way_never_undoes_a_sign_out(self):
+        """Review r1 (Gemini, GPT): Sign out while an automatic renewal waited for Anycubic's answer; the answer then
+        put the old session back in memory and in cloud.json."""
+        def renewed(body):
+            self.account.sign_out()   # the user, while the renewal is on its way
+            return {"code": 1, "data": {"token": "NEW-WORKBENCH", "user": {}}}
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "expired"}
+        self.api.answers["/v3/public/loginWithAccessToken"] = renewed
+        with self.assertRaises(cloud.CloudError):
+            self.account.printers()
+        self.assertFalse(self.account.signed_in)
+        self.assertFalse(self.account.expired)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "cloud.json")))
+
+    def test_a_sign_in_during_a_renewal_is_the_session_the_call_goes_on_with(self):
+        def renewed(body):
+            if body["access_token"] == ACCESS and not hasattr(renewed, "done"):
+                renewed.done = True
+                self.api.answers["/work/printer/getPrinters"] = lambda b: {"code": 1, "data": self.api.printers}
+                self.account.sign_in(ACCESS)   # the user signs in again meanwhile (this inner exchange commits)
+            return {"code": 1, "data": {"token": "NEW-WORKBENCH", "user": {}}}
+        self.api.answers["/work/printer/getPrinters"] = {"code": 10001, "msg": "expired"}
+        self.api.answers["/v3/public/loginWithAccessToken"] = renewed
+        self.assertEqual(len(self.account.printers()), 1)   # retried with the new sign-in, no "session ended"
+        self.assertFalse(self.account.expired)
 
     def test_renewals_stop_when_another_app_keeps_taking_the_session(self):
         # Anycubic Slicer Next or the phone app signed in to the same account: each sign-in rotates the other's session.
@@ -798,6 +825,58 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
         self.assertTrue(self.orders[-1]["ams_info"]["use_ams"] and self.orders[-1]["ams_info"]["ams_box_mapping"])
 
+    def upload_plate(self):
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1}
+        path = os.path.join(self.dir, "plate.gcode")
+        with open(path, "wb") as f:
+            f.write(b"G28\n")
+        self.conn.printer.upload("plate.gcode", path, "cloud", size=4)
+
+    def test_a_listing_never_swaps_an_older_namesake_in_for_the_upload(self):
+        """Review r1 (Gemini, GPT): listing the cloud storage between an upload and its print replaced the upload's id
+        with an older file of the same name, which was printed instead."""
+        self.upload_plate()
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
+        self.assertEqual([f["name"] for f in self.run_cmd("files")["result"]["files"]], ["plate.gcode"])
+        self.assertEqual(self.run_cmd("file_print", name="plate.gcode")["result"], {"started": "plate.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 101639520)
+        self.assertFalse(self.conn.printer.uploaded("plate.gcode"))   # printed: the listing's file from now on
+        self.run_cmd("file_print", name="plate.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+
+    def test_the_bridge_starts_a_temporary_upload_the_list_does_not_show(self):
+        """Review r1 (Gemini): Upload and Print over the cloud checked the pending file against the storage list, which
+        leaves out temporary uploads, so Start always refused."""
+        self.upload_plate()
+        self.svc.bridge_pending = {"cloud:52074": {"id": "p1", "name": "plate.gcode", "size": 4, "host": "cloud:52074",
+                                                   "task": {k: False for k in jobs.PRINT_OPTIONS}, "at": time.time()}}
+        self.assertEqual(self.run_cmd("bridge_start", id="p1")["result"], {"started": "plate.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 101639520)
+        self.assertNotIn("/work/index/files", [c["path"] for c in self.api.calls])
+        self.assertEqual(self.svc.bridge_pending, {})
+
+    def test_an_upload_never_printed_stops_counting_after_a_while(self):
+        """Code review: an upload whose pending print was cancelled stayed what every later print of that name started."""
+        self.upload_plate()
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
+        later = time.monotonic() + cloud.UPLOAD_TTL + 1
+        with mock.patch.object(cloud.time, "monotonic", lambda: later):
+            self.assertFalse(self.conn.printer.uploaded("plate.gcode"))
+        self.run_cmd("file_print", name="plate.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+
+    def test_a_name_used_twice_lists_and_targets_the_newest(self):
+        """Review r1 (GPT): two stored files with one name were two rows, and both rows printed or deleted the newest."""
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1}
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [
+            {"id": 11, "old_filename": "a.gcode", "size": 4, "time": 5}, {"id": 12, "old_filename": "a.gcode", "size": 6, "time": 9}]}
+        rows = self.run_cmd("files")["result"]["files"]
+        self.assertEqual([(r["name"], r["size"]) for r in rows], [("a.gcode", 6)])
+        self.run_cmd("file_print", name="a.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 12)
+
     def test_pause_is_an_order_after_a_fresh_look(self):
         orders = []
         self.api.send_order = lambda b: orders.append(b) or {"code": 1}
@@ -844,6 +923,14 @@ class CloudConnectionTests(unittest.TestCase):
         self.svc.stop_cloud()   # plugin.sync_cloud when Settings turn Anycubic Cloud off
         self.assertNotIn("cloud:52074", self.svc.connections)
         wait(lambda: again._stop.is_set() and not again.connected)
+
+    def test_a_session_the_poll_ends_shows_as_not_connected_at_once(self):
+        """Review r1 (Gemini): a poll that found the printer offline closed the session without telling anyone, so the
+        page showed it connected, with its controls on, for the whole reconnect backoff."""
+        self.api.printers[0]["device_status"] = 2
+        self.conn.poll_now()
+        self.assertFalse(self.conn.view()["connected"])
+        self.assertIn("offline on Anycubic Cloud", self.conn.error)
 
     def test_offline_printer_is_an_error(self):
         self.api.printers[0]["device_status"] = 2

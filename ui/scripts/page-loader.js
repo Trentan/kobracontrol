@@ -91,7 +91,10 @@ try {
   const packed = Uint8Array.from(atob(document.getElementById('kobra-js').textContent.trim()), c => c.charCodeAt(0));
   const script = document.createElement('script');
   script.type = 'module';
-  script.nonce = document.querySelector('script[type="module"][nonce]')?.nonce ?? '';
+  // Safari before 15.4 has no .nonce property: the attribute is what its CSP reads (review r1)
+  const own = document.querySelector('script[type="module"][nonce]');
+  const nonce = own?.nonce || own?.getAttribute('nonce') || '';
+  if (nonce) script.setAttribute('nonce', nonce);
   script.textContent = new TextDecoder().decode(inflate(packed));
   document.head.append(script);
 } catch (e) {

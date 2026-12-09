@@ -445,7 +445,9 @@ class Text(unittest.TestCase):
     def test_every_language_has_every_text(self):
         for lang, words in projectsync.TEXT.items():
             self.assertEqual(set(words), set(projectsync.TEXT["en"]), lang)
-            self.assertIn("{value}", words["add_slots"])
+            forms = words["add_slots"]   # plural forms since ui-foundation 5.25.0 (Chinese has one)
+            for form in forms.values() if isinstance(forms, dict) else (forms,):
+                self.assertIn("{value}", form, lang)
 
     def test_preset_label(self):
         self.assertEqual(projectsync.preset_label("Spooler/_local/spooler/PLA Red @Snapmaker U1"), "PLA Red")
@@ -459,7 +461,7 @@ class Text(unittest.TestCase):
         self.assertEqual(projectsync.summary([], []), {"severity": "ok", "text": projectsync.TEXT["en"]["same"]})
         warn = projectsync.summary([[1, "A"]], [["add_slots", 2], ["add_slots", 2], ["colour_by_hand", None]])
         self.assertEqual(warn["severity"], "warn")
-        self.assertEqual(warn["text"].count("Add 2 filament slot(s)"), 1)
+        self.assertEqual(warn["text"].count("Add 2 filament slots"), 1)
         err = projectsync.summary([[1, "A"]], [["slot_failed", 3], ["slot_failed", 1], ["slot_failed", 3]], "de")
         self.assertEqual(err["severity"], "error")
         self.assertTrue(err["text"].endswith("Nicht geändert: Filament 3, 1."))
@@ -1386,8 +1388,22 @@ class SyncCloud(PluginCase):
         self.assertEqual(made, [os.path.join(self.storage, cloud.TOKEN_FILE)])
         self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
         self.assertTrue(self.logged("network access to %s" % cloud.MQTT_HOST))
-        plugin.sync_cloud(svc, ask=True)   # already signed in: not asked again
+        plugin.sync_cloud(svc, ask=True)   # the account is kept; the hosts are asked about again
         self.assertEqual(len(made), 1)
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()] * 2)
+
+    def test_account_made_without_asking_is_asked_about_when_turned_on(self):
+        """Gemini review r1: the start wizard's cloud step ran sync_cloud(service(), ask=True); service() made the
+        account first (without asking), so the ask was skipped and the sign-in failed with OrcaSlicer's refusal."""
+        plugin.get_store().update({"cloud_enabled": True})
+        asked = []
+        self.patch(cloud, "Account", lambda path, log: "account")
+        self.patch(plugin.sys, "audit", lambda event, *args: asked.append(args[0]) if event == "urllib.Request" else None)
+        svc = types.SimpleNamespace(cloud=None)
+        plugin.sync_cloud(svc)   # service(): made, not asked
+        self.assertEqual(asked, [])
+        plugin.sync_cloud(svc, ask=True)
+        self.assertEqual(asked, ["https://" + h for h in plugin.cloud_hosts()])
 
     def test_at_load_nothing_is_looked_up(self):
         plugin.get_store().update({"cloud_enabled": True})
@@ -1641,6 +1657,18 @@ class PageBrowser(PageCase):
                          browser=True)
         self.assertEqual(self.replies(2), [{"type": "reply", "id": 2, "result": {"saved": True}}])
         self.assertEqual(plugin.get_store().effective()["printer_name"], "Küche")
+
+    def test_cloud_turned_on_only_in_the_tab(self):
+        """Gemini review r1: the Device tab turned Anycubic Cloud on from a bridge thread, where OrcaSlicer can't ask about
+        its hosts, and every cloud call failed with the refusal. Turning it off there still works."""
+        self.patch(plugin, "sync_cloud", lambda svc, ask=False: None)
+        self.page.handle({"type": "save_settings", "id": 1, "settings": {"cloud_enabled": True}}, browser=True)
+        self.assertEqual(self.replies(1), [{"type": "reply", "id": 1, "error": TAB_ONLY}])
+        self.assertFalse(plugin.get_store().effective()["cloud_enabled"])
+        plugin.get_store().update({"cloud_enabled": True})
+        self.page.handle({"type": "save_settings", "id": 2, "settings": {"cloud_enabled": False}}, browser=True)
+        self.assertEqual(self.replies(2), [{"type": "reply", "id": 2, "result": {"saved": True}}])
+        self.assertFalse(plugin.get_store().effective()["cloud_enabled"])
 
     def test_a_printer_picked_moves_the_agents_through_the_ui_thread(self):
         called = []

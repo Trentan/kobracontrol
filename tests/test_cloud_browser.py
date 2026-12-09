@@ -237,6 +237,24 @@ class ServiceAndGuide(unittest.TestCase):
             service.open_url(self.svc.cloud.login_url())
         shell.assert_called_once_with(self.svc.cloud.login_url())
 
+    def test_the_pages_outside_links_open_in_the_system_browser(self):
+        """Review r1 (Gemini, GPT): Requirements and the Spooler suggestion linked straight to their sites, which
+        OrcaSlicer 2.5.3 loads inside the plugin's tab. The plugin opens its own fixed list of them, nothing else."""
+        for url in sorted(service.LINKS):
+            self.assertEqual(self.svc.cmd_open_link(url=url), {"opened": True, "url": url})
+        self.assertEqual(self.opened, sorted(service.LINKS))
+        for url in ("https://evil.example/", "https://ffmpeg.org/download.html ", None, ["https://ffmpeg.org/download.html"]):
+            self.assertEqual(self.svc.cmd_open_link(url=url), {"opened": False, "url": ""})
+        self.assertEqual(len(self.opened), len(service.LINKS))
+        self.svc.open_url = mock.Mock(side_effect=OSError("no xdg-open"))
+        self.assertEqual(self.svc.cmd_open_link(url="https://ffmpeg.org/download.html"),
+                         {"opened": False, "url": "https://ffmpeg.org/download.html"})
+        with mock.patch.object(service, "_shell_open") as shell:
+            service.open_url("https://github.com/Donkie/Spoolman")
+            with self.assertRaises(ValueError):
+                service.open_url(["https://github.com/Donkie/Spoolman"])
+        shell.assert_called_once_with("https://github.com/Donkie/Spoolman")
+
     def test_state_while_off_has_no_sign_in_page(self):
         self.svc.cloud = None
         self.assertEqual(self.svc.cmd_cloud_state()["login_url"], "")
