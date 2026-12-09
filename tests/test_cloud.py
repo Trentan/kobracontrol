@@ -21,6 +21,7 @@ sys.path[:0] = [os.path.join(ROOT, "src", "kobracontrol"), os.path.join(ROOT, "t
 
 import cloud  # noqa: E402
 import kobra  # noqa: E402
+import jobs  # noqa: E402
 import service  # noqa: E402
 import settings  # noqa: E402
 from fake_kobra import FakeKobra  # noqa: E402
@@ -797,6 +798,48 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertEqual(self.run_cmd("file_print", name="cover.gcode")["result"], {"started": "cover.gcode"})
         self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
         self.assertTrue(self.orders[-1]["ams_info"]["use_ams"] and self.orders[-1]["ams_info"]["ams_box_mapping"])
+
+    def upload_plate(self):
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1}
+        path = os.path.join(self.dir, "plate.gcode")
+        with open(path, "wb") as f:
+            f.write(b"G28\n")
+        self.conn.printer.upload("plate.gcode", path, "cloud", size=4)
+
+    def test_a_listing_never_swaps_an_older_namesake_in_for_the_upload(self):
+        """Review r1 (Gemini, GPT): listing the cloud storage between an upload and its print replaced the upload's id
+        with an older file of the same name, which was printed instead."""
+        self.upload_plate()
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
+        self.assertEqual([f["name"] for f in self.run_cmd("files")["result"]["files"]], ["plate.gcode"])
+        self.assertEqual(self.run_cmd("file_print", name="plate.gcode")["result"], {"started": "plate.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 101639520)
+        self.assertFalse(self.conn.printer.uploaded("plate.gcode"))   # printed: the listing's file from now on
+        self.run_cmd("file_print", name="plate.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+
+    def test_the_bridge_starts_a_temporary_upload_the_list_does_not_show(self):
+        """Review r1 (Gemini): Upload and Print over the cloud checked the pending file against the storage list, which
+        leaves out temporary uploads, so Start always refused."""
+        self.upload_plate()
+        self.svc.bridge_pending = {"cloud:52074": {"id": "p1", "name": "plate.gcode", "size": 4, "host": "cloud:52074",
+                                                   "task": {k: False for k in jobs.PRINT_OPTIONS}, "at": time.time()}}
+        self.assertEqual(self.run_cmd("bridge_start", id="p1")["result"], {"started": "plate.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 101639520)
+        self.assertNotIn("/work/index/files", [c["path"] for c in self.api.calls])
+        self.assertEqual(self.svc.bridge_pending, {})
+
+    def test_a_name_used_twice_lists_and_targets_the_newest(self):
+        """Review r1 (GPT): two stored files with one name were two rows, and both rows printed or deleted the newest."""
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1}
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [
+            {"id": 11, "old_filename": "a.gcode", "size": 4, "time": 5}, {"id": 12, "old_filename": "a.gcode", "size": 6, "time": 9}]}
+        rows = self.run_cmd("files")["result"]["files"]
+        self.assertEqual([(r["name"], r["size"]) for r in rows], [("a.gcode", 6)])
+        self.run_cmd("file_print", name="a.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 12)
 
     def test_pause_is_an_order_after_a_fresh_look(self):
         orders = []

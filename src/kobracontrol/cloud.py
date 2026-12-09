@@ -864,9 +864,11 @@ class CloudPrinter:
 
     def __init__(self, conn, inner):
         # filename -> cloud file id, kept by the connection: a reconnect makes a new CloudPrinter between an upload and
-        # its print
-        files = getattr(conn, "cloud_files", None)
+        # its print. _uploads: the files sent in this session (temporary, not in the storage list), apart from the
+        # listed ones, so a listing never swaps an older file of the same name in for the one just sent.
+        files, uploads = getattr(conn, "cloud_files", None), getattr(conn, "cloud_uploads", None)
         self.conn, self.inner, self._files = conn, inner, files if isinstance(files, dict) else {}
+        self._uploads = uploads if isinstance(uploads, dict) else {}
         self._app_topic = False
 
     connected = property(lambda self: self.inner.connected)
@@ -883,8 +885,13 @@ class CloudPrinter:
         self.conn.poll_now()
 
     def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None):
-        self._files[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
+        self._uploads[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
         return {"state": "done", "code": 200}
+
+    def uploaded(self, filename):
+        """Sent to the cloud in this session and not printed yet: what a pending print starts (temporary uploads are
+        not in the storage list, so the bridge can't check it there)."""
+        return filename in self._uploads
 
     # The Files tab over the cloud: the account's cloud storage ("cloud"), the printer's own ("printer") and its USB
     # stick ("usb"). Those two are REST orders whose answer comes on the account's MQTT; nothing is published there.
@@ -905,9 +912,12 @@ class CloudPrinter:
     def list_files(self, timeout=15, place="cloud"):
         if place in PLACES:
             return self._printer_list(place)
-        listing = self.conn.account.files()
-        self._files.update({f["filename"]: f["id"] for f in reversed(listing)})   # a name used twice: the newest file
-        return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in listing]
+        newest = {}
+        for f in self.conn.account.files():   # newest first; a name used twice is the newest file only, the one
+            newest.setdefault(f["filename"], f)   # Print and Delete act on (the page tells rows apart by name)
+        self._files.clear()
+        self._files.update({name: f["id"] for name, f in newest.items()})
+        return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in newest.values()]
 
     def file_details(self, filename, timeout=8):
         return {}   # no slicing details or thumbnail over the cloud: the print uses the loaded slots in order
@@ -932,10 +942,13 @@ class CloudPrinter:
                                           local_print_data(payload.get("filename"), PLACES[place][3]))
             self.conn.poll_now()
             return {"state": "done", "code": 200, "action": "start"}
-        file_id = self._files.get(payload.get("filename"))
+        name = payload.get("filename")
+        file_id = self._uploads.get(name) or self._files.get(name)   # the file just sent wins over a listed namesake
         if not file_id:
-            raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % payload.get("filename"))
+            raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % name)
         self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))
+        if self._uploads.get(name) == file_id:
+            del self._uploads[name]
         self.conn.poll_now()
         return {"state": "done", "code": 200, "action": "start"}
 
@@ -1052,7 +1065,7 @@ class CloudConnection(connection.Connection):
     def __init__(self, host, account, log=print, tls=tls_context, mqtt_host=MQTT_HOST, mqtt_port=MQTT_PORT):
         super().__init__(host, tls, log, mqtt_port=mqtt_port, fetch=None)
         self.account, self.printer_id, self.mqtt_host = account, printer_id(host), mqtt_host
-        self.cloud_files = {}   # CloudPrinter._files, across reconnects
+        self.cloud_files, self.cloud_uploads = {}, {}   # CloudPrinter._files and _uploads, across reconnects
         self._rest_at = 0.0
         self.camera_report = None   # the printer's last video/report, for the page's cloud camera (cloud_camera.py)
         # Rinkhals' Moonraker at the printer's LAN address (rinkhals.MoonrakerPrinter) while it answers: CloudPrinter

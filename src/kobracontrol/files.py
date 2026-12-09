@@ -219,7 +219,10 @@ class FilesMixin:
         view = self._view()
         loaded, _ = ace.select_loaded_slots_for_print(view["slots"], view["mode"])
         mapping = ace.build_auto_ams_box_mapping(loaded, view["mode"])   # as Kobralink and KX-Bridge do
-        payload = print_payload(printer.list_files(**where), name, mapping, auto_leveling, vibration_compensation,
+        uploaded = getattr(printer, "uploaded", None)   # Anycubic Cloud's temporary upload: not in the storage list
+        listed = ([{"filename": name}] if uploaded is not None and where.get("place", "cloud") == "cloud" and uploaded(name)
+                  else printer.list_files(**where))
+        payload = print_payload(listed, name, mapping, auto_leveling, vibration_compensation,
                                 flow_calibration=flow_calibration, timelapse=timelapse)
         printer.start_print(payload, **where)
         return {"started": name}

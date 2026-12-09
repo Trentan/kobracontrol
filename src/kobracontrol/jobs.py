@@ -294,12 +294,15 @@ class JobsMixin:
         pending = self.bridge_pending.get(conn.host)
         if not pending or pending["id"] != id or self.bridge_pending_for(conn.host) is None:
             raise kobra.KobraError(tr(GONE))
-        listed = next((f for f in self._printer().list_files() if f.get("filename") == pending["name"]), None)
-        # listLocal "size" is the file's bytes (tests/kobra_captures.py FILE_LISTLOCAL); 0 means not reported
-        reported = int(round(listed.get("size") or 0)) if listed else -1
-        if listed is None or (reported and reported != pending["size"]):   # deleted or replaced meanwhile
-            self._forget_pending(conn.host, pending["name"])
-            raise kobra.KobraError(tr("%s on the printer is not the file OrcaSlicer sent; nothing was started") % pending["name"])
+        printer = self._printer()
+        # Anycubic Cloud: a temporary upload, not in the storage list; the print starts by the upload's own id
+        if not getattr(printer, "uploaded", lambda name: False)(pending["name"]):
+            listed = next((f for f in printer.list_files() if f.get("filename") == pending["name"]), None)
+            # listLocal "size" is the file's bytes (tests/kobra_captures.py FILE_LISTLOCAL); 0 means not reported
+            reported = int(round(listed.get("size") or 0)) if listed else -1
+            if listed is None or (reported and reported != pending["size"]):   # deleted or replaced meanwhile
+                self._forget_pending(conn.host, pending["name"])
+                raise kobra.KobraError(tr("%s on the printer is not the file OrcaSlicer sent; nothing was started") % pending["name"])
         result = self.cmd_file_print(pending["name"], **pending["task"])
         with self.lock:
             self._drop_pending(conn.host, lambda p: p is not pending)
