@@ -902,8 +902,17 @@ class CloudPrinter:
         self.conn.poll_now()
 
     def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None, keep=False):
-        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled, keep), time.monotonic())
+        file_id = self.conn.account.upload(filename, source, size, progress, cancelled, keep)
+        if keep:   # stored: listed in Files under that name, never a pending print's temporary file
+            self._uploads.pop(filename, None)
+            self._files[filename] = file_id
+        else:
+            self._uploads[filename] = (file_id, time.monotonic())
         return {"state": "done", "code": 200}
+
+    def forget_upload(self, filename):
+        """A print picked in Files (not the pending one): the listed file of that name, never a temporary upload."""
+        self._uploads.pop(filename, None)
 
     def _upload(self, filename):
         """The id of `filename` sent in this session and not printed yet, None when there is none or it is older than
@@ -961,6 +970,7 @@ class CloudPrinter:
         self.conn.account.delete_files(ids)
         for n in filenames:
             self._files.pop(n, None)   # a name without an id was not in the list: nothing to delete for it
+            self._uploads.pop(n, None)
         return {"state": "done", "code": 200}
 
     def start_print(self, payload, timeout=15, place="cloud"):

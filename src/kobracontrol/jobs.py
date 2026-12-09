@@ -306,7 +306,7 @@ class JobsMixin:
             if listed is None or (reported and reported != pending["size"]):   # deleted or replaced meanwhile
                 self._forget_pending(conn.host, pending["name"])
                 raise kobra.KobraError(tr("%s on the printer is not the file OrcaSlicer sent; nothing was started") % pending["name"])
-        result = self.cmd_file_print(pending["name"], **pending["task"])
+        result = self.cmd_file_print(pending["name"], **pending["task"], pending=True)
         with self.lock:
             self._drop_pending(conn.host, lambda p: p is not pending)
         return result

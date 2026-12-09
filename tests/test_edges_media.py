@@ -1424,7 +1424,7 @@ class BridgeJobs(unittest.TestCase):
             self.conn.printer.list_files.return_value = [{"filename": "x.gcode"}, {"filename": "part.gcode", "size": size}]
             self.assertEqual(self.svc.cmd_bridge_start("abc"), {"started": "part.gcode"})
             self.assertEqual(self.svc.bridge_pending, {})
-        self.assertEqual(self.svc.printed, [("part.gcode", {"timelapse": True})] * 3)
+        self.assertEqual(self.svc.printed, [("part.gcode", {"timelapse": True, "pending": True})] * 3)
 
     def test_cancel_forgets_only_that_print(self):
         self.pend()

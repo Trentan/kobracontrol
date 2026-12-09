@@ -212,7 +212,9 @@ class FilesMixin:
                 **plan(details, view["slots"], view["mode"], view.get("model") or "", view.get("mode_id") or "20030")}
 
     def cmd_file_print(self, name, auto_leveling=False, vibration_compensation=False, flow_calibration=False,
-                       timelapse=False, place=""):
+                       timelapse=False, place="", pending=False):
+        """pending: the bridge's pending print (cmd_bridge_start), whose Anycubic Cloud upload is temporary; any other
+        print starts the file listed under that name, never a temporary upload left from a cancelled print."""
         self._require_idle()
         printer = self._printer()
         where = self._where(printer, place)
@@ -220,8 +222,10 @@ class FilesMixin:
         loaded, _ = ace.select_loaded_slots_for_print(view["slots"], view["mode"])
         mapping = ace.build_auto_ams_box_mapping(loaded, view["mode"])   # as Kobralink and KX-Bridge do
         uploaded = getattr(printer, "uploaded", None)   # Anycubic Cloud's temporary upload: not in the storage list
-        listed = ([{"filename": name}] if uploaded is not None and where.get("place", "cloud") == "cloud" and uploaded(name)
-                  else printer.list_files(**where))
+        if not pending and hasattr(printer, "forget_upload"):
+            printer.forget_upload(name)
+        listed = ([{"filename": name}] if pending and uploaded is not None and where.get("place", "cloud") == "cloud"
+                  and uploaded(name) else printer.list_files(**where))
         payload = print_payload(listed, name, mapping, auto_leveling, vibration_compensation,
                                 flow_calibration=flow_calibration, timelapse=timelapse)
         printer.start_print(payload, **where)
