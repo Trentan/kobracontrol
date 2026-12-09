@@ -98,6 +98,7 @@ RENEW_LIMIT, RENEW_WINDOW = 3, 3600.0
 UPLOAD_TTL = 900.0   # s an upload is what a print of its name starts (jobs.PENDING_TTL is shorter)
 ENDS_SESSION = {INVALID_TOKEN, "signed_out", "offline", "gone"}
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
+PROJECTS = 100                  # newest account jobs read for the active ones (hass-anycubic_cloud reads up to 2000)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
 ORDERS = {"print": 1, "pause": 2, "resume": 3, "stop": 4}
 # ACE orders (hass-anycubic_cloud const/enums.py AnycubicOrderID)
@@ -664,8 +665,9 @@ class Account:
         return _obj(self.call("GET", "/v2/printer/info?id=%d" % int(pid)).get("data"))
 
     def active_projects(self):
-        """{printer id: its newest job that has not ended}, every printer of the account from one call."""
-        data = self.call("GET", "/work/project/getProjects?page=1&limit=20").get("data")
+        """{printer id: its newest job that has not ended}, every printer of the account from one call. The account's
+        newest PROJECTS jobs: a long print stays found while the other printers finish many short ones."""
+        data = self.call("GET", "/work/project/getProjects?page=1&limit=%d" % PROJECTS).get("data")
         out = {}
         for p in data if isinstance(data, list) else []:
             if isinstance(p, dict) and _int(p.get("print_status")) in ACTIVE:
@@ -888,6 +890,7 @@ class CloudPrinter:
     connected = property(lambda self: self.inner.connected)
     last_rx = property(lambda self: self.inner.last_rx)
     tls_fingerprint = property(lambda self: "")
+    creds = property(lambda self: getattr(self.inner, "creds", None))   # its serial keys the spool holder's material
 
     def connect(self, wait=True):
         return self.inner.connect(wait)
@@ -1100,6 +1103,10 @@ class CloudConnection(connection.Connection):
 
     def view(self):
         view = {**self.state.view(), "transport": "cloud", "upload_url": "cloud", "cloud_video": self.camera_report}
+        creds = getattr(self.printer, "creds", None)   # the spool holder's material, kept as on the LAN (connection.view)
+        held = self.holders.get(creds.device_id) if self.holders is not None and creds is not None else None
+        if held:
+            view["holder"] = held
         side = self.side
         if side is not None and side.connected:
             view.update(rinkhals_host=side.host, camera_url=rinkhals.CAMERA % rinkhals._bracket(side.host))

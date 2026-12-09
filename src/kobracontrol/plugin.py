@@ -2255,6 +2255,14 @@ _open_dialogs = set()   # one Event per open print setup window; the agent's on_
 _open_dialogs_lock = threading.Lock()
 
 
+def print_features(host, data):
+    """The print options the printer at `host` takes: the cloud's print order takes none of them (cloud.start_print),
+    so over Anycubic Cloud each shows as not supported rather than chosen and then dropped."""
+    if cloud.printer_id(host or ""):
+        return {feature: False for feature in printsetup.FEATURES.values()}
+    return data.get("features")
+
+
 def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn, upload_only=False):
     """Kobra Control's print dialog, on the print job's or the slicing thread (never OrcaSlicer's UI thread:
     create_window queues the window there and returns). Starts from OrcaSlicer's dialog's choice (none from a print
@@ -2275,7 +2283,7 @@ def ask_print(name, plate_index, plate, host, trays, filaments, task, cancel_fn,
         data, names = svc.print_snapshot(at)   # a busy printer: the dialog says so and keeps Print off
         start = printsetup.initial_trays(trays, fils, data["slots"], data["mode"])
         remembered = printsetup.remembered_for(cfg["print_memory"], at) if cfg["remember_print_options"] else {}
-        options = printsetup.offered_options(cfg, data.get("features"), task, remembered)
+        options = printsetup.offered_options(cfg, print_features(at, data), task, remembered)
         units = data.get("ace_units") or []
         auto_feed = all(u.get("auto_feed") for u in units) if units else None
         ctx.update(host=at, id=cfg["active_printer"], start=start, options=options, auto_feed=auto_feed)

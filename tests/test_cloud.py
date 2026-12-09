@@ -5,6 +5,7 @@ Run: python3 -m unittest tests/test_cloud.py -v"""
 import base64
 import io
 import json
+import re
 import os
 import shutil
 import stat
@@ -51,7 +52,6 @@ class FakeApi:
         self.answers = {
             "/v3/public/loginWithAccessToken": {"code": 1, "data": {"token": WORKBENCH, "user": {"user_email": "someone@example.com"}}},
             "/work/printer/getPrinters": lambda body: {"code": 1, "data": self.printers},
-            "/work/project/getProjects?page=1&limit=20": lambda body: {"code": 1, "data": self.projects},
             "/v2/cloud_storage/lockStorageSpace": {"code": 1, "data": {"id": 77, "preSignUrl": "https://workbentch.s3.us-east-2.amazonaws.com/u/f.gcode?X-Amz-Signature=abc"}},
             "/v2/profile/newUploadFile": {"code": 1, "data": {"id": 101639520}},
             "/v2/cloud_storage/unlockStorageSpace": {"code": 1, "data": None},
@@ -66,6 +66,10 @@ class FakeApi:
         path = path[len(cloud.API_ROOT):]
         parsed = json.loads(body) if body else None
         self.calls.append({"method": method, "path": path, "body": parsed, "headers": headers})
+        limit = re.fullmatch(r"/work/project/getProjects\?page=1&limit=(\d+)", path)
+        if limit and path not in self.answers:   # the newest `limit` jobs (newest first, as the cloud lists them)
+            answer = {"code": 1, "data": self.projects[:int(limit.group(1))]}
+            return 200, json.dumps(answer).encode()
         answer = self.answers.get(path, {"code": 0, "msg": "unknown"})
         answer = answer(parsed) if callable(answer) else answer
         return 200, json.dumps(answer).encode()
@@ -887,6 +891,23 @@ class CloudConnectionTests(unittest.TestCase):
         self.assertEqual([(r["name"], r["size"]) for r in rows], [("a.gcode", 6)])
         self.run_cmd("file_print", name="a.gcode")
         self.assertEqual(self.orders[-1]["data"]["file_id"], 12)
+
+    def test_a_long_print_behind_many_newer_jobs_is_still_found(self):
+        """Review r2 (GPT): only the account's 20 newest jobs were read, so a long print behind 20 short ones on other
+        printers showed as idle and Pause/Stop said there was no job."""
+        done = [{"id": 100 + i, "printer_id": 1, "print_status": 2} for i in range(25)]
+        self.api.projects = done + [{"id": 8, "printer_id": 52074, "print_status": 1, "pause": 0, "progress": 5}]
+        self.conn.poll_now()
+        wait(lambda: self.conn.view()["state"] == "printing")
+        self.assertEqual(self.account.active_project(52074)["id"], 8)
+
+    def test_the_spool_holder_material_is_kept_over_the_cloud_too(self):
+        """Review r2 (GPT): a cloud printer without an ACE could not keep its holder's material: the serial was read
+        from creds, which the cloud printer did not have, so every save said "has not said its serial number yet"."""
+        self.assertTrue(self.svc.call("cloud:52074", "slot_set", slot=0, type="petg", colour="#00ff00"))
+        held = {"type": "PETG", "color": [0, 255, 0]}
+        self.assertEqual(self.svc.holders.get(PRINTER["key"]), held)
+        self.assertEqual(self.conn.view()["holder"], held)
 
     def test_pause_is_an_order_after_a_fresh_look(self):
         orders = []
