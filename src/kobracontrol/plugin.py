@@ -2955,7 +2955,8 @@ class KobraAgent(pa.PrinterAgentBase):
 
     def _camera_url(self):
         view = service().view_for(self.host) if self.host else None
-        return camera_url_for(view, self.host, log, self._camera_refused)   # only a stream on the printer itself
+        # only a stream on the printer itself: a cloud printer's is Rinkhals' at its LAN address (cloud.CloudConnection)
+        return camera_url_for(view, (view or {}).get("rinkhals_host") or self.host, log, self._camera_refused)
 
     def get_camera_stream_mode(self):
         """By the URL's scheme: the Kobra X (firmware 2.0.2.8) reports http://<ip>:18088/live/<token>. OrcaSlicer

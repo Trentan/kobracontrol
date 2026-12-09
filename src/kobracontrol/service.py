@@ -182,8 +182,10 @@ def can_flags(view):
     idle, running, paused = on and st in IDLE, on and st == "printing", on and st == "paused"
     running_print = running and not view.get("preparing")   # heating/levelling: the printer has no print to pause yet
     # over the cloud: no moves, and heating only during a job (order 6, print settings; cloud.py)
+    # (moves do go through Rinkhals at a cloud printer's LAN address: rinkhals_host, cloud.CloudConnection.side)
     ro, remote, off = read_only(view), view.get("transport") == "cloud", unconfirmed(view)
-    return {"pause": running_print, "resume": paused, "stop": running or paused, "move": idle and not (ro or remote),
+    moves = idle and not ro and not (remote and not view.get("rinkhals_host"))
+    return {"pause": running_print, "resume": paused, "stop": running or paused, "move": moves,
             "heat": (idle and not remote or running or paused) and not ro and "heat" not in off,
             "feed": (idle or paused) and not ro, "dry": (idle or running or paused) and not ro and "dry" not in off,
             "print": idle and not ro and not rinkhals.needs_lan(view)}
@@ -339,6 +341,7 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 if self.cloud is None:
                     raise kobra.KobraError(tr("Anycubic Cloud is off: turn it on under Settings > Anycubic Cloud"))
                 conn = self.cloud_connection(host)
+                conn.lan_for = lambda: self.cloud_lan_host(host)
                 conn.add_listener(self._on_change)
                 self.connections[host] = conn
             elif fresh:
@@ -716,7 +719,10 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         with self.lock:
             target = self.target
         conn = self.connections.get(target.host) if target else None
-        return camera_url_for(conn.view(), conn.host, self.log, self._camera_refused) if conn else ""
+        if conn is None:
+            return ""
+        view = conn.view()   # a cloud printer's camera is Rinkhals' at its LAN address (cloud.CloudConnection.view)
+        return camera_url_for(view, view.get("rinkhals_host") or conn.host, self.log, self._camera_refused)
 
     def _camera_tick(self, target):
         """Ask the printer to start its stream (once per stream URL), then keep the reader running."""
@@ -1300,7 +1306,9 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
         return [
             ("Kobra Control", self.about.get("version", "?")), ("OrcaSlicer", self.about.get("orca", "?")),
             ("Printer address", host or "none located"),
-            ("Connection", "Anycubic Cloud" if cloud.printer_id(host) else "LAN" if host else "none"),
+            ("Connection", ("Anycubic Cloud" + (" with Rinkhals at %s (moves, fan, camera)" % view["rinkhals_host"]
+                                                 if view.get("rinkhals_host") else "")) if cloud.printer_id(host)
+             else "LAN" if host else "none"),
             ("Found by", (target.source if target else "") or "-"),
             ("Connected", "yes" if view.get("connected") else "no"),
             ("Last error", (conn.error if conn else "") or self.locate_error or "-"),
@@ -1350,6 +1358,21 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def cloud_connection(self, host):
         return cloud.CloudConnection(host, self.cloud, self.log)
+
+    def cloud_lan_host(self, host):
+        """The LAN address of cloud printer `host`, where Rinkhals may answer (cloud.CloudConnection.side): its saved
+        printer's address (Settings > Printers), else the printer preset's while it is the printer in use. Only an
+        address OrcaSlicer already lets the plugin reach: asking off the UI thread would queue a dialog each time."""
+        pid, target = cloud.printer_id(host), self.target
+        if not pid or target is None:
+            return ""
+        saved = [p["host"] for p in target.saved if p.get("cloud") == pid and p.get("host")]
+        preset = [target.preset_host] if target.host == host and target.preset_host else []
+        for candidate in saved + preset:
+            ip = settings.host_key(candidate)
+            if locate.lan_address(ip) and (self.granted is None or ip in self.granted):
+                return ip
+        return ""
 
     def _account(self):
         if self.cloud is None:

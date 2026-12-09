@@ -3178,6 +3178,21 @@ test('status: the printer picture is the printer\'s own model, LAN or cloud; an 
   eq(dots[0].getAttribute('data-colors'), '#3e63dd', 'coloured like the slot card');
   assert(dots[1].hasAttribute('data-empty'), 'an empty slot is drawn empty');
 `);
+test('anycubic cloud with rinkhals: moves, the fan and the camera through Rinkhals at the LAN address, said in the tag and banner', `
+  await ready(VIEW({transport: 'cloud', rinkhals_host: '192.168.1.50', unconfirmed: ['heat', 'dry'],
+    can: {pause: false, resume: false, stop: false, move: true, heat: false, feed: true, dry: false, print: true},
+    profile: {known: true, verified: false, name: 'Anycubic Kobra S1', mode_id: '20025', single_client: true}}));
+  eq(text(byTest('cloud-tag')), 'Anycubic Cloud + Rinkhals', 'tag in the page header');
+  const banner = text(byTest('cloud-banner'));
+  assert(banner.includes('Prints, files, the ACE and the light go through Anycubic Cloud') && banner.includes('Moves, the fan and the camera go through Rinkhals at 192.168.1.50')
+    && !banner.includes('LAN mode'), 'the banner says which path does what: ' + banner);
+  assert(!q('[data-move="x+"]').disabled && !q('input#fan').disabled, 'moves and the fan while idle');
+  assert(q('[data-set="nozzle"]').disabled, 'heating stays off');
+  assert(byTest('camera') && !text(q('.cam-card')).includes('through Anycubic Cloud'), 'the LAN camera, not the cloud one: ' + text(q('.cam-card')));
+  await click(byTest('camera'));
+  await until(() => last('lease') && last('lease').camera === true, 'the plugin streams the camera');
+  eq(cmds('cloud_camera'), [], 'no cloud camera asked');
+`);
 test('anycubic cloud: on the LAN there is no tag and Pause asks nothing', `
   await ready(PRINTING());
   eq([byTest('cloud-tag'), byTest('cloud-banner')], [null, null], 'no tag, no cloud banner');

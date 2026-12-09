@@ -73,8 +73,8 @@ const needsLan = computed(() => s.status?.transport === 'rinkhals' && !!s.status
         {{ busyText }}
       </KcAlert>
 
-      <KcAlert :show="onCloud && s.tab === 'dash'" tone="info" :title="t('cloud.title')" data-test="cloud-banner" :dismiss-key="`cloud:${where}`">
-        {{ t('cloud.banner.body') }}
+      <KcAlert :show="onCloud && s.tab === 'dash'" tone="info" :title="t('cloud.title') + (s.status?.rinkhals_host ? ' + Rinkhals' : '')" data-test="cloud-banner" :dismiss-key="`cloud:${where}${s.status?.rinkhals_host ? ':rinkhals' : ''}`">
+        {{ s.status?.rinkhals_host ? t('cloud.rinkhals.body', { host: s.status.rinkhals_host }) : t('cloud.banner.body') }}
       </KcAlert>
 
       <KcAlert :show="needsLan && (s.tab === 'dash' || s.tab === 'files')" tone="info" :title="t('rinkhals.lan.title')" data-test="rinkhals-lan" :dismiss-key="`rinkhals-lan:${where}`">

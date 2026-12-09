@@ -854,6 +854,7 @@ export const zhCN: Record<MessageKey, string> = {
   'check.fix.cloud.unreachable': "Anycubic Cloud 没有响应或拒绝了登录。请检查本电脑的网络连接，或在“设置 > Anycubic Cloud”中重新登录。",
   'check.fix.cloud.error': "无法检查 Anycubic Cloud。请点击重新检查。",
   'cloud.banner.body': "状态、进料和退料、编辑槽位、打印、打印机及其 U 盘上的文件以及灯光（实验性）可通过云端使用。温度、风扇、速度和 ACE 烘干在真实打印机上确认之前，通过云端处于关闭状态。如需移动和加热，请在打印机上开启局域网模式（设置 > 网络 > 局域网模式）。",
+  'cloud.rinkhals.body': "打印、文件、ACE 和灯光通过 Anycubic Cloud。移动、风扇和摄像头通过 {host} 上的 Rinkhals。加热、速度和 ACE 烘干在真实打印机上确认之前保持关闭。",
   'files.cloud.empty': "Anycubic Cloud 中没有打印文件。",
   'reason.cloudHeat': "通过 Anycubic Cloud，温度和风扇只能在打印期间更改",
   'light.on': "打开",
