@@ -143,6 +143,67 @@ class Retry(test_usage.LedgerCase):
         self.assertEqual(Spoolman.used[7], 100.0)
 
 
+class Guard(Retry):
+    """The paths that could book twice: other windows, hand edits, a weight that moved."""
+
+    def test_added_by_hand_after_a_refusal_is_found(self):
+        host, entry = self.failed(refused=True)
+        Spoolman.used[7] += 2.0                       # the user booked it by hand, as the notice suggested
+        self.assertTrue(host.cmd_usage_retry(entry["id"])["acknowledged"][-1]["found"])
+        self.assertEqual(Spoolman.used[7], 102.0)
+
+    def test_another_use_or_a_weigh_in_since_is_left_to_the_user(self):
+        for change in (+5.0, -3.0):
+            with self.subTest(change=change):
+                Spoolman.used = {7: 100.0, 9: 50.0}
+                host, entry = self.failed(landed=True)  # 102 now
+                Spoolman.used[7] += change
+                with self.assertRaises(ValueError) as e:
+                    host.cmd_usage_retry(entry["id"])
+                self.assertIn("changed", str(e.exception))
+                self.assertEqual(Spoolman.used[7], 102.0 + change, "nothing sent")
+                host.cmd_usage_ack(entry["id"])
+
+    def test_settled_in_another_window_is_not_sent_from_this_one(self):
+        a, entry = self.failed(refused=True)
+        b = self.start()                              # a second OrcaSlicer window on the same ledger
+        self.assertEqual([u["id"] for u in b.ledger.unconfirmed], [entry["id"]])
+        a.cmd_usage_retry(entry["id"])
+        with self.assertRaises(ValueError):
+            b.cmd_usage_retry(entry["id"])
+        self.assertEqual(Spoolman.used[7], 102.0)
+
+    def test_an_old_copy_never_overwrites_a_newer_mark(self):
+        a, entry = self.failed(refused=True)          # mark 100, surely not applied
+        b = self.start()
+        test_usage.FakeSpoolman.fail_on, Spoolman.landed = {7}, {7}
+        with self.assertRaises(ValueError):
+            a.cmd_usage_retry(entry["id"])            # mark 100 again, applied (102), answer lost
+        test_usage.FakeSpoolman.fail_on, Spoolman.landed = set(), set()
+        with b.ledger.lock:
+            b.ledger._save()                          # b saves its old copy for some other reason
+        self.assertTrue(b.cmd_usage_retry(entry["id"])["acknowledged"][-1]["found"])
+        self.assertEqual(Spoolman.used[7], 102.0, "booked once")
+
+    def test_a_crash_after_the_mark_before_the_call_is_sent_on_the_next_try(self):
+        host, entry = self.failed()
+        with mock.patch.object(Spoolman, "use_weight", side_effect=SystemExit("crash")):
+            with self.assertRaises(SystemExit):
+                host.cmd_usage_retry(entry["id"])
+        host = self.start()
+        host.cmd_usage_retry(entry["id"])
+        self.assertEqual(Spoolman.used[7], 102.0)
+
+    def test_one_retry_at_a_time_across_windows(self):
+        a, entry = self.failed()
+        import filelock
+        with filelock.locked(a.ledger.store.path + ".retry"):
+            with mock.patch.object(usage, "RETRY_WAIT", 0.1):
+                with self.assertRaises(ValueError):
+                    self.start().cmd_usage_retry(entry["id"])
+        self.assertEqual(Spoolman.used[7], 100.0)
+
+
 class MaybeApplied(unittest.TestCase):
     """spoolman.Spoolman.call: whether a failed call may still have been applied (Spooler's rfid.maybe_applied)."""
 
@@ -162,6 +223,17 @@ class MaybeApplied(unittest.TestCase):
         self.assertFalse(self.fails(http(404)))
         self.assertFalse(self.fails(urllib.error.URLError(ConnectionRefusedError())))
         self.assertFalse(self.fails(urllib.error.URLError(socket.gaierror())))
+
+    def test_a_write_whose_answer_cannot_be_read_may_have_landed(self):
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.return_value = b"<html>proxy</html>"
+        client = sm.Spoolman("http://box:7912", opener=mock.Mock(open=mock.Mock(return_value=resp)))
+        with self.assertRaises(sm.SpoolmanError) as e:
+            client.use_weight(7, 2.0)
+        self.assertTrue(e.exception.maybe_applied)
+        with self.assertRaises(sm.SpoolmanError) as e:
+            client.spools()
+        self.assertFalse(e.exception.maybe_applied)
 
 
 if __name__ == "__main__":

@@ -42,8 +42,11 @@ const first = computed(() => {
 
 // Try again (usage.cmd_usage_retry): the plugin checks Spoolman first, so a use that did land is never booked twice.
 async function retry(e: UsageEntry) {
-  const r = await run({ key: `retry:${e.id}`, label: t('usage.retry'), cmd: 'usage_retry', args: { id: e.id }, okText: t('usage.retried') });
-  if (r.ok) s.usage = r.result;
+  const r = await run({ key: `retry:${e.id}`, label: t('usage.retry'), cmd: 'usage_retry', args: { id: e.id } });
+  if (!r.ok) return;
+  s.usage = r.result;
+  const done = r.result?.acknowledged?.find((x: UsageEntry) => x.id === e.id);
+  tracker.notify('success', t(done?.found ? 'usage.found' : 'usage.retried'));
 }
 // What happened to a checked entry: booked by Try again, found already in Spoolman, or checked by hand.
 const doneText = (e: UsageEntry) => t(e.found ? 'usage.foundAt' : e.retried_at ? 'usage.retriedAt' : 'usage.checkedAt',

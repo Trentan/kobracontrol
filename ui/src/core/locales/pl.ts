@@ -150,6 +150,7 @@ export const pl: Record<PolishKey, string> = {
   'usage.retry': "Zaksięguj ponownie w Spoolmanie",
   'usage.retryLabel': "Spróbuj ponownie zaksięgować w Spoolmanie zużycie z {slot} dla {file}",
   'usage.retried': "Zaksięgowano w Spoolmanie.",
+  'usage.found': "Już jest w Spoolmanie; nic nie zostało wysłane ponownie.",
   'usage.retriedAt': "zaksięgowano przez Spróbuj ponownie {when}",
   'usage.foundAt': "już było w Spoolmanie, znaleziono {when}",
   'usage.saveError': 'Nie można zapisać rejestru: {error}',

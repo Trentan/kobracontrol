@@ -6,6 +6,7 @@ Binding slot -> spool: the spool's `location` is "<printer name> S<n>" (n = glob
 lives in Spoolman and every client sees it.
 """
 
+import http.client
 import json
 import re
 import socket
@@ -121,16 +122,17 @@ class Spoolman:
             e.close()
             raise SpoolmanError(tr("Spoolman said HTTP %d") % e.code,
                                 "not_found" if e.code == 404 else "rejected", e.code >= 500) from None
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:   # HTTPException: a reply cut off or garbled
             reason = getattr(e, "reason", e)
             raise SpoolmanError(tr("can't reach Spoolman at %s (%s)") % (self.url, reason), "unreachable",
                                 not isinstance(reason, (ConnectionRefusedError, socket.gaierror, ValueError))) from None
+        written = method != "GET"   # a 2xx answer that can't be read: the write was applied
         if len(raw) > MAX_BODY:
-            raise SpoolmanError(tr("Spoolman's answer is too large"), "answer")
+            raise SpoolmanError(tr("Spoolman's answer is too large"), "answer", written)
         try:
             return json.loads(raw.decode("utf-8")) if raw else None
         except ValueError:
-            raise SpoolmanError(tr("Spoolman sent an answer that is not JSON"), "answer") from None
+            raise SpoolmanError(tr("Spoolman sent an answer that is not JSON"), "answer", written) from None
 
     # ------------------------------------------------------------------ api
 

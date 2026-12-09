@@ -137,6 +137,7 @@ export const zhCN: Record<MessageKey, string> = {
   'usage.retry': "在 Spoolman 中重新记账",
   'usage.retryLabel': "重新尝试在 Spoolman 中记录 {file} 在 {slot} 的用量",
   'usage.retried': "已记入 Spoolman。",
+  'usage.found': "已在 Spoolman 中；未再次发送。",
   'usage.retriedAt': "已通过“重试”记账 {when}",
   'usage.foundAt': "已在 Spoolman 中，发现于 {when}",
   'usage.saveError': "无法保存用量记录：{error}",

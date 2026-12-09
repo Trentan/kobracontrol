@@ -137,6 +137,7 @@ export const de: Record<MessageKey, string> = {
   'usage.retry': "Erneut in Spoolman buchen",
   'usage.retryLabel': "Verbrauch auf {slot} von {file} erneut in Spoolman buchen",
   'usage.retried': "In Spoolman gebucht.",
+  'usage.found': "Bereits in Spoolman; nichts wurde erneut gesendet.",
   'usage.retriedAt': "mit Erneut versuchen gebucht {when}",
   'usage.foundAt': "bereits in Spoolman, gefunden {when}",
   'usage.saveError': "Das Verbrauchsprotokoll kann nicht gespeichert werden: {error}",

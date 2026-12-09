@@ -144,6 +144,7 @@ export const es: Record<MessageKey, string> = {
   'usage.retry': "Registrar de nuevo en Spoolman",
   'usage.retryLabel': "Reintentar registrar en Spoolman el consumo en {slot} de {file}",
   'usage.retried': "Registrado en Spoolman.",
+  'usage.found': "Ya estaba en Spoolman; no se envió nada de nuevo.",
   'usage.retriedAt': "registrado con Reintentar {when}",
   'usage.foundAt': "ya estaba en Spoolman, visto {when}",
   'usage.saveError': "No se puede guardar el registro: {error}",

@@ -321,7 +321,7 @@ class RetryTests(LedgerCase):
         self.remember(host)
         self.feed(host, ("printing", "part.gcode"), ("finished", ""))
         self.assertEqual([(u["spool"], u["slot"], u["grams"]) for u in host.ledger.unconfirmed], [(7, 0, 2.0)])
-        self.assertTrue(any("won't repeat" in n for n in host.notices))
+        self.assertTrue(any("won't send it again by itself" in n for n in host.notices))
         FakeSpoolman.fail_on = set()
         host = self.start()                                           # and after a restart
         with mock.patch.object(usage.time, "time", return_value=time.time() + usage.RETRY_AFTER + 1):
