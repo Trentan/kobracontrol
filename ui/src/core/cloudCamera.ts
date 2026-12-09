@@ -67,8 +67,14 @@ export class CloudCamera {
   private timer = 0;
   private run = 0;   // the current start; a stop or a newer start makes an older one's callbacks do nothing
   private published = false;   // the printer published its picture in this run: reports before that are an old session's
-  constructor(private video: () => HTMLVideoElement | null, private api: CloudCameraApi,
-              private onState: (s: CloudCamState, e?: CloudCamError, detail?: string) => void) {}
+  private video: () => HTMLVideoElement | null;
+  private api: CloudCameraApi;
+  private onState: (s: CloudCamState, e?: CloudCamError, detail?: string) => void;
+  // plain fields, not parameter properties: node --test strips the types of this file (tests/unit/cloud-camera.test.ts)
+  constructor(video: () => HTMLVideoElement | null, api: CloudCameraApi,
+              onState: (s: CloudCamState, e?: CloudCamError, detail?: string) => void) {
+    this.video = video; this.api = api; this.onState = onState;
+  }
 
   async start(): Promise<void> {
     const run = ++this.run;
@@ -125,9 +131,9 @@ export class CloudCamera {
 
   /** Leave the channel and show nothing. Never a stopCapture: it would cut every other viewer. */
   async stop(): Promise<void> {
-    this.run++;
+    const run = ++this.run;
     await this.leave();
-    this.onState('off');
+    if (run === this.run) this.onState('off');   // a start since (back on the Dashboard) owns the picture now
   }
 
   /** The printer's video/report (the plugin passes it on in the status): act only while this page watches. */

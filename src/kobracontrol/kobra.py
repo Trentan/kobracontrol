@@ -145,6 +145,8 @@ CANCEL_CODES = (None, 0, 200, 10601)
 REPLY_ACTIONS = {("info", "query"): "report"}
 START_WATCH = 5.0  # seconds start_print watches for the printer ending a fresh task by itself
 _DEFAULT = object()
+LISTED = "_kobracontrol_listed"   # files.py -> cloud.CloudPrinter.start_print only (a cloud print picked in Files):
+# start the listed file of that name, never a temporary upload. No printer ever sees it.
 
 
 def _start_outcome(payload):

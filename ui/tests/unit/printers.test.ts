@@ -1,7 +1,7 @@
 // Settings > Printers: adding keeps the printer used until now, removing moves "in use", quick adds skip saved ones.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addPrinter, cleanHost, editPrinter, newId, quickAdds, removePrinter, type SavedPrinter } from '../../src/core/printers.ts';
+import { addPrinter, cleanHost, hostKey, editPrinter, newId, quickAdds, removePrinter, type SavedPrinter } from '../../src/core/printers.ts';
 
 const A: SavedPrinter = { id: 'a', name: 'Shop', host: '10.0.0.5', cloud: '' };
 const B: SavedPrinter = { id: 'b', name: 'Desk', host: '10.0.0.6', cloud: '' };
@@ -60,4 +60,15 @@ test('edit: a cloud printer keeps its cloud id, with or without an address', () 
   assert.deepEqual(edited(editPrinter([A, C], 'c', { name: 'Shed', address: 'Anycubic Cloud' }, 'Anycubic Cloud')), [A, { ...C, name: 'Shed' }]);
   assert.deepEqual(edited(editPrinter([A, C], 'c', { name: 'Shed', address: '' }, 'Anycubic Cloud')), [A, { ...C, name: 'Shed' }]);
   assert.deepEqual(edited(editPrinter([A, C], 'c', { name: 'Garage', address: '10.0.0.9' }, 'Anycubic Cloud')), [A, { ...C, host: '10.0.0.9' }]);
+});
+
+test('an address saved on a cloud printer, or with a port, is the same printer (the plugin would drop the other)', () => {
+  const P1: SavedPrinter = { id: 'p', name: 'Kobra 1', host: '10.0.0.50', cloud: '12345' };
+  const P2: SavedPrinter = { id: 'q', name: 'Kobra 2', host: '10.0.0.51', cloud: '' };
+  assert.equal(edited(editPrinter([P1, P2], 'q', { name: 'Kobra 2', address: '10.0.0.50' })), 'address');
+  assert.equal(edited(editPrinter([A, B], 'b', { name: 'Desk', address: 'HTTP://10.0.0.5:7125/' })), 'address');
+  assert.deepEqual(quickAdds([{ host: '10.0.0.50', name: '', cloud: '' }, { host: '10.0.0.5:80', name: '', cloud: '' }], [P1, A]), []);
+  assert.equal(addPrinter([P1], { name: 'Again', host: '10.0.0.50', cloud: '' }, null).list.length, 1);
+  assert.equal(hostKey(' "http://[FE80::1]:80/x"'), 'fe80::1');
+  assert.equal(hostKey('fe80::1'), 'fe80::1');
 });

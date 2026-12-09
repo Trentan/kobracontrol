@@ -161,6 +161,11 @@ class Target:
         return usage.printer_ident(self.host)
 
 
+def _own_url(target):
+    """The Spoolman address typed in Settings for target (no I/O: never the Spooler's, which reads a file)."""
+    return getattr(target, "own_spoolman_url", None)
+
+
 def peers_origin(url):
     return peers.normalize_origin(url) if url else ""
 
@@ -484,6 +489,8 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
                 self.generation += 1
                 self._reset_printer_state()
                 self.locate_error = None
+            elif _own_url(self.target) != _own_url(target):   # another Spoolman: its spool ids are not these
+                self.spools, self.bindings = [], {}
             self.target, gen = target, self.generation
         if target.host:
             try:
@@ -1318,12 +1325,12 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
     # videos' cmd_videos and cmd_video_delete) -------------------------------------------------------------
 
     def cmd_file_print(self, name, auto_leveling=False, vibration_compensation=False, flow_calibration=False,
-                       timelapse=False, place=""):
+                       timelapse=False, place="", pending=False):
         conn = self._conn()
         task = supported_task(conn.view(), {"auto_leveling": auto_leveling, "vibration_compensation": vibration_compensation,
                                             "flow_calibration": flow_calibration, "timelapse": timelapse})
         with conn.start_lock:   # the idle check and print/start of one job at a time (agent jobs too)
-            return super().cmd_file_print(name, *(bool(task[k]) for k in PRINT_OPTIONS), place=place)
+            return super().cmd_file_print(name, *(bool(task[k]) for k in PRINT_OPTIONS), place=place, pending=bool(pending))
 
     def _view(self):
         """status.data of the printer this thread works for (FilesMixin reads its slots and mode)."""
@@ -1659,14 +1666,22 @@ class Service(LocatingMixin, FilesMixin, JobsMixin, StockMixin, UsageMixin, Clou
 
     def cmd_spools(self):
         gen, _, target = self._ctx()
-        spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
-        with self.lock:
-            if gen is not None and gen != self.generation:
-                raise kobra.KobraError(tr(STALE))
-            self.spools = spools
-            if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes
-                self.bindings = sm.bindings_from_locations(spools, target.name, target.others)
-            out = {"spools": spools, "bindings": {str(k): v for k, v in self.bindings.items()}}
+        for _ in range(2):
+            spools = [sm.spool_view(s) for s in self._spoolman(target).spools()]
+            with self.lock:
+                if gen is not None and gen != self.generation:
+                    raise kobra.KobraError(tr(STALE))
+                now = self.target
+                if gen is not None and now is not None and _own_url(now) != _own_url(target):   # the tab's read:
+                    target = now   # Settings changed its Spoolman address meanwhile; that server's list, never old ids
+                    continue
+                self.spools = spools
+                if not self._binds:   # a bind in flight has already set its links here; this read may predate its writes
+                    self.bindings = sm.bindings_from_locations(spools, target.name, target.others)
+                out = {"spools": spools, "bindings": {str(k): v for k, v in self.bindings.items()}}
+                break
+        else:
+            raise kobra.KobraError(tr(STALE))
         self._remember_spools(target.spoolman_url, spools)
         self.tell_printer(target)
         return out

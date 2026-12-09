@@ -12,6 +12,7 @@ import uuid
 
 import filelock
 import i18n
+from i18n import tr
 import printsetup
 import spoolman
 
@@ -156,6 +157,12 @@ def kept_id(raw, printers, pid):
     host, cloud = host_key(gone.get("host", "")), gone.get("cloud", "")
     same = next((p for p in printers if (host and p["host"] and host_key(p["host"]) == host) or (cloud and p["cloud"] == cloud)), None)
     return same["id"] if same else pid
+
+
+def _dropped(wanted, kept):
+    """True when clean_printers dropped a printer of wanted, or its address or cloud printer id (a duplicate)."""
+    return len(kept) != len(wanted) or any(bool(k["host"]) != bool(w.get("host", "").strip()) or k["cloud"] != w.get("cloud", "")
+                                          for k, w in zip(kept, wanted))
 
 
 def renames(before, after):
@@ -409,7 +416,10 @@ class Store:
                 mine = [k for k in PER_PRINTER if k in changes and k in data]
                 if mine:
                     own = {PER_PRINTER[k]: data[k] for k in mine}
-                    edited = clean_printers([dict(p, **own) if p["id"] == chosen["id"] else p for p in data["printers"]])
+                    wanted = [dict(p, **own) if p["id"] == chosen["id"] else p for p in data["printers"]]
+                    edited = clean_printers(wanted)
+                    if edited is not None and _dropped(wanted, edited):   # another saved printer has it: never lost
+                        raise ValueError(tr("another saved printer has this address or cloud printer; nothing was saved"))
                     if edited is not None:   # a saved printer keeps an address or a cloud printer
                         data["printers"] = edited
                 for k in mine:   # what was stored for the one printer stays as it was

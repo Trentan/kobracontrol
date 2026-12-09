@@ -56,7 +56,7 @@ async function ack(e: UsageEntry) {
   const slot = slotName(e.slot);
   if (!await ask({ title: t('confirm.ack.title'), text: t('confirm.ack.text', { grams: fmt.number(e.grams ?? 0, 1), slot, file: fileName(e.file) }),
     yes: t('confirm.ack.yes'), no: t('common.cancel') })) return;
-  const r = await run({ key: `ack:${e.id}`, label: t('act.usageAck'), cmd: 'usage_ack', args: { id: e.id } });
+  const r = await run({ key: `ack:${e.id}`, label: t('act.usageAck'), cmd: 'usage_ack', args: { id: e.id }, timeoutMs: 60000 });   // the same cross-window lock as Try again
   if (r.ok) s.usage = r.result;
 }
 </script>

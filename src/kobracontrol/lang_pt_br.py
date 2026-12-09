@@ -309,6 +309,7 @@ TEXT = {
     'Spool holder': 'Suporte de carretel',
     "That preset can't be used for this slot.": 'Esse perfil não serve para este slot.',
     'not a valid setting: %s; nothing was saved': 'configuração inválida: %s; nada foi salvo',
+    'another saved printer has this address or cloud printer; nothing was saved': 'outra impressora salva já tem este endereço ou esta impressora na nuvem; nada foi salvo',
     'The %s at %s takes one app at a time over the LAN, and another app holds it now (Anycubic Slicer Next, Home Assistant, Kobralink or another OrcaSlicer). Close that app, then press Retry. Kobra Control does not keep retrying on its own.': '%s em %s atende um aplicativo por vez pela rede local, e agora outro aplicativo está com ela (Anycubic Slicer Next, Home Assistant, Kobralink ou outro OrcaSlicer). Feche esse aplicativo e toque em Tentar de novo. O Kobra Control não tenta de novo sozinho.',
     'Kobra Control does not know this printer model yet (model code %s), so it only shows its status and files: %s is turned off. Please report the model code so it can be added.': 'O Kobra Control ainda não conhece este modelo de impressora (código do modelo %s), então só mostra o status e os arquivos dela: %s está desligado. Informe o código do modelo para que ele possa ser adicionado.',
     '%s is already printing; nothing was sent': '%s já está imprimindo; nada foi enviado',

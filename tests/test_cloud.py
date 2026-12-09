@@ -843,7 +843,9 @@ class CloudConnectionTests(unittest.TestCase):
         self.upload_plate()
         self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
         self.assertEqual([f["name"] for f in self.run_cmd("files")["result"]["files"]], ["plate.gcode"])
-        self.assertEqual(self.run_cmd("file_print", name="plate.gcode")["result"], {"started": "plate.gcode"})
+        self.svc.bridge_pending = {"cloud:52074": {"id": "p1", "name": "plate.gcode", "size": 4, "host": "cloud:52074",
+                                                   "task": {k: False for k in jobs.PRINT_OPTIONS}, "at": time.time()}}
+        self.assertEqual(self.run_cmd("bridge_start", id="p1")["result"], {"started": "plate.gcode"})
         self.assertEqual(self.orders[-1]["data"]["file_id"], 101639520)
         self.assertFalse(self.conn.printer.uploaded("plate.gcode"))   # printed: the listing's file from now on
         self.run_cmd("file_print", name="plate.gcode")
@@ -869,6 +871,34 @@ class CloudConnectionTests(unittest.TestCase):
             self.assertFalse(self.conn.printer.uploaded("plate.gcode"))
         self.run_cmd("file_print", name="plate.gcode")
         self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+
+    def test_files_print_never_starts_a_cancelled_upload(self):
+        """Review r3 (GPT): a temporary upload whose pending print was cancelled overrode the namesake picked in Files."""
+        self.upload_plate()
+        self.svc.bridge_pending = {"cloud:52074": {"id": "p1", "name": "plate.gcode", "size": 4, "host": "cloud:52074",
+                                                   "task": {k: False for k in jobs.PRINT_OPTIONS}, "at": time.time()}}
+        self.run_cmd("bridge_cancel", id="p1")
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 11, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
+        self.run_cmd("files")
+        self.assertEqual(self.run_cmd("file_print", name="plate.gcode")["result"], {"started": "plate.gcode"})
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 11)
+        self.assertTrue(self.conn.printer.uploaded("plate.gcode"))   # a print picked in Files changes no upload
+
+    def test_a_kept_upload_is_a_listed_file_and_deleting_it_forgets_it(self):
+        """Review r3 (Gemini): Send / Upload only (kept) stayed a pending upload, so after Files deleted it a print of
+        that name sent the deleted id instead of the namesake still listed."""
+        self.orders = []
+        self.api.send_order = lambda b: self.orders.append(b) or {"code": 1}
+        path = os.path.join(self.dir, "plate.gcode")
+        with open(path, "wb") as f:
+            f.write(b"G28\n")
+        self.conn.printer.upload("plate.gcode", path, "cloud", size=4, keep=True)
+        self.assertFalse(self.conn.printer.uploaded("plate.gcode"))
+        self.api.answers["/work/index/delFiles"] = {"code": 1, "data": None}
+        self.conn.printer.delete_files(["plate.gcode"])
+        self.api.answers["/work/index/files"] = {"code": 1, "data": [{"id": 10, "old_filename": "plate.gcode", "size": 4, "time": 5}]}
+        self.run_cmd("file_print", name="plate.gcode")
+        self.assertEqual(self.orders[-1]["data"]["file_id"], 10)
 
     def test_send_stores_a_normal_file_and_print_a_temporary_one(self):
         """Review r2 (Gemini): Send and Upload only uploaded a temporary file, which the storage list never shows, so

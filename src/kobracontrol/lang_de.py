@@ -309,6 +309,7 @@ TEXT = {
     'Spool holder': 'Spulenhalter',
     "That preset can't be used for this slot.": 'Dieses Profil passt nicht zu diesem Slot.',
     'not a valid setting: %s; nothing was saved': 'keine gültige Einstellung: %s; es wurde nichts gespeichert',
+    'another saved printer has this address or cloud printer; nothing was saved': 'ein anderer gespeicherter Drucker hat diese Adresse oder diesen Cloud-Drucker; es wurde nichts gespeichert',
     'The %s at %s takes one app at a time over the LAN, and another app holds it now (Anycubic Slicer Next, Home Assistant, Kobralink or another OrcaSlicer). Close that app, then press Retry. Kobra Control does not keep retrying on its own.': 'Der %s unter %s nimmt über das LAN nur eine App gleichzeitig an, und gerade hält eine andere App ihn besetzt (Anycubic Slicer Next, Home Assistant, Kobralink oder ein anderes OrcaSlicer). Schließen Sie diese App und klicken Sie dann auf „Erneut versuchen“. Kobra Control versucht es nicht von selbst weiter.',
     'Kobra Control does not know this printer model yet (model code %s), so it only shows its status and files: %s is turned off. Please report the model code so it can be added.': 'Kobra Control kennt dieses Druckermodell noch nicht (Modellcode %s) und zeigt deshalb nur Status und Dateien an: %s ist ausgeschaltet. Bitte melden Sie den Modellcode, damit er hinzugefügt werden kann.',
     '%s is already printing; nothing was sent': '%s druckt bereits; es wurde nichts gesendet',

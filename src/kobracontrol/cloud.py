@@ -902,7 +902,12 @@ class CloudPrinter:
         self.conn.poll_now()
 
     def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None, keep=False):
-        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled, keep), time.monotonic())
+        file_id = self.conn.account.upload(filename, source, size, progress, cancelled, keep)
+        if keep:   # stored: listed in Files under that name, never a pending print's temporary file
+            self._uploads.pop(filename, None)
+            self._files[filename] = file_id
+        else:
+            self._uploads[filename] = (file_id, time.monotonic())
         return {"state": "done", "code": 200}
 
     def _upload(self, filename):
@@ -961,6 +966,7 @@ class CloudPrinter:
         self.conn.account.delete_files(ids)
         for n in filenames:
             self._files.pop(n, None)   # a name without an id was not in the list: nothing to delete for it
+            self._uploads.pop(n, None)
         return {"state": "done", "code": 200}
 
     def start_print(self, payload, timeout=15, place="cloud"):
@@ -970,8 +976,8 @@ class CloudPrinter:
             self.conn.poll_now()
             return {"state": "done", "code": 200, "action": "start"}
         name = payload.get("filename")
-        upload = self._upload(name)
-        file_id = upload or self._files.get(name)   # the file just sent wins over a listed namesake
+        upload = None if payload.get(kobra.LISTED) else self._upload(name)   # picked in Files: the listed file, never a
+        file_id = upload or self._files.get(name)   # temporary upload; else the file just sent wins over a namesake
         if not file_id:
             raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % name)
         self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))
