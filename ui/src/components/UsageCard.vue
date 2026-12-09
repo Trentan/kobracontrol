@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import { OuiDisclosure, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import KcAlert from './KcAlert.vue';
-import { check, eye, warning } from '@orca-plugins/ui-foundation/src/icons';
+import { check, eye, refresh, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s, run, tracker } from '../app/store';
 import { printers } from '../app/printers';
 import { ask } from '../core/dialog';
@@ -39,6 +39,18 @@ const first = computed(() => {
   return [printers.value.length > 1 ? e.printer_name : '', fileName(e.file), `${fmt.number(e.grams ?? 0, 1)} g`, spoolName(e), e.error,
     failed.value.length > 1 ? t('usage.more', { n: failed.value.length - 1 }) : ''].filter(Boolean).join(' · ');
 });
+
+// Try again (usage.cmd_usage_retry): the plugin checks Spoolman first, so a use that did land is never booked twice.
+async function retry(e: UsageEntry) {
+  const r = await run({ key: `retry:${e.id}`, label: t('usage.retry'), cmd: 'usage_retry', args: { id: e.id } });
+  if (!r.ok) return;
+  s.usage = r.result;
+  const done = r.result?.acknowledged?.find((x: UsageEntry) => x.id === e.id);
+  tracker.notify('success', t(done?.found ? 'usage.found' : 'usage.retried'));
+}
+// What happened to a checked entry: booked by Try again, found already in Spoolman, or checked by hand.
+const doneText = (e: UsageEntry) => t(e.found ? 'usage.foundAt' : e.retried_at ? 'usage.retriedAt' : 'usage.checkedAt',
+  { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') });
 
 async function ack(e: UsageEntry) {
   const slot = slotName(e.slot);
@@ -83,7 +95,10 @@ async function ack(e: UsageEntry) {
               <td :class="{ 'oui-muted': e.spool == null }">{{ spoolName(e) }}</td>
               <td>{{ when(e) }}</td>
               <td class="oui-meta uc-why" data-row>{{ e.error }}</td>
-              <td class="oui-end"><Button size="small" severity="secondary" :label="t('usage.ack')" :loading="tracker.isBusy(`ack:${e.id}`)"
+              <td class="oui-end uc-actions"><Button v-if="e.retry" size="small" severity="secondary" :label="t('common.retry')" :loading="tracker.isBusy(`retry:${e.id}`)"
+                          :aria-label="t('usage.retryLabel', { slot: slotName(e.slot), file: fileName(e.file) })" :data-retry="e.id" @click="retry(e)">
+                <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
+                <Button size="small" severity="secondary" :label="t('usage.ack')" :loading="tracker.isBusy(`ack:${e.id}`)"
                           :aria-label="t('usage.ackLabel', { slot: slotName(e.slot), file: fileName(e.file) })" :data-focus-key="`ack:${e.id}`" :data-ack="e.id" @click="ack(e)">
                 <template #icon><OuiIcon :icon="check" :size="14" /></template></Button></td>
             </tr>
@@ -95,7 +110,7 @@ async function ack(e: UsageEntry) {
     <!-- What was marked checked recently, whether or not anything is still unconfirmed. -->
     <OuiDisclosure v-if="u?.acknowledged.length" class="uc-history" :title="t('usage.recent', { total: u.acknowledged_total })" data-test="usage-recent">
       <ul class="oui-meta uc-recent"><li v-for="e in u.acknowledged" :key="e.id">{{ fileName(e.file) }} · {{ slotName(e.slot) }} · {{ fmt.number(e.grams ?? 0, 1) }} g ·
-        {{ t('usage.checkedAt', { when: e.acknowledged_at ? fmt.dateTime(e.acknowledged_at) : t('usage.unknownTime') }) }}</li></ul></OuiDisclosure>
+        {{ doneText(e) }}</li></ul></OuiDisclosure>
   </div>
 </template>
 
@@ -104,5 +119,7 @@ async function ack(e: UsageEntry) {
 @media (max-width: 600px) { .uc-table :is(.uc-file, .uc-why) { max-width: none; } }
 .uc-alerts:empty { display: none; }   /* no stack gap for an empty live region; it comes back with its first message */
 .uc-history { padding-inline: var(--oui-s2); }
+.uc-actions { white-space: nowrap; }
+.uc-actions > .p-button + .p-button { margin-inline-start: var(--oui-s2); }
 .uc-recent { margin: 0; padding-inline-start: var(--oui-s4); }
 </style>

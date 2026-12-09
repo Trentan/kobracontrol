@@ -1165,6 +1165,24 @@ test('filament use: a failed booking lists its identity and reason; marking it c
   assert(!byTest('usage-card')?.checkVisibility(), 'nothing left to show once checked: no empty card');
 `);
 
+test('filament use: Try again only where the plugin offers it; it books through the plugin and says what happened', `
+  await ready(VIEW());
+  await until(() => last('cmd', 'usage'));
+  await reply(last('cmd', 'usage'), USAGE({unconfirmed: [{...ENTRY, retry: true}, {...ENTRY, id: 'def', file: 'gcodes/cube.gcode', retry: false}]}));
+  await click(byTest('usage-review'));
+  eq(qa('[data-retry]').map(b => b.dataset.retry), ['abc'], 'Try again only on the entry the plugin can check');
+  eq(text(q('[data-retry="abc"]')), 'Try again', 'named as everywhere');
+  await click(btn('Try booking the use on ACE 1 · Slot 2 of benchy.gcode in Spoolman again'));
+  eq(cmds('usage_retry').map(m => m.args), [{id: 'abc'}], 'one command, by id');
+  await fail(last('cmd', 'usage_retry'), 'Nothing was sent: Spoolman did not answer');
+  assert(alerts().includes('Nothing was sent') && q('[data-retry="abc"]'), 'the reason, and the entry stays: ' + alerts());
+  await click(q('[data-retry="abc"]'));
+  await reply(last('cmd', 'usage_retry'), USAGE({unconfirmed: [{...ENTRY, id: 'def', file: 'gcodes/cube.gcode'}],
+    acknowledged: [{...ENTRY, acknowledged_at: 1794300000, found: true}], acknowledged_total: 1}));
+  await until(() => !q('[data-retry="abc"]'), 'gone once booked');
+  assert(text(byTest('usage-recent')).includes('already in Spoolman'), 'the history says it was found, not booked twice: ' + text(byTest('usage-recent')));
+`);
+
 test('filament use: a failed acknowledgement keeps the entry and says why', `
   await ready(VIEW());
   await until(() => last('cmd', 'usage'));

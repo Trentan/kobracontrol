@@ -258,7 +258,6 @@ TEXT = {
     'kobracontrol stopped waiting for %s to finish; its filament use was not recorded.': 'o kobracontrol parou de esperar %s terminar; o consumo de filamento não foi lançado.',
     'Spoolman usage for %s waits for a retry: %s': 'O consumo de %s aguarda nova tentativa no Spoolman: %s',
     'Spoolman usage for %s waits: %s.': 'O consumo de %s no Spoolman aguarda: %s.',
-    "Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman before adding it by hand; kobracontrol won't repeat it.": 'O Spoolman pode não ter lançado %s g de S%d: %s. Confira essa bobina no Spoolman antes de lançar à mão; o kobracontrol não vai repetir.',
     'Spoolman did not answer': 'O Spoolman não respondeu',
     'Spoolman no longer has that spool': 'O Spoolman não tem mais essa bobina',
     'Spoolman refused the change': 'O Spoolman recusou a alteração',
@@ -435,4 +434,11 @@ TEXT = {
     "Anycubic Cloud only: press Next to get the address of Anycubic's sign-in page. Sign in there in your browser, then paste the address the browser ends on here. Over the local network, press Next.": 'Só para Anycubic Cloud: clique em Avançar para receber o endereço da página de login da Anycubic. Faça login lá no navegador e depois cole aqui o endereço em que o navegador parou. Na rede local, clique em Avançar.',
     'Address after signing in': 'Endereço depois do login',
     'The whole address or just its code works, and so does a token (starts with eyJ).': 'Serve o endereço inteiro ou só o código dele, e também um token (começa com eyJ).',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'O Kobra Control não consegue saber se este consumo chegou ao Spoolman, por isso não o envia de novo. Confira o carretel no Spoolman e depois marque como conferido.',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'O Spoolman pode não ter registrado: %s. O Kobra Control confere o Spoolman antes de tentar de novo, então Tentar de novo não consegue lançar duas vezes.',
+    'Nothing was sent: %s': 'Nada foi enviado: %s',
+    "Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again by itself: use Try again under Filament use, which checks Spoolman first, or check the spool in Spoolman.": 'O Spoolman pode não ter registrado %s g de S%d: %s. O Kobra Control não reenvia sozinho: use Tentar de novo em Consumo de filamento, que confere o Spoolman antes, ou confira o carretel no Spoolman.',
+    "The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.": 'O peso usado do carretel mudou no Spoolman desde que este consumo foi enviado, então o Kobra Control não consegue saber se ele chegou e não o envia de novo. Confira o carretel no Spoolman e depois marque como conferido.',
+    'Another OrcaSlicer window is working on this filament use; nothing was sent.': 'Outra janela do OrcaSlicer está tratando este consumo de filamento; nada foi enviado.',
 }

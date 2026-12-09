@@ -231,7 +231,7 @@ is always empty, because it carries the upload token. Plus:
 | `bind`, `unbind` | `slot`, `spool_id` | |
 | `stock` | `refresh` (optional) | |
 | `stock_assign` | `slot`, `spool_id`, `key` (the row's key from the `stock` reply) | yes |
-| `usage`, `usage_ack` | the ledger of filament use still to be booked in Spoolman; no page surface yet | |
+| `usage`, `usage_ack`, `usage_retry` | the ledger of filament use still to be booked in Spoolman (`usage`), marking an unconfirmed use as checked by hand (`usage_ack`, `id`), and Try again on a failed booking (`usage_retry`, `id`: reads the spool's used weight first and sends nothing when the earlier call landed) | |
 
 Replies:
 

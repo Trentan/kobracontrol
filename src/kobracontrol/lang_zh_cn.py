@@ -258,7 +258,6 @@ TEXT = {
     'kobracontrol stopped waiting for %s to finish; its filament use was not recorded.': 'kobracontrol 已停止等待 %s 完成；未记录其耗材丝用量。',
     'Spoolman usage for %s waits for a retry: %s': '%s 的 Spoolman 用量等待重试：%s',
     'Spoolman usage for %s waits: %s.': '%s 的 Spoolman 用量等待中：%s。',
-    "Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman before adding it by hand; kobracontrol won't repeat it.": 'Spoolman 可能未记录 %s g（来自 S%d）：%s。手动添加前请先在 Spoolman 中检查该料盘；kobracontrol 不会重复记录。',
     'Spoolman did not answer': 'Spoolman 没有响应',
     'Spoolman no longer has that spool': 'Spoolman 中已没有该料盘',
     'Spoolman refused the change': 'Spoolman 拒绝了此更改',
@@ -435,4 +434,11 @@ TEXT = {
     "Anycubic Cloud only: press Next to get the address of Anycubic's sign-in page. Sign in there in your browser, then paste the address the browser ends on here. Over the local network, press Next.": '仅限 Anycubic Cloud：点击“下一步”获取 Anycubic 登录页面的地址。在浏览器中登录后，把浏览器最后停留的地址粘贴到这里。使用局域网时，直接点击“下一步”。',
     'Address after signing in': '登录后的地址',
     'The whole address or just its code works, and so does a token (starts with eyJ).': '可以填写完整地址或仅填写其中的代码，也可以填写令牌（以 eyJ 开头）。',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Kobra Control 无法判断此次用量是否已记入 Spoolman，因此不会再次发送。请在 Spoolman 中核对该料卷，然后标记为已核对。',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'Spoolman 可能未记录：%s。Kobra Control 在重试前会先核对 Spoolman，因此“重试”不会重复记账。',
+    'Nothing was sent: %s': '未发送任何内容：%s',
+    "Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again by itself: use Try again under Filament use, which checks Spoolman first, or check the spool in Spoolman.": 'Spoolman 可能未记录 %s g（S%d）：%s。Kobra Control 不会自动重新发送：请在“耗材丝用量”中使用“重试”（会先核对 Spoolman），或在 Spoolman 中核对该料卷。',
+    "The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.": '自发送此次用量以来，该料卷在 Spoolman 中的已用重量发生了变化，因此 Kobra Control 无法判断是否已记入，不会再次发送。请在 Spoolman 中核对该料卷，然后标记为已核对。',
+    'Another OrcaSlicer window is working on this filament use; nothing was sent.': '另一个 OrcaSlicer 窗口正在处理此耗材丝用量；未发送任何内容。',
 }

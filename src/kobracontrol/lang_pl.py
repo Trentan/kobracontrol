@@ -258,7 +258,6 @@ TEXT = {
     'kobracontrol stopped waiting for %s to finish; its filament use was not recorded.': 'kobracontrol przestał czekać na zakończenie wydruku %s; zużycie filamentu nie zostało zapisane.',
     'Spoolman usage for %s waits for a retry: %s': 'Zużycie w Spoolmanie dla %s czeka na ponowienie: %s',
     'Spoolman usage for %s waits: %s.': 'Zużycie w Spoolmanie dla %s czeka: %s.',
-    "Spoolman may not have recorded %s g from S%d: %s. Check that spool in Spoolman before adding it by hand; kobracontrol won't repeat it.": 'Spoolman mógł nie zapisać %s g z S%d: %s. Sprawdź tę szpulę w Spoolmanie, zanim dodasz je ręcznie; kobracontrol nie powtórzy zapisu.',
     'Spoolman did not answer': 'Spoolman nie odpowiedział',
     'Spoolman no longer has that spool': 'Spoolman nie ma już tej szpuli',
     'Spoolman refused the change': 'Spoolman odrzucił zmianę',
@@ -435,4 +434,11 @@ TEXT = {
     "Anycubic Cloud only: press Next to get the address of Anycubic's sign-in page. Sign in there in your browser, then paste the address the browser ends on here. Over the local network, press Next.": 'Tylko Anycubic Cloud: naciśnij Dalej, aby otrzymać adres strony logowania Anycubic. Zaloguj się tam w przeglądarce, a potem wklej tutaj adres, na którym zatrzyma się przeglądarka. W sieci lokalnej naciśnij Dalej.',
     'Address after signing in': 'Adres po zalogowaniu',
     'The whole address or just its code works, and so does a token (starts with eyJ).': 'Działa cały adres albo sam kod, a także token (zaczyna się od eyJ).',
+    # Try again on a failed Spoolman booking (usage.cmd_usage_retry)
+    "Kobra Control can't tell whether this use reached Spoolman, so it won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Kobra Control nie może ustalić, czy to zużycie trafiło do Spoolmana, więc nie wyśle go ponownie. Sprawdź szpulę w Spoolmanie, a potem oznacz wpis jako sprawdzony.',
+    "Spoolman may not have recorded it: %s. Kobra Control checks Spoolman before it tries again, so Try again can't book it twice.": 'Spoolman mógł tego nie zapisać: %s. Kobra Control sprawdza Spoolmana przed ponowną próbą, więc Spróbuj ponownie nie zaksięguje tego dwa razy.',
+    'Nothing was sent: %s': 'Nic nie zostało wysłane: %s',
+    "Spoolman may not have recorded %s g from S%d: %s. Kobra Control won't send it again by itself: use Try again under Filament use, which checks Spoolman first, or check the spool in Spoolman.": 'Spoolman mógł nie zapisać %s g z S%d: %s. Kobra Control nie wyśle tego ponownie sama: użyj Spróbuj ponownie w Zużyciu filamentu, które najpierw sprawdza Spoolmana, albo sprawdź szpulę w Spoolmanie.',
+    "The spool's used weight changed in Spoolman since this use was sent, so Kobra Control can't tell whether it arrived and won't send it again. Check the spool in Spoolman, then mark it as checked.": 'Zużyta waga szpuli zmieniła się w Spoolmanie od wysłania tego zużycia, więc Kobra Control nie może ustalić, czy dotarło, i nie wyśle go ponownie. Sprawdź szpulę w Spoolmanie, a potem oznacz wpis jako sprawdzony.',
+    'Another OrcaSlicer window is working on this filament use; nothing was sent.': 'Inne okno OrcaSlicera obsługuje właśnie to zużycie filamentu; nic nie zostało wysłane.',
 }
