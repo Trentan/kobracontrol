@@ -95,6 +95,7 @@ INVALID_TOKEN = 10001           # the workbench token was rotated (a sign-in els
 RENEW_LIMIT, RENEW_WINDOW = 3, 3600.0
 # The REST errors that end a cloud printer's MQTT session: the cloud refused the session for good, or the printer is
 # offline or gone. A timeout, a 5xx page or any other refusal keeps it; the next poll reads again.
+UPLOAD_TTL = 900.0   # s an upload is what a print of its name starts (jobs.PENDING_TTL is shorter)
 ENDS_SESSION = {INVALID_TOKEN, "signed_out", "offline", "gone"}
 ACTIVE = {1, 4, 5, 6, 7}        # project print_status of a job that has not ended (Bob-41: ACTIVE_PROJECT_STATES)
 PRINTING = 1                    # ... the only one pause and resume apply to; paused = pause != 0
@@ -593,7 +594,7 @@ class Account:
             self._exchange(access, gen)
             return True
         except kobra.KobraError as e:
-            if getattr(e, "code", None) in ("unreachable", "denied"):   # never reached Anycubic: rotated nothing
+            if getattr(e, "code", None) in ("unreachable", "denied", "signed_out"):   # rotated nothing of this sign-in
                 self._renewals = recent
             self.log("kobracontrol: Anycubic Cloud sign-in not renewed (%s)" % e)
             return False
@@ -622,8 +623,9 @@ class Account:
             if self.renew():
                 return True
             with self._lock:
-                if gen == self._gen:   # not after a sign-in or sign-out that came meanwhile
-                    self._expired = True
+                if gen != self._gen:   # a sign-in or sign-out came meanwhile: its session (if any) is the one to use
+                    return bool(self._data.get("token"))
+                self._expired = True
             return False
 
     def _call(self, method, path, body, signed_in, timeout):
@@ -896,13 +898,22 @@ class CloudPrinter:
         self.conn.poll_now()
 
     def upload(self, filename, source, upload_url, size=None, progress=None, cancelled=None):
-        self._uploads[filename] = self.conn.account.upload(filename, source, size, progress, cancelled)
+        self._uploads[filename] = (self.conn.account.upload(filename, source, size, progress, cancelled), time.monotonic())
         return {"state": "done", "code": 200}
+
+    def _upload(self, filename):
+        """The id of `filename` sent in this session and not printed yet, None when there is none or it is older than
+        UPLOAD_TTL (a pending print waits less; a file stored since under that name is the newer one then)."""
+        file_id, at = self._uploads.get(filename) or (None, 0.0)
+        if file_id and time.monotonic() - at > UPLOAD_TTL:
+            self._uploads.pop(filename, None)
+            return None
+        return file_id
 
     def uploaded(self, filename):
         """Sent to the cloud in this session and not printed yet: what a pending print starts (temporary uploads are
         not in the storage list, so the bridge can't check it there)."""
-        return filename in self._uploads
+        return self._upload(filename) is not None
 
     # The Files tab over the cloud: the account's cloud storage ("cloud"), the printer's own ("printer") and its USB
     # stick ("usb"). Those two are REST orders whose answer comes on the account's MQTT; nothing is published there.
@@ -926,8 +937,9 @@ class CloudPrinter:
         newest = {}
         for f in self.conn.account.files():   # newest first; a name used twice is the newest file only, the one
             newest.setdefault(f["filename"], f)   # Print and Delete act on (the page tells rows apart by name)
-        self._files.clear()
-        self._files.update({name: f["id"] for name, f in newest.items()})
+        self._files.update({name: f["id"] for name, f in newest.items()})   # never empty meanwhile (a print may read it)
+        for name in set(self._files) - set(newest):
+            self._files.pop(name, None)
         return [{k: f[k] for k in ("filename", "size", "timestamp")} for f in newest.values()]
 
     def file_details(self, filename, timeout=8):
@@ -954,12 +966,13 @@ class CloudPrinter:
             self.conn.poll_now()
             return {"state": "done", "code": 200, "action": "start"}
         name = payload.get("filename")
-        file_id = self._uploads.get(name) or self._files.get(name)   # the file just sent wins over a listed namesake
+        upload = self._upload(name)
+        file_id = upload or self._files.get(name)   # the file just sent wins over a listed namesake
         if not file_id:
             raise CloudError(tr("%s was not uploaded to Anycubic Cloud in this session; nothing was sent") % name)
         self.conn.account.start_print(self.conn.printer_id, file_id, payload.get("ams_settings"))
-        if self._uploads.get(name) == file_id:
-            del self._uploads[name]
+        if upload:
+            self._uploads.pop(name, None)
         self.conn.poll_now()
         return {"state": "done", "code": 200, "action": "start"}
 

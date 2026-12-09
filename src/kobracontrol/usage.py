@@ -435,7 +435,7 @@ class Ledger:
             grams = job.sending.pop(slot, 0)
             if not applied:
                 entry = {**_unconfirmed(job, slot, grams, error), "attempt": True, "used_before": used_before,
-                         "maybe_applied": bool(maybe_applied)}
+                         "maybe_applied": bool(maybe_applied), "tried_at": time.time()}
                 self.unconfirmed = (self.unconfirmed + [entry])[-MAX_UNCONFIRMED:]
             self._save()
 

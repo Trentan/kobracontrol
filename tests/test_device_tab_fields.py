@@ -11,6 +11,7 @@ sys.path[:0] = [os.path.join(ROOT, "tests")]
 
 import test_plugin  # noqa: E402,F401  (the fake orca, before plugin)
 import plugin  # noqa: E402
+import service  # noqa: E402
 
 COMPONENTS = os.path.join(ROOT, "ui", "src", "components")
 FIELD_IDS = {"bridge_enabled": "c-bridge", "bridge_port": "c-bridge-port", "ffmpeg_path": "c-ffmpeg", "console_enabled": "c-console"}
@@ -49,6 +50,8 @@ class NoLinkLeavesThePage(unittest.TestCase):
                 self.assertNotIn('as="a"', text)
                 for tag in re.findall(r"<a\s[^<>]*>", text):
                     self.assertIn("@click.prevent", tag)
+                for url in re.findall(r"url: '(https://[^']+)'", text):   # Requirements' links
+                    self.assertIn(url, service.LINKS)
 
 
 if __name__ == "__main__":
