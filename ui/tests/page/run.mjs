@@ -1056,7 +1056,7 @@ test('stock without Spooler\'s list: Kobra Control\'s own Spoolman list, never a
   await reply(last('cmd', 'stock'), STOCK({available: false, reason: 'unsupported', stock: {state: 'missing', code: 'waiting', text: 'Waiting for Spooler\\u2019s stock list…', rows: [], key: ''}}));
   await until(() => byTest('spoolman-card'), 'no list');
   assert(text(byTest('spoolman-card')).includes('doesn’t share its stock with Kobra Control'), 'no endless wait: ' + text(byTest('spoolman-card')));
-  assert(qa('[data-test="spoolman-card"] button').length === 1, 'with the way to Settings');
+  assert(qa('[data-test="spoolman-card"] button:not([data-test="stock-get-spooler"])').length === 1, 'with the way to Settings');   // the Spooler link is a button too
   assert(byTest('stock-get-spooler'), 'and to a Spooler that shares its stock');
   assert(!byTest('spool-source'), 'no count over a list that is not there');
 `);
