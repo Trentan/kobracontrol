@@ -289,6 +289,16 @@ class Diagnostics(unittest.TestCase):
         self.assertIn("[ip-2]", out)
         self.assertIn("2.6.9.6", out)
 
+    def test_mask_hides_tokens_inside_addresses(self):
+        """Review r2 (Gemini): a raw info/report carries the upload URL's ?s= token and the camera's /live/ token,
+        short or with - and _, which no rule matched."""
+        out = diagnostics.mask('{"urls":{"fileUploadurl":"http://192.0.2.50:18910/gcode_upload?s=aBcD_1234-xYz",'
+                               '"rtspUrl":"http://192.0.2.50:18088/live/StReAmTk"}} https://login/?code=Ab-9_x&state=qq')
+        for secret in ("aBcD_1234-xYz", "StReAmTk", "Ab-9_x", "qq"):
+            self.assertNotIn(secret, out)
+        self.assertIn("gcode_upload?s=[hidden]", out)
+        self.assertIn("/live/[hidden]", out)
+
     def test_lan_check_names_cloud_mode(self):
         def probe(ip):
             if ip == "192.0.2.5":
