@@ -4,6 +4,15 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-10
+
+### Please test
+
+- **Sign in at Anycubic** in Settings > Anycubic Cloud (the browser sign-in) and tell us whether it works for your account.
+- **One cloud Send, or Upload only, to a cloud printer**, then check the file shows in the Files tab. Uploads you keep are now stored in your cloud files instead of as temporary uploads.
+
+Heating, print settings during a print and ACE drying over Anycubic Cloud stay off in this release.
+
 ### Added
 
 - **A G-code console for printers reached through Rinkhals (experimental).** Turn on Settings > General > G-code console, and the Activity widget gets a line where you type G-code; the printer's answer shows in the log. Anycubic's LAN mode and Anycubic Cloud take no G-code, so it works only with a Kobra 3, S1 or S1 Max running Rinkhals on your network. It's off by default, can only be turned on in the Kobra Control tab, and works only while the printer is idle. It sends moves, the fan, motors off and status commands (such as M114 or GET_POSITION). Heating commands are refused, whatever their spelling or case, and so are macros and other commands, since Kobra Control can't check what they do. Nothing is sent when a line is refused. Asked for by maker_paul01 on Orca Cloud.
@@ -15,6 +24,21 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 ### Changed
 
 - The page's script now ships compressed inside the page and unpacks when the tab opens, so the page with seven languages stays within what OrcaSlicer on Windows (WebView2) can show. Nothing changes in how the tab looks or works.
+
+### Fixed
+
+- **A cloud Send or Upload only keeps the file in your cloud files**, and Print starts the file just uploaded by its own id, so an older file of the same name can't be printed in its place. A file stored twice under one name lists once, the newest.
+- **Turning Anycubic Cloud on always asks OrcaSlicer for access to Anycubic's servers**, so the start guide's cloud sign-in no longer fails on a refusal nobody was asked for.
+- **Signing out wins over a session renewal on its way**, and signing in again reconnects the cloud printers.
+- **A long print behind newer cloud jobs is still found**, and the print setup no longer offers options the cloud drops.
+- **The cloud camera**: an older stop no longer hides a newer start, and it resumes only what was playing.
+- **The MQTT connection keeps pinging while nothing comes in**, so a quiet session no longer ends at the keepalive timeout.
+- **Spoolman Try again waits two minutes before sending again a booking that may still land**, so the same grams can't be booked twice. A Spoolman address change no longer keeps the old server's spool ids.
+- **A settings file that can't be read right now is never overwritten.**
+- **A duplicate printer address or cloud printer is refused** instead of dropping a saved printer.
+- **Links to outside sites open in your system browser** instead of inside the plugin's tab.
+- **Diagnostics mask tokens inside addresses.**
+- Rinkhals printers show their pictures on the Printers tab, and the camera no longer opens a console window on Windows.
 
 ## [0.29.3] - 2026-12-08
 
